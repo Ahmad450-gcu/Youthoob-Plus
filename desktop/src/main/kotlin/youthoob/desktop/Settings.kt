@@ -1,0 +1,118 @@
+package youthoob.desktop
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import java.io.File
+import java.util.Properties
+
+enum class ThemeChoice(val label: String) {
+    SYSTEM("Same as Windows"),
+    LIGHT("Light"),
+    DARK("Dark"),
+    BLACK("True black"),
+}
+
+enum class LayoutChoice(val label: String) {
+    YOUTUBE("YouTube style"),
+    SIMPLE("Youthoob+ style"),
+}
+
+data class Settings(
+    val layout: LayoutChoice = LayoutChoice.YOUTUBE,
+    val theme: ThemeChoice = ThemeChoice.DARK,
+    /** Accent color as 0xRRGGBB. */
+    val accent: Int = 0xFF0033,
+    val quality: Int = 1080,
+    val hideShorts: Boolean = false,
+    val volume: Int = 80,
+    /** Only matters while signed in. */
+    val reportWatching: Boolean = true,
+    val autoplay: Boolean = true,
+    /** Language to show subtitles in, such as "en". Empty when they are off. */
+    val subtitles: String = "",
+    /** Keeps a video playing in the corner after leaving its page. */
+    val miniPlayer: Boolean = true,
+    val skipSponsors: Boolean = true,
+    /** Asks Return YouTube Dislike about each opened video. */
+    val showDislikes: Boolean = true,
+    val sound: Sound = Sound(),
+    /** Colors of the video around it. Only in dark themes. */
+    val glow: Boolean = false,
+    /** Plays a preview while the mouse rests on a video. */
+    val hoverPreviews: Boolean = true,
+    /** Shows a Windows message when a followed channel uploads. */
+    val notifyUploads: Boolean = true,
+    /** Closing the window leaves the app running next to the clock, so that notifications still arrive. */
+    val keepRunning: Boolean = false,
+    /** Gets a new version of the backup tool once a day, when there is one. */
+    val updateBackup: Boolean = true,
+)
+
+/** Keeps settings in a small text file and saves every change. */
+class SettingsStore(private val file: File) {
+    var current by mutableStateOf(read())
+        private set
+
+    fun update(change: (Settings) -> Settings) {
+        current = change(current)
+        val values = Properties().apply {
+            setProperty("layout", current.layout.name)
+            setProperty("theme", current.theme.name)
+            setProperty("accent", current.accent.toString(16))
+            setProperty("quality", current.quality.toString())
+            setProperty("hideShorts", current.hideShorts.toString())
+            setProperty("volume", current.volume.toString())
+            setProperty("reportWatching", current.reportWatching.toString())
+            setProperty("autoplay", current.autoplay.toString())
+            setProperty("subtitles", current.subtitles)
+            setProperty("miniPlayer", current.miniPlayer.toString())
+            setProperty("hoverPreviews", current.hoverPreviews.toString())
+            setProperty("skipSponsors", current.skipSponsors.toString())
+            setProperty("boost", current.sound.boost.toString())
+            setProperty("equalizer", current.sound.bands.joinToString(","))
+            setProperty("skipSilence", current.sound.skipSilence.toString())
+            setProperty("glow", current.glow.toString())
+            setProperty("showDislikes", current.showDislikes.toString())
+            setProperty("notifyUploads", current.notifyUploads.toString())
+            setProperty("keepRunning", current.keepRunning.toString())
+            setProperty("updateBackup", current.updateBackup.toString())
+        }
+        file.parentFile.mkdirs()
+        file.writer().use { values.store(it, "Youthoob+ settings") }
+    }
+
+    private fun read(): Settings {
+        val default = Settings()
+        val values = Properties()
+        runCatching { file.reader().use(values::load) }.onFailure { return default }
+        fun flag(name: String, default: Boolean) = values.getProperty(name)?.toBooleanStrictOrNull() ?: default
+        return Settings(
+            layout = LayoutChoice.entries.find { it.name == values.getProperty("layout") } ?: default.layout,
+            theme = ThemeChoice.entries.find { it.name == values.getProperty("theme") } ?: default.theme,
+            accent = values.getProperty("accent")?.toIntOrNull(16) ?: default.accent,
+            quality = values.getProperty("quality")?.toIntOrNull() ?: default.quality,
+            hideShorts = values.getProperty("hideShorts")?.toBooleanStrictOrNull() ?: default.hideShorts,
+            volume = values.getProperty("volume")?.toIntOrNull()?.coerceIn(0, 100) ?: default.volume,
+            // Anything unreadable counts as off, because this one sends data.
+            reportWatching = values.getProperty("reportWatching")?.let { it == "true" } ?: default.reportWatching,
+            autoplay = values.getProperty("autoplay")?.toBooleanStrictOrNull() ?: default.autoplay,
+            subtitles = values.getProperty("subtitles") ?: default.subtitles,
+            miniPlayer = flag("miniPlayer", default.miniPlayer),
+            hoverPreviews = flag("hoverPreviews", default.hoverPreviews),
+            skipSponsors = flag("skipSponsors", default.skipSponsors),
+            sound = Sound(
+                boost = values.getProperty("boost")?.toIntOrNull()?.coerceIn(100, Boosts.last()) ?: 100,
+                bands = values.getProperty("equalizer")?.split(',')?.mapNotNull { it.toIntOrNull()?.coerceIn(-BAND_LIMIT, BAND_LIMIT) }?.takeIf { it.size == Bands.size } ?: SoundPreset.FLAT.bands,
+                skipSilence = flag("skipSilence", false),
+            ),
+            glow = flag("glow", default.glow),
+            // Anything unreadable counts as off, because this one sends data too.
+            showDislikes = values.getProperty("showDislikes")?.let { it == "true" } ?: default.showDislikes,
+            notifyUploads = flag("notifyUploads", default.notifyUploads),
+            keepRunning = flag("keepRunning", default.keepRunning),
+            // Anything unreadable counts as off, because this one installs something.
+            updateBackup = values.getProperty("updateBackup")?.let { it == "true" } ?: default.updateBackup,
+        )
+    }
+}
