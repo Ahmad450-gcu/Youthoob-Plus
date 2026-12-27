@@ -86,8 +86,8 @@ Priority: **P0** = required for v1. **P1** = planned after v1. **P2** = later, i
 | P-14 | Read live chat. Writing opens youtube.com. (built on Windows) | P1 |
 | P-15 | Search what is said in a video and jump to that moment, from written or automatic subtitles (built on Windows) | P1 |
 | P-16 | Dislike counts, estimated by Return YouTube Dislike, with an off switch (built on Windows) | P1 |
-| P-17 | Audio tools: volume boost up to 300%, equalizer with 5 bands and presets, and skipping of silence (built on Windows) | P1 |
-| P-18 | Repeat a part of a video, and save it as an MP4 clip of up to 5 minutes (built on Windows) | P1 |
+| P-17 | Audio tools: volume boost up to 300%, equalizer with 5 bands and presets, and skipping of silence (built on both; not yet tried on a phone: the equalizer) | P1 |
+| P-18 | Repeat a part of a video, and save it as an MP4 clip of up to 5 minutes (built on both; not yet tried on a phone) | P1 |
 | P-19 | Save a screenshot of the video (built on Windows) | P1 |
 | P-20 | When YouTube refuses the ad-free player, play the video in YouTube's own player inside the app, with its ads, and say so. The app does not get around YouTube's bot check (built on Windows) | P1 |
 | P-21 | Keep the backup tool yt-dlp up to date, with an off switch (built on Windows) | P1 |

@@ -23,6 +23,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import youthoob.shared.Section
+import youthoob.shared.SoundPreset
 
 @OptIn(ExperimentalTestApi::class)
 class SoundAndClipsTest {

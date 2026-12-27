@@ -56,6 +56,7 @@ import youthoob.core.Subtitles
 import youthoob.windows.LiveRelay
 import youthoob.windows.MpvPlayer
 import youthoob.windows.OfficialPlayer
+import youthoob.shared.Section
 
 data class Playback(
     val position: Double = 0.0,

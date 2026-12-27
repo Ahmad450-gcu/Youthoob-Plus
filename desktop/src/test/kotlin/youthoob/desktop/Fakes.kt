@@ -38,6 +38,7 @@ import youthoob.core.VideoPage
 import youthoob.core.VideoSource
 import youthoob.core.VideoSummary
 import youthoob.core.VideoTrack
+import youthoob.shared.Section
 
 class FakeSource : VideoSource {
     val loads = mutableListOf<String>()

@@ -25,7 +25,7 @@ Windows may say "Windows protected your PC", because the app has no paid certifi
 
 Open [Releases](https://github.com/Ahmad450-gcu/Youthoob-Plus/releases) on the phone, download the `.apk` and open it. It works on Android 8 and newer. Android asks once whether the browser may install apps, because this one does not come from the Play Store.
 
-The Android version is new. Writing comments, the equalizer and clips are only on Windows for now.
+The Android version is new. Writing comments is only on Windows for now.
 
 ## Build it
 

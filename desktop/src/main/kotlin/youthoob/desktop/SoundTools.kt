@@ -1,7 +1,6 @@
 package youthoob.desktop
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -15,9 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material3.CircularProgressIndicator
@@ -41,6 +38,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import youthoob.core.formatDuration
+import youthoob.shared.MomentPicker
+import youthoob.shared.BAND_LIMIT
+import youthoob.shared.Bands
+import youthoob.shared.SoundPreset
+import youthoob.shared.bandName
 
 /** In percent. */
 val Boosts = listOf(100, 150, 200, 300)
@@ -65,7 +67,7 @@ fun SoundTools(store: SettingsStore, live: Boolean, saved: Double) {
             // Saved when the mouse lets go, so that one drag is one change.
             var dragged by remember(sound.bands) { mutableStateOf<Float?>(null) }
             val gain = dragged ?: sound.bands[index].toFloat()
-            val name = if (hertz < 1000) "$hertz Hz" else "${"%.1f".format(hertz / 1000f).removeSuffix(".0")} kHz"
+            val name = bandName(hertz)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(name, Modifier.width(60.dp), muted, style = MaterialTheme.typography.bodySmall)
                 ThinSlider(
@@ -106,19 +108,5 @@ fun SectionBar(watch: Screen.Watch, state: AppState, player: PlayerController) {
             if (watch.savingClip) CircularProgressIndicator(Modifier.size(16.dp), MaterialTheme.colorScheme.onPrimary, 2.dp) else Icon(Icons.Outlined.ContentCut, null, Modifier.size(18.dp))
         }
         IconButton({ watch.section = null }, Modifier.size(36.dp)) { Icon(Icons.Default.Close, "Stop repeating", Modifier.size(20.dp)) }
-    }
-}
-
-@Composable
-private fun MomentPicker(name: String, seconds: Double, onPick: (Double) -> Unit, now: () -> Double) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(name, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
-        IconButton({ onPick(seconds - 0.5) }, Modifier.size(28.dp)) { Icon(Icons.Default.Remove, "$name half a second earlier", Modifier.size(16.dp)) }
-        Text("${formatDuration(seconds.toLong())}.${(seconds * 10).toLong() % 10}", style = MaterialTheme.typography.labelLarge, maxLines = 1)
-        IconButton({ onPick(seconds + 0.5) }, Modifier.size(28.dp)) { Icon(Icons.Default.Add, "$name half a second later", Modifier.size(16.dp)) }
-        Text(
-            "Now", Modifier.clickable(onClickLabel = "Set the ${name.lowercase()} to the current moment") { onPick(now()) }.padding(horizontal = 6.dp, vertical = 6.dp),
-            MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge,
-        )
     }
 }

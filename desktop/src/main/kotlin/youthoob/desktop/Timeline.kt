@@ -56,6 +56,7 @@ import youthoob.core.Chapter
 import youthoob.core.Skip
 import youthoob.core.Storyboard
 import youthoob.core.formatDuration
+import youthoob.shared.Section
 
 /** Room above the line for the picture, the chapter, and the time. */
 val PreviewRoom = 176.dp
