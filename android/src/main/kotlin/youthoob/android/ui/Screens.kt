@@ -1,5 +1,6 @@
 package youthoob.android.ui
 
+import youthoob.shared.MadeBy
 import youthoob.shared.AppMark
 import youthoob.core.ChannelTab
 import youthoob.core.VideoOrder
@@ -156,7 +157,8 @@ fun YouScreen(page: Page.You, state: AppState) {
         MainBar(state, "", settings = true)
         if (!state.signedIn) {
             DownloadsLink(state)
-            SignInPrompt(state)
+            Box(Modifier.weight(1f)) { SignInPrompt(state) }
+            MadeBy()
             return
         }
         LaunchedEffect(page.history) { state.start(page.history) }
@@ -198,6 +200,7 @@ fun YouScreen(page: Page.You, state: AppState) {
                 Spacer(Modifier.height(16.dp))
                 DownloadsLink(state)
                 for (feed in listOf(Feed.WATCH_LATER, Feed.LIKED)) Text(feed.title, Modifier.fillMaxWidth().clickable { state.openFeed(feed) }.padding(16.dp), style = MaterialTheme.typography.bodyLarge)
+                MadeBy()
             }
         }
     }
@@ -440,6 +443,7 @@ fun SettingsScreen(state: AppState) = Column(Modifier.fillMaxSize()) {
         } else Text("Sign in with Google", Modifier.fillMaxWidth().clickable { state.go(Page.SignIn) }.padding(16.dp), style = MaterialTheme.typography.bodyLarge)
         Part("Version")
         VersionRow(state)
+        MadeBy()
     }
 }
 

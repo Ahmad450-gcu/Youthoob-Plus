@@ -1,5 +1,6 @@
 package youthoob.desktop
 
+import youthoob.shared.MadeBy
 import youthoob.shared.AppUpdates
 import androidx.compose.ui.layout.layout
 import youthoob.core.ChannelTab
@@ -439,6 +440,7 @@ fun SettingsScreen(state: AppState, updates: AppUpdates? = null) {
             SectionTitle("Version")
             VersionRow(updates)
         }
+        MadeBy()
     }
 }
 

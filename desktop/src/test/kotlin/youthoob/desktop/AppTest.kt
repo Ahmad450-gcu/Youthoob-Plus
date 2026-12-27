@@ -1,5 +1,9 @@
 package youthoob.desktop
 
+import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import kotlinx.coroutines.runBlocking
 import androidx.compose.foundation.layout.Row
@@ -275,6 +279,16 @@ class AppTest {
         val file = File(tempDir(), "settings.properties")
         SettingsStore(file).update { it.copy(layout = LayoutChoice.SIMPLE, theme = ThemeChoice.BLACK, quality = 480) }
         assertEquals(Settings(LayoutChoice.SIMPLE, ThemeChoice.BLACK, quality = 480), SettingsStore(file).current)
+    }
+
+    @Test
+    fun `the settings end with who made the app, and the address starts an email`() = runComposeUiTest {
+        var opened = ""
+        val links = object : UriHandler { override fun openUri(uri: String) { opened = uri } }
+        setContent { YouthoobUi { CompositionLocalProvider(LocalUriHandler provides links) { SettingsScreen(state) } } }
+        onNodeWithText("Developed by Muhammad Ahmad - GCU Student").performScrollTo().assertIsDisplayed()
+        onNodeWithText("Any Suggestions? Email at: ahmadmaqbool4500@gmail.com").performScrollTo().performClick()
+        runOnIdle { assertEquals("mailto:ahmadmaqbool4500@gmail.com", opened) }
     }
 
     @Test
