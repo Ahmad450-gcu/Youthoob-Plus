@@ -1,6 +1,15 @@
 package youthoob.core.web
 
 import youthoob.core.RefusedException
+import youthoob.core.Channel
+import youthoob.core.ChannelAbout
+import youthoob.core.ChannelLink
+import youthoob.core.ChannelMark
+import youthoob.core.ChannelSummary
+import youthoob.core.ChannelTab
+import youthoob.core.Filter
+import youthoob.core.FilterGroup
+import youthoob.core.PlaylistSummary
 import youthoob.core.CardDetails
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -22,7 +31,6 @@ import youthoob.core.tv.countIn
 import youthoob.core.tv.findAll
 import youthoob.core.tv.number
 import youthoob.core.tv.plainText
-import youthoob.core.tv.secondsIn
 import youthoob.core.tv.text
 import java.io.IOException
 import java.net.URI
@@ -90,82 +98,126 @@ class YouTubeWeb internal constructor(private val base: String) {
         video.copy(title = about.text("title").orEmpty(), channel = about.text("author_name").orEmpty())
     }.getOrDefault(video)
 
-    /** Searches with one of the website's own filters. */
-    fun search(query: String, filter: String): SearchPage = searchPage(ask("search") {
-        put("query", query)
-        put("params", filter)
-    })
-
-    private fun searchPage(reply: JsonObject): SearchPage {
-        val videos = reply.findAll("videoRenderer").filterIsInstance<JsonObject>().mapNotNull(::video) +
-            reply.findAll("shortsLockupViewModel").filterIsInstance<JsonObject>().mapNotNull(::shortsTile)
-        val next = reply.findAll("continuationItemRenderer").flatMap { it.findAll("token") }.firstText()
-        return SearchPage(videos.distinctBy { it.id }.toList(), next?.let { { searchPage(ask("search") { put("continuation", it) }) } })
+    /** Searches, with one of the website's own filters if there is a [filter]. */
+    fun search(query: String, filter: String?): SearchPage {
+        val reply = ask("search") {
+            put("query", query)
+            filter?.let { put("params", it) }
+        }
+        return mixedPage(reply, "search", filtersIn(reply))
     }
 
-    fun channelVideos(channelId: String, order: VideoOrder): SearchPage {
+    private fun filtersIn(reply: JsonObject) = reply.findAll("searchFilterGroupRenderer").filterIsInstance<JsonObject>().map { group ->
+        FilterGroup(group["title"]?.plainText().orEmpty(), group.findAll("searchFilterRenderer").filterIsInstance<JsonObject>().map {
+            Filter(it["label"]?.plainText().orEmpty(), it["navigationEndpoint"]?.findAll("params")?.firstText(), it.text("status") == "FILTER_STATUS_SELECTED")
+        }.toList())
+    }.toList()
+
+    private fun mixedPage(reply: JsonElement, what: String, filters: List<FilterGroup> = emptyList()): SearchPage {
+        val entries = WebRows.entries(reply)
+        val next = nextKey(reply)
+        return SearchPage(entries.filterIsInstance<VideoSummary>(), next?.let { { mixedPage(ask(what) { put("continuation", it) }, what) } }, entries = entries, filters = filters)
+    }
+
+    /** Pages that hold only one kind of thing, which the app shows as a grid. */
+    private fun gridPage(reply: JsonElement, channel: ChannelSummary?): SearchPage {
+        val entries = WebRows.entries(reply)
+        val next = nextKey(reply)
+        return SearchPage(
+            // YouTube leaves the channel out on its own page, and the app shows no more either.
+            entries.filterIsInstance<VideoSummary>().map { it.copy(channelId = it.channelId ?: channel?.id) }, next?.let { { gridPage(ask("browse") { put("continuation", it) }, channel) } },
+            playlists = entries.filterIsInstance<PlaylistSummary>(),
+        )
+    }
+
+    private fun nextKey(reply: JsonElement) = (reply.findAll("continuationItemRenderer") + reply.findAll("continuationItemViewModel")).flatMap { it.findAll("token") }.firstText()
+
+    fun channel(channelId: String): Channel {
+        val reply = ask("browse") { put("browseId", channelId) }
+        val header = reply["header"]?.findAll("pageHeaderViewModel")?.firstOrNull() as? JsonObject ?: throw IOException("YouTube did not send this channel.")
+        val facts = header["metadata"]?.findAll("metadataParts").orEmpty().flatMap { it.findAll("content") }.mapNotNull { (it as? JsonPrimitive)?.content }.toList()
+        val mark = WebRows.markIn(header["title"])
+        val summary = ChannelSummary(
+            channelId, WebRows.content(header["title"]?.findAll("text")?.firstOrNull()), WebRows.sourceIn(header["image"]),
+            facts.firstOrNull { "subscriber" in it }?.let(WebRows::amountIn), WebRows.content(header["description"]?.findAll("description")?.firstOrNull()),
+            handle = facts.firstOrNull { it.startsWith("@") }, mark = mark,
+        )
+        val attribution = header["attribution"]?.findAll("attributionViewModel")?.firstOrNull() as? JsonObject
+        val address = WebRows.content(attribution?.get("text")).trim()
+        val aboutKey = header.findAll("token").firstText()
+        val tabs = (reply.findAll("tabRenderer") + reply.findAll("expandableTabRenderer")).filterIsInstance<JsonObject>().toList()
+        fun codeOf(title: String) = tabs.firstOrNull { it.text("title") == title }?.get("endpoint")?.findAll("params")?.firstText()
+        val loaders = tabs.mapNotNull { tab ->
+            val kind = ChannelTab.entries.firstOrNull { it.title == tab.text("title") } ?: return@mapNotNull null
+            val code = codeOf(kind.title) ?: return@mapNotNull null
+            // This page came with the first tab open.
+            val open = tab["content"]?.takeIf { tab.text("selected") == "true" }
+            kind to { tabPage(open ?: ask("browse") { put("browseId", channelId); put("params", code) }.openTab(), kind, summary) }
+        }.toMap()
+        val searchCode = codeOf("Search")
+        return Channel(
+            summary, WebRows.sourceIn(header["banner"]), mark != ChannelMark.NONE, loaders,
+            videoCount = facts.firstOrNull { it.endsWith("videos") || it.endsWith("video") }?.let(WebRows::amountIn),
+            link = attribution?.findAll("url")?.firstText()?.let { ChannelLink("", address, WebRows.target(it)) },
+            moreLinks = WebRows.content(attribution?.get("suffix")).trim().ifEmpty { null },
+            about = aboutKey?.let { { about(it) } },
+            search = searchCode?.let { code -> { query -> mixedPage(ask("browse") { put("browseId", channelId); put("params", code); put("query", query) }.openTab("expandableTabRenderer"), "browse") } },
+        )
+    }
+
+    /** The part of the page below the tabs. */
+    private fun JsonObject.openTab(name: String = "tabRenderer"): JsonElement =
+        findAll(name).filterIsInstance<JsonObject>().firstOrNull { it["content"] != null }?.get("content") ?: this
+
+    private fun tabPage(content: JsonElement, tab: ChannelTab, channel: ChannelSummary) =
+        if (tab == ChannelTab.HOME || tab == ChannelTab.POSTS) mixedPage(content, "browse") else gridPage(content, channel)
+
+    private fun about(key: String): ChannelAbout {
+        val about = ask("browse") { put("continuation", key) }.findAll("aboutChannelViewModel").firstOrNull() as? JsonObject ?: throw IOException("YouTube did not send more about this channel.")
+        return ChannelAbout(
+            about.text("description").orEmpty(),
+            about.findAll("channelExternalLinkViewModel").filterIsInstance<JsonObject>().mapNotNull { link ->
+                val address = WebRows.content(link["link"])
+                ChannelLink(WebRows.content(link["title"]), address, link.findAll("url").firstText()?.let(WebRows::target) ?: "https://$address", WebRows.sourceIn(link["favicon"], 48))
+            }.toList(),
+            about.text("displayCanonicalChannelUrl"), about.text("country"), WebRows.content(about["joinedDateText"]).ifEmpty { null },
+            about.text("subscriberCountText"), about.text("videoCountText"), about.text("viewCountText"),
+        )
+    }
+
+    fun channelVideos(channelId: String, order: VideoOrder, tab: ChannelTab): SearchPage {
+        val channel = ChannelSummary(channelId, "")
         val page = ask("browse") {
             put("browseId", channelId)
-            put("params", "EgZ2aWRlb3PyBgQKAjoA")
+            put("params", if (tab == ChannelTab.SHORTS) "EgZzaG9ydHPyBgUKA5oBAA%3D%3D" else "EgZ2aWRlb3PyBgQKAjoA")
         }
-        if (order == VideoOrder.LATEST) return channelPage(page, channelId)
+        if (order == VideoOrder.LATEST) return gridPage(page.openTab(), channel)
         val key = page.findAll("chipViewModel").filterIsInstance<JsonObject>().firstOrNull { it.text("text") == order.title }?.findAll("token")?.firstText()
-            ?: throw IOException("This channel's videos can't be sorted.")
-        return channelPage(ask("browse") { put("continuation", key) }, channelId)
+            ?: throw IOException("These videos can't be sorted.")
+        return gridPage(ask("browse") { put("continuation", key) }, channel)
     }
 
-    private fun channelPage(reply: JsonObject, channelId: String): SearchPage {
-        val videos = reply.findAll("lockupViewModel").filterIsInstance<JsonObject>().mapNotNull { tile(it, channelId) }.distinctBy { it.id }.toList()
-        val next = reply.findAll("continuationItemRenderer").flatMap { it.findAll("token") }.firstText()
-        return SearchPage(videos, next?.let { { channelPage(ask("browse") { put("continuation", it) }, channelId) } })
-    }
-
-    private fun tile(item: JsonObject, channelId: String): VideoSummary? {
-        if (item.text("contentType") != "LOCKUP_CONTENT_TYPE_VIDEO") return null
-        val about = item["metadata"]?.findAll("lockupMetadataViewModel")?.firstOrNull() as? JsonObject
-        val facts = about?.findAll("metadataParts").orEmpty().flatMap { it.findAll("content") }.mapNotNull { (it as? JsonPrimitive)?.content }.toList()
-        val badges = item["contentImage"]?.findAll("thumbnailBadgeViewModel").orEmpty().filterIsInstance<JsonObject>().mapNotNull { it.text("text") }.toList()
-        val count = facts.firstOrNull { it.endsWith("views") || it.endsWith("view") || it.endsWith("watching") }
-        val picture = (item["contentImage"]?.findAll("sources")?.firstOrNull() as? JsonArray)?.filterIsInstance<JsonObject>()?.maxByOrNull { it.number("width") ?: 0 }
-        return VideoSummary(
-            id = item.text("contentId") ?: return null,
-            title = (about?.get("title") as? JsonObject)?.text("content") ?: return null,
-            channel = "",
-            durationSeconds = badges.firstNotNullOfOrNull { secondsIn(it).takeIf { seconds -> seconds > 0 } } ?: 0,
-            isLive = "LIVE" in badges,
-            isShort = false,
-            thumbnailUrl = picture?.text("url"),
-            viewCount = count?.let(::countIn),
-            published = facts.firstOrNull { it.endsWith("ago") },
-            channelId = channelId,
+    fun playlist(playlistId: String): SearchPage {
+        val reply = ask("browse") { put("browseId", "VL$playlistId") }
+        val header = reply["header"]?.findAll("pageHeaderViewModel")?.firstOrNull() as? JsonObject
+        val page = gridPage(reply["contents"] ?: reply, null)
+        if (page.videos.isEmpty()) throw IOException("YouTube did not send this playlist.")
+        // The heading leaves the views out, and an older part of the reply still has them.
+        val facts = (header?.findAll("content").orEmpty() + reply["sidebar"]?.findAll("stats").orEmpty().flatMap { (it as? JsonArray).orEmpty().asSequence().map { fact -> JsonPrimitive(fact.plainText()) } })
+            .mapNotNull { (it as? JsonPrimitive)?.content }.toList()
+        val owner = header?.get("metadata")
+        val about = PlaylistSummary(
+            playlistId, WebRows.content(header?.get("title")?.findAll("text")?.firstOrNull()),
+            channel = facts.firstOrNull { it.startsWith("by ") }?.removePrefix("by ").orEmpty(),
+            videoCount = facts.firstOrNull { it.endsWith(" videos") || it.endsWith(" video") }?.let(WebRows::amountIn),
+            thumbnailUrl = WebRows.sourceIn(header?.get("heroImage")),
+            isAlbum = playlistId.startsWith("OLAK"),
+            color = header?.findAll("darkThemeBackgroundColor")?.firstText(numbers = true)?.toLongOrNull()?.and(0xFFFFFF)?.toInt(),
+            channelId = owner?.findAll("browseId")?.firstText(), channelAvatarUrl = WebRows.sourceIn(owner),
+            views = facts.firstOrNull { it.endsWith(" views") }?.let(WebRows::amountIn),
+            description = WebRows.content(header?.get("description")?.findAll("description")?.firstOrNull()),
         )
-    }
-
-    private fun video(item: JsonObject): VideoSummary? {
-        val id = item.text("videoId") ?: return null
-        val length = item["lengthText"]?.plainText().orEmpty()
-        val count = (item["viewCountText"] ?: item["shortViewCountText"])?.plainText().orEmpty()
-        return VideoSummary(
-            id = id,
-            title = item["title"]?.plainText().orEmpty().ifEmpty { return null },
-            channel = item["ownerText"]?.plainText().orEmpty(),
-            durationSeconds = secondsIn(length),
-            isLive = length.isEmpty() && count.endsWith("watching"),
-            isShort = item["navigationEndpoint"]?.findAll("reelWatchEndpoint")?.any() == true,
-            thumbnailUrl = pictureIn(item["thumbnail"]),
-            viewCount = countIn(count),
-            published = item["publishedTimeText"]?.plainText()?.ifEmpty { null },
-            channelAvatarUrl = pictureIn(item["channelThumbnailSupportedRenderers"] ?: item["avatar"]),
-            snippet = item["detailedMetadataSnippets"]?.findAll("snippetText")?.firstOrNull()?.plainText(),
-            channelId = item["ownerText"]?.findAll("browseId")?.firstText(),
-        )
-    }
-
-    private fun shortsTile(item: JsonObject): VideoSummary? {
-        val id = (item.findAll("reelWatchEndpoint").firstOrNull() as? JsonObject)?.text("videoId") ?: return null
-        val about = item["overlayMetadata"] as? JsonObject
-        fun line(name: String) = (about?.get(name) as? JsonObject)?.text("content").orEmpty()
-        return short(id).copy(title = line("primaryText"), viewCount = countIn(line("secondaryText")))
+        return SearchPage(page.videos, page.next, playlist = about)
     }
 
     /** The key for the newest comments first, or null when YouTube offers no choice. */
@@ -203,7 +255,7 @@ class YouTubeWeb internal constructor(private val base: String) {
             id = message.text("id") ?: return@mapNotNull null,
             author = message["authorName"]?.plainText().orEmpty(),
             text = message["message"]?.let(::withEmoji).orEmpty(),
-            avatarUrl = pictureIn(message["authorPhoto"]),
+            avatarUrl = WebRows.pictureIn(message["authorPhoto"]),
             role = when {
                 "OWNER" in badges -> ChatRole.OWNER
                 "MODERATOR" in badges -> ChatRole.MODERATOR
@@ -224,10 +276,7 @@ class YouTubeWeb internal constructor(private val base: String) {
         }
     }
 
-    private fun pictureIn(element: JsonElement?): String? = (element?.findAll("thumbnails")?.firstOrNull() as? JsonArray)
-        ?.filterIsInstance<JsonObject>()?.maxByOrNull { it.number("width") ?: 0 }?.text("url")?.let { if (it.startsWith("//")) "https:$it" else it }
-
-    private fun Sequence<JsonElement>.firstText() = filterIsInstance<JsonPrimitive>().firstOrNull { it.isString }?.content
+    private fun Sequence<JsonElement>.firstText(numbers: Boolean = false) = filterIsInstance<JsonPrimitive>().firstOrNull { it.isString || numbers }?.content
 
     private fun ask(what: String, fields: String? = null, content: JsonObjectBuilder.() -> Unit): JsonObject {
         val body = buildJsonObject {

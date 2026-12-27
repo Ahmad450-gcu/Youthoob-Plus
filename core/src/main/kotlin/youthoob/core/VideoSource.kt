@@ -7,8 +7,11 @@ interface VideoSource : VideoLoader {
     fun playlist(playlistId: String): SearchPage
     fun comments(videoId: String, newestFirst: Boolean = false): CommentPage
 
-    /** A channel's videos in the chosen order. */
-    fun channelVideos(channelId: String, order: VideoOrder): SearchPage = SearchPage(emptyList(), next = null)
+    /** Searches with one of the filters that came with earlier results. */
+    fun searchFiltered(query: String, filter: String): SearchPage = SearchPage(emptyList(), next = null)
+
+    /** A channel's videos or Shorts in the chosen order. */
+    fun channelVideos(channelId: String, order: VideoOrder, tab: ChannelTab = ChannelTab.VIDEOS): SearchPage = SearchPage(emptyList(), next = null)
 
     /** True while YouTube refuses this connection. Nothing should then be loaded that the user did not ask for. */
     val isRefused: Boolean get() = false
@@ -46,11 +49,11 @@ fun interface VideoLoader {
 enum class SearchKind(val title: String, /** The website's own code for this filter. */ val filter: String? = null) {
     ALL("All"),
     SHORTS("Shorts", "EgIQCQ%3D%3D"),
-    VIDEOS("Videos"),
+    VIDEOS("Videos", "EgIQAQ%3D%3D"),
     RECENT("Recently uploaded", "CAISAhAB"),
     LIVE("Live", "EgJAAQ%3D%3D"),
-    CHANNELS("Channels"),
-    PLAYLISTS("Playlists"),
+    CHANNELS("Channels", "EgIQAg%3D%3D"),
+    PLAYLISTS("Playlists", "EgIQAw%3D%3D"),
 }
 
 class SearchPage(
@@ -61,7 +64,17 @@ class SearchPage(
     val notice: String? = null,
     val channels: List<ChannelSummary> = emptyList(),
     val playlists: List<PlaylistSummary> = emptyList(),
+    /** Everything in YouTube's own order, for pages that mix videos with other things. */
+    val entries: List<Entry> = emptyList(),
+    val filters: List<FilterGroup> = emptyList(),
+    /** What YouTube says about the playlist that these videos are from. */
+    val playlist: PlaylistSummary? = null,
 )
+
+data class FilterGroup(val title: String, val filters: List<Filter>)
+
+/** [code] is null when YouTube does not offer it together with the ones already chosen. */
+data class Filter(val title: String, val code: String?, val chosen: Boolean)
 
 data class VideoSummary(
     val id: String,
@@ -84,7 +97,12 @@ data class VideoSummary(
     /** How much of it the user has seen, from 0 to 100. Only in the user's own feeds. */
     val watchedPercent: Int = 0,
     val verified: Boolean = false,
-)
+    val isMusic: Boolean = false,
+    /** Such as 4K and CC. Only in search results. */
+    val labels: List<String> = emptyList(),
+) : Entry {
+    override val key get() = id
+}
 
 /** What the card of a video shows besides the feed's own facts. */
 data class CardDetails(
