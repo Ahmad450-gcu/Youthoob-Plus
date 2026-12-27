@@ -1,0 +1,246 @@
+package youthoob.desktop
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.ThumbUp
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import youthoob.core.Comment
+
+@Composable
+fun Comments(list: CommentList, state: AppState, watch: Screen.Watch, onTime: (Long) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 24.dp), Arrangement.spacedBy(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) { Text(
+            when {
+                list.disabled -> "Comments are turned off."
+                list.started && list.comments.isEmpty() && !list.hasMore -> "No comments yet."
+                else -> list.total?.let { "%,d ${if (it == 1L) "Comment" else "Comments"}".format(it) } ?: "Comments"
+            },
+            style = MaterialTheme.typography.titleLarge,
+        )
+            if (list.started && !list.disabled) SortMenu(watch, state)
+        }
+        if (list.started && !list.disabled) Row {
+            ChannelPicture(null, state.commentName?.removePrefix("@") ?: "You", 40.dp)
+            Spacer(Modifier.width(16.dp))
+            CommentBox(list, null, state)
+        }
+        CommentItems(list, state, 40.dp, onTime)
+        Box(Modifier.fillMaxWidth().padding(bottom = 24.dp), Alignment.Center) {
+            val error = list.error
+            if (list.loading) CircularProgressIndicator() else if (error != null) ErrorMessage(error) { state.loadMore(list) }
+        }
+    }
+}
+
+@Composable
+private fun SortMenu(watch: Screen.Watch, state: AppState) {
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.padding(start = 24.dp)) {
+        Row(Modifier.clip(RoundedCornerShape(18.dp)).clickable { open = true }.padding(8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Icon(Icons.AutoMirrored.Filled.Sort, null)
+            Text("Sort by", style = MaterialTheme.typography.labelLarge)
+        }
+        DropdownMenu(open, { open = false }) {
+            for ((newest, name) in listOf(false to "Top", true to "Newest")) {
+                DropdownMenuItem({ Text(name, fontWeight = if (watch.newestComments == newest) FontWeight.Bold else null) }, {
+                    open = false
+                    state.sortComments(watch, newest)
+                })
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommentItems(list: CommentList, state: AppState, pictureSize: Dp, onTime: (Long) -> Unit) {
+    list.comments.take(fewAtATime(list.comments.size, first = 2)).forEach { comment -> key(comment.id) { CommentItem(comment, list, state, pictureSize, onTime) } }
+}
+
+@Composable
+private fun CommentItem(comment: Comment, list: CommentList, state: AppState, pictureSize: Dp, onTime: (Long) -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val small = MaterialTheme.typography.bodySmall
+    var replying by remember { mutableStateOf(false) }
+    val openAuthor = Modifier.channelLink(comment.authorId, state)
+    Row(Modifier.fillMaxWidth()) {
+        Box(openAuthor) { ChannelPicture(comment.avatarUrl, comment.author.removePrefix("@"), pictureSize) }
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+            if (comment.pinned) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.PushPin, null, Modifier.size(14.dp), tint = muted)
+                    Text(" Pinned", color = muted, style = small)
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    comment.author,
+                    if (comment.byCreator) {
+                        openAuthor.background(MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp)).padding(horizontal = 6.dp)
+                    } else {
+                        openAuthor
+                    },
+                    style = small, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                )
+                Text("  ${comment.published?.let(::shortAge).orEmpty()}", color = muted, style = small, maxLines = 1)
+            }
+            CommentText(comment.text, state, onTime)
+            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton({ state.likeCommentInBrowser(list.videoId, comment) }, Modifier.size(28.dp)) {
+                    Icon(Icons.Outlined.ThumbUp, "Like on youtube.com", Modifier.size(16.dp), tint = muted)
+                }
+                Text(if (comment.likes > 0) " ${formatCount(comment.likes)}" else "", color = muted, style = small)
+                TextButton({ replying = !replying }) { Text("Reply", color = muted, style = small, fontWeight = FontWeight.SemiBold) }
+                if (comment.hearted) {
+                    Spacer(Modifier.width(16.dp))
+                    Icon(Icons.Default.Favorite, "Liked by the creator", Modifier.size(16.dp), tint = Color(0xFFFF0033))
+                }
+            }
+            if (replying) CommentBox(list, comment, state) { replying = false }
+            list.ownReplies[comment.id]?.forEach { reply ->
+                Row(Modifier.padding(top = 6.dp)) {
+                    ChannelPicture(null, "You", 24.dp)
+                    Column(Modifier.padding(start = 14.dp)) {
+                        Text("You  just now", color = muted, style = small)
+                        Text(reply.text, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+            val thread = list.threads[comment.id]
+            if (comment.replies != null) {
+                val name = if (comment.replyCount > 0) "${formatCount(comment.replyCount.toLong())} ${if (comment.replyCount == 1) "reply" else "replies"}" else "Replies"
+                TextButton({ state.toggleReplies(list, comment) }) {
+                    Icon(if (thread != null) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, Modifier.size(18.dp), tint = linkColor())
+                    Text(name, Modifier.padding(start = 6.dp), color = linkColor(), fontWeight = FontWeight.SemiBold)
+                }
+            }
+            if (thread != null) {
+                Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp)) {
+                    CommentItems(thread, state, 24.dp, onTime)
+                    val error = thread.error
+                    when {
+                        thread.loading -> CircularProgressIndicator(Modifier.size(24.dp))
+                        error != null -> ErrorMessage(error) { state.loadMore(thread) }
+                        thread.hasMore -> TextButton({ state.loadMore(thread) }) { Text("Show more replies") }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Where the user writes a comment, or a reply to [replyTo]. */
+@Composable
+private fun CommentBox(list: CommentList, replyTo: Comment?, state: AppState, onClose: () -> Unit = {}) {
+    // A reply to a reply goes in the same thread, so it names the person.
+    var text by remember { mutableStateOf(if (replyTo != null && '.' in replyTo.id) "${replyTo.author} " else "") }
+    var active by remember { mutableStateOf(replyTo != null) }
+    val focus = LocalFocusManager.current
+    fun close() {
+        text = ""
+        active = false
+        list.postError = null
+        focus.clearFocus()
+        onClose()
+    }
+    DisposableEffect(Unit) { onDispose { state.typing = false } }
+    Column(Modifier.fillMaxWidth()) {
+        TextField(
+            text, { text = it },
+            Modifier.fillMaxWidth().onFocusChanged {
+                state.typing = it.isFocused
+                if (it.isFocused) active = true
+            },
+            enabled = !list.posting,
+            placeholder = { Text(if (replyTo == null) "Add a comment..." else "Add a reply...") },
+            maxLines = 8,
+            colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, disabledContainerColor = Color.Transparent),
+        )
+        if (!active) return@Column
+        list.postError?.let { error ->
+            Text(error, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.error)
+            TextButton({ state.commentInBrowser(list.videoId, text) }) { Text("Copy the text and open youtube.com") }
+        }
+        if (!state.commentsReady) {
+            Text("Writing comments needs a one-time setup.", Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row {
+                TextButton(state::openCommentSetup) { Text("Set up commenting") }
+                TextButton({ state.commentInBrowser(list.videoId, text) }) { Text("Comment on youtube.com instead") }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.End, Alignment.CenterVertically) {
+            if (state.commentsReady) {
+                Text("As ${state.commentName ?: "your channel"}", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+            TextButton(::close, enabled = !list.posting) { Text("Cancel") }
+            Spacer(Modifier.width(8.dp))
+            Button({ state.postComment(list, text, replyTo, ::close) }, enabled = text.isNotBlank() && !list.posting && state.commentsReady) {
+                Text(if (list.posting) "Posting..." else if (replyTo == null) "Comment" else "Reply")
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommentText(text: String, state: AppState, onTime: (Long) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    var isLong by remember { mutableStateOf(false) }
+    SelectionContainer {
+        Text(
+            linkedText(text, state::openLink, onTime), style = MaterialTheme.typography.bodyMedium,
+            maxLines = if (open) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis,
+            onTextLayout = { if (it.hasVisualOverflow) isLong = true },
+        )
+    }
+    if (isLong) {
+        Text(
+            if (open) "Show less" else "Read more",
+            Modifier.clip(RoundedCornerShape(4.dp)).clickable { open = !open },
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
