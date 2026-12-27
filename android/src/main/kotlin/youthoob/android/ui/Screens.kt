@@ -1,5 +1,6 @@
 package youthoob.android.ui
 
+import youthoob.android.PreviewChoice
 import youthoob.shared.MadeBy
 import youthoob.shared.AppMark
 import youthoob.core.ChannelTab
@@ -429,6 +430,9 @@ fun SettingsScreen(state: AppState) = Column(Modifier.fillMaxSize()) {
         }
         Part("Playing")
         Option("Autoplay the next video", null, now.autoplay) { on -> state.settings.update { it.copy(autoplay = on) } }
+        Part("Play videos in lists")
+        for (choice in PreviewChoice.entries) Choice(choice.title, now.previews == choice) { state.settings.update { it.copy(previews = choice) } }
+        Part("More")
         Option("Keep playing outside the app", "Goes on while the screen is off or you use another app", now.playInBackground) { on -> state.settings.update { it.copy(playInBackground = on) } }
         if (now.playInBackground) Option("Play in background (sound only)", "The Home button keeps the sound playing without the small window. Pause it from your notifications.", now.soundOnlyOutside) { on ->
             state.settings.update { it.copy(soundOnlyOutside = on) }

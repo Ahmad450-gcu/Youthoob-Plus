@@ -34,17 +34,20 @@ import okhttp3.OkHttpClient
 import youthoob.core.PlayableStream
 import youthoob.core.VideoSummary
 
-/** The one player of the app. Its values can be read by the screens, which then follow them. */
+/**
+ * Plays one video. Its values can be read by the screens, which then follow them.
+ * With [preview] it plays in a list: silent at first, without controls outside the app, and without loading far ahead.
+ */
 @OptIn(UnstableApi::class)
-class PhonePlayer(private val context: Context, http: OkHttpClient) {
+class PhonePlayer(private val context: Context, http: OkHttpClient, private val preview: Boolean = false) {
     private val pieces = PiecesDataSource.Factory(OkHttpDataSource.Factory(http))
 
     /** Starts as soon as half a second is there, and stays two minutes ahead at most. */
     val engine: ExoPlayer = ExoPlayer.Builder(context)
-        .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(20_000, 60_000, 500, 1_500).setPrioritizeTimeOverSizeThresholds(true).build())
-        .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+        .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(if (preview) 8_000 else 20_000, if (preview) 12_000 else 60_000, 500, 1_500).setPrioritizeTimeOverSizeThresholds(true).build())
+        .setAudioAttributes(VIDEO_SOUND, !preview)
         .setHandleAudioBecomingNoisy(true)
-        .setWakeMode(C.WAKE_MODE_NETWORK)
+        .setWakeMode(if (preview) C.WAKE_MODE_NONE else C.WAKE_MODE_NETWORK)
         .setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000)
         .build()
 
@@ -127,7 +130,7 @@ class PhonePlayer(private val context: Context, http: OkHttpClient) {
         engine.setMediaSource(sourceOf(stream, video), from)
         engine.prepare()
         engine.play()
-        startService()
+        if (!preview) startService()
     }
 
     /** Clears the last video at once, so that it cannot be seen or heard while the next one is found. */
@@ -203,11 +206,21 @@ class PhonePlayer(private val context: Context, http: OkHttpClient) {
         }
     }
 
+    /** A silent video must not stop the music of another app, so it only asks for the speaker when it is heard. */
+    fun hear(on: Boolean) {
+        engine.volume = if (on) 1f else 0f
+        engine.setAudioAttributes(VIDEO_SOUND, on)
+    }
+
     fun showOn(view: TextureView) = engine.setVideoTextureView(view)
     fun hideFrom(view: TextureView) = engine.clearVideoTextureView(view)
 
     /** Without a screen to show it on, downloading the picture would waste mobile data. */
     fun wantPicture(on: Boolean) {
         engine.trackSelectionParameters = engine.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !on).build()
+    }
+
+    private companion object {
+        val VIDEO_SOUND: AudioAttributes = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()
     }
 }

@@ -82,7 +82,7 @@ Priority: **P0** = required for v1. **P1** = planned after v1. **P2** = later, i
 | P-10 | Gestures (Android) and keyboard shortcuts (Windows) | P1 |
 | P-11 | Livestream playback | P1 |
 | P-12 | Chapters, and preview pictures over the timeline (built on Windows) | P0 |
-| P-13 | Silent preview when the mouse rests on a video, with an off switch (built on Windows) | P0 |
+| P-13 | Silent preview when the mouse rests on a video, or when a list on the phone rests, with an off switch (built on both) | P0 |
 | P-14 | Read live chat. Writing opens youtube.com. (built on Windows) | P1 |
 | P-15 | Search what is said in a video and jump to that moment, from written or automatic subtitles (built on Windows) | P1 |
 | P-16 | Dislike counts, estimated by Return YouTube Dislike, with an off switch (built on Windows) | P1 |
