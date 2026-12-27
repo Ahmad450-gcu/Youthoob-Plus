@@ -253,6 +253,7 @@ private fun PlayerSheet(watch: Watch, state: AppState, onClose: () -> Unit) {
             Text("Louder", style = MaterialTheme.typography.titleMedium)
             Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { for (more in listOf(0, 25, 50, 100, 200)) Chip("${100 + more}%", player.boost == more) { player.boost(more) } }
             Switched("Skip silence", player.skipsSilence, player::skipSilence)
+            Switched("Play in background (sound only)", state.settings.current.soundOnlyOutside) { on -> state.settings.update { it.copy(soundOnlyOutside = on, playInBackground = it.playInBackground || on) } }
             Switched("Repeat this video", loops) {
                 loops = it
                 player.repeats(it)
