@@ -110,7 +110,7 @@ private fun Overlay(watch: Watch, state: AppState) {
         watch.error?.let { Box(Modifier.align(Alignment.Center)) { Problem(it) { state.showShort(state.page as? Page.Shorts ?: return@Problem, (state.page as Page.Shorts).index) } } }
         if (watch.error == null && (watch.stream == null || player.waiting)) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
         else if (watch.error == null && !player.playing) Icon(Icons.Default.PlayArrow, "Play", Modifier.align(Alignment.Center).size(72.dp), tint = Color.White.copy(alpha = 0.85f))
-        Column(Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+        Column(Modifier.align(Alignment.BottomEnd).padding(bottom = 24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
             Action(if (watch.rating == Rating.LIKE) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Like", watch.page?.likes?.let(::formatCount) ?: "Like", watch.rating == Rating.LIKE) { state.rate(watch, Rating.LIKE) }
             Action(if (watch.rating == Rating.DISLIKE) DislikedIcon else DislikeIcon, "Dislike", watch.dislikes?.let(::formatCount) ?: "Dislike") { state.rate(watch, Rating.DISLIKE) }
             Action(CommentsIcon, "Comments", watch.commentCount?.let(::formatCount) ?: "0") { comments = true }
@@ -118,7 +118,7 @@ private fun Overlay(watch: Watch, state: AppState) {
             Action(if (saved?.done == true) Icons.Outlined.DownloadDone else Icons.Outlined.Download, "Download", if (saved == null || saved.error != null) "Download" else if (saved.done) "Saved" else "${(saved.progress * 100).toInt()}%") { state.choosingDownload = watch.video }
             Action(ShareIcon, "Share", "Share") { state.share(context, watch.id) }
         }
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.82f).padding(start = 16.dp, bottom = 18.dp), Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.82f).padding(start = 16.dp, end = 4.dp, bottom = 18.dp), Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ChannelPicture(watch.page?.channelAvatarUrl, watch.channel, 32.dp)
                 Text(watch.channel, Modifier.weight(1f, fill = false).clickable { state.openChannel(watch.channelId, watch.channel) }.padding(horizontal = 8.dp), color = Color.White, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -132,7 +132,7 @@ private fun Overlay(watch: Watch, state: AppState) {
 }
 
 @Composable
-private fun Action(icon: ImageVector, name: String, count: String, on: Boolean = false, onClick: () -> Unit) = Column(Modifier.width(48.dp).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun Action(icon: ImageVector, name: String, count: String, on: Boolean = false, onClick: () -> Unit) = Column(Modifier.width(64.dp).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
     Icon(icon, name, Modifier.padding(4.dp).size(24.dp), tint = if (on) Color(0xFFFF0033) else Color.White)
     Text(count, color = Color.White, style = MaterialTheme.typography.labelMedium, maxLines = 1)
 }
