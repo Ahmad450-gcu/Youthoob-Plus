@@ -63,6 +63,10 @@ class YouTubeWeb internal constructor(private val base: String) {
         )
     }
 
+    /** The ID behind a channel's [handle], such as "@name". */
+    fun channelIdOf(handle: String): String? =
+        ask("navigation/resolve_url") { put("url", "https://www.youtube.com/$handle") }.findAll("browseId").firstText()?.takeIf { it.startsWith("UC") }
+
     /** An endless line of Shorts. Only the first ones have titles, because each title is a request of its own. */
     fun shorts(): SearchPage {
         val first = ask("reel/reel_item_watch") {

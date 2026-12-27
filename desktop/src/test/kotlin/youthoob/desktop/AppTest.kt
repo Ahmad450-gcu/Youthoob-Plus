@@ -1,5 +1,6 @@
 package youthoob.desktop
 
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import kotlinx.coroutines.runBlocking
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
@@ -157,7 +158,7 @@ class AppTest {
         val watch = state.screen as Screen.Watch
         setContent { YouthoobUi { SubscribeButton("UCfake", state) } }
         onNodeWithText("Subscribe").performClick()
-        waitUntilShown("Subscribed")
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithContentDescription("Subscribed").fetchSemanticsNodes().isNotEmpty() }
         runOnUiThread { state.rate(watch, Rating.LIKE); state.toggleSaved(watch) }
         waitUntil { actions.sent.size == 3 }
         assertEquals(setOf("subscribe UCfake true", "rate a LIKE", "save a true"), actions.sent.toSet())

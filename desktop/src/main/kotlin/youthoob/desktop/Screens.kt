@@ -135,45 +135,6 @@ fun VideoListScreen(list: Screen.VideoList, state: AppState) {
     }
 }
 
-/** History, playlists, and saved videos in rows, like YouTube's "You" page. */
-@Composable
-fun YouScreen(page: Screen.You, state: AppState) {
-    if (!state.signedIn) return SignInPrompt("You", state)
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp), Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(120.dp), Alignment.Center) {
-                Icon(Icons.Default.AccountCircle, null, Modifier.fillMaxSize(), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                state.accountPicture?.let { AsyncImage(it, null, Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop) }
-            }
-            Spacer(Modifier.width(16.dp))
-            Text(state.commentName ?: "Your lists", style = MaterialTheme.typography.headlineLarge)
-        }
-        YouRow("History", page.history, state) { state.openFeed(Feed.HISTORY) }
-        YouRow("Playlists", page.playlists, state, state::openPlaylists)
-        YouRow("Watch later", page.watchLater, state) { state.openFeed(Feed.WATCH_LATER) }
-        YouRow("Liked videos", page.liked, state) { state.openFeed(Feed.LIKED) }
-    }
-}
-
-@Composable
-private fun YouRow(title: String, list: Screen.VideoList, state: AppState, onOpen: () -> Unit) {
-    LaunchedEffect(list) { if (list.isEmpty && list.error == null) state.loadMore(list) }
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-        PillButton("View all", onOpen, Color.Transparent)
-    }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val fitting = ((maxWidth + 8.dp) / 218.dp).toInt().coerceAtLeast(1)
-        if (list.isEmpty) return@BoxWithConstraints Text(list.error ?: if (list.loading || !list.started) "Loading..." else "Nothing here yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(Modifier.padding(bottom = 24.dp), Arrangement.spacedBy(8.dp)) {
-            val shown = if (list.playlists.isNotEmpty()) list.playlists.take(fitting).size else list.videos.take(fitting).size
-            list.playlists.take(fitting).forEach { Box(Modifier.weight(1f)) { PlaylistCard(it, state, small = true) } }
-            if (list.playlists.isEmpty()) list.videos.take(fitting).forEach { key(it.id) { Box(Modifier.weight(1f)) { SmallCard(it, state) } } }
-            repeat(fitting - shown) { Spacer(Modifier.weight(1f)) }
-        }
-    }
-}
-
 @Composable
 private fun TopicChips(feeds: List<Feed>, selected: Feed?, state: AppState) =
     Chips(feeds, selected, { if (it == Feed.HOME) "All" else it.title }, onPick = state::openFeed)

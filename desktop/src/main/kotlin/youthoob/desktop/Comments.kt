@@ -1,5 +1,10 @@
 package youthoob.desktop
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.outlined.ThumbDown
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.geometry.Offset
@@ -33,8 +38,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -67,26 +70,36 @@ fun Comments(list: CommentList, state: AppState, watch: Screen.Watch, onTime: (L
         )
             if (list.started && !list.disabled) SortMenu(watch, state)
         }
-        if (list.started && !list.disabled) Row {
-            ChannelPicture(null, state.commentName?.removePrefix("@") ?: "You", 40.dp)
-            Spacer(Modifier.width(16.dp))
-            CommentBox(list, null, state)
-        }
-        CommentItems(list, state, 40.dp, onTime)
-        Box(Modifier.fillMaxWidth().padding(bottom = 24.dp), Alignment.Center) {
-            val error = list.error
-            if (list.loading) CircularProgressIndicator() else if (error != null) ErrorMessage(error) { state.loadMore(list) }
-        }
+        if (list.started && !list.disabled) Row(Modifier.padding(top = 8.dp, bottom = 16.dp)) { OwnComment(list, state) }
+        CommentLines(list, state, 36.dp, onTime)
+    }
+}
+
+/** The user's picture, and the line to write a comment in. */
+@Composable
+internal fun OwnComment(list: CommentList, state: AppState) {
+    ChannelPicture(state.accountPicture, state.commentName?.removePrefix("@") ?: "You", 24.dp)
+    Spacer(Modifier.width(12.dp))
+    CommentBox(list, null, state)
+}
+
+/** All comments that have been loaded, and what is happening with the rest. */
+@Composable
+internal fun CommentLines(list: CommentList, state: AppState, pictureSize: Dp, onTime: (Long) -> Unit) {
+    CommentItems(list, state, pictureSize, onTime)
+    Box(Modifier.fillMaxWidth().padding(bottom = 24.dp), Alignment.Center) {
+        val error = list.error
+        if (list.loading) CircularProgressIndicator() else if (error != null) ErrorMessage(error) { state.loadMore(list) }
     }
 }
 
 @Composable
-private fun SortMenu(watch: Screen.Watch, state: AppState) {
+internal fun SortMenu(watch: Screen.Watch, state: AppState, named: Boolean = true) {
     var open by remember { mutableStateOf(false) }
-    Box(Modifier.padding(start = 24.dp)) {
+    Box(Modifier.padding(start = if (named) 24.dp else 0.dp)) {
         Row(Modifier.clip(RoundedCornerShape(18.dp)).clickable { open = true }.padding(8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Icon(Icons.AutoMirrored.Filled.Sort, null)
-            Text("Sort by", style = MaterialTheme.typography.labelLarge)
+            Icon(Icons.AutoMirrored.Filled.Sort, if (named) null else "Sort by")
+            if (named) Text("Sort by", style = MaterialTheme.typography.labelLarge)
         }
         DropdownMenu(open, { open = false }) {
             for ((newest, name) in listOf(false to "Top", true to "Newest")) {
@@ -111,8 +124,8 @@ private fun Modifier.threadLine(color: Color, picture: Dp, open: Boolean) = draw
     val turn = 12.dp.toPx()
     val stroke = Stroke(2.dp.toPx())
     if (open) return@drawBehind drawLine(color, Offset(x, top), Offset(x, size.height - 8.dp.toPx()), stroke.width)
-    // The button with the number of replies is the last thing, and 48 dp high.
-    val middle = size.height - 24.dp.toPx()
+    // The button with the number of replies is the last thing, and 40 dp high.
+    val middle = size.height - 20.dp.toPx()
     if (middle - turn <= top) return@drawBehind
     drawPath(Path().apply {
         moveTo(x, top)
@@ -131,15 +144,15 @@ private fun CommentItem(comment: Comment, list: CommentList, state: AppState, pi
     val thread = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.2f)
     Row(if (comment.replies == null) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().threadLine(thread, pictureSize, list.threads[comment.id] != null)) {
         Box(openAuthor) { ChannelPicture(comment.avatarUrl, comment.author.removePrefix("@"), pictureSize) }
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+        Spacer(Modifier.width(if (pictureSize < 30.dp) 12.dp else 16.dp))
+        Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
             if (comment.pinned) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.PushPin, null, Modifier.size(14.dp), tint = muted)
                     Text(" Pinned", color = muted, style = small)
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     comment.author,
                     if (comment.byCreator) {
@@ -152,12 +165,19 @@ private fun CommentItem(comment: Comment, list: CommentList, state: AppState, pi
                 Text("  ${comment.published?.let(::shortAge).orEmpty()}", color = muted, style = small, maxLines = 1)
             }
             CommentText(comment.text, state, onTime)
-            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton({ state.likeCommentInBrowser(list.videoId, comment) }, Modifier.size(28.dp)) {
-                    Icon(Icons.Outlined.ThumbUp, "Like on youtube.com", Modifier.size(16.dp), tint = muted)
+            Row(Modifier.padding(top = 2.dp).offset(x = (-8).dp).height(32.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton({ state.likeCommentInBrowser(list.videoId, comment) }, Modifier.size(32.dp)) {
+                    Icon(Icons.Outlined.ThumbUp, "Like on youtube.com", Modifier.size(16.dp))
                 }
-                Text(if (comment.likes > 0) " ${formatCount(comment.likes)}" else "", color = muted, style = small)
-                TextButton({ replying = !replying }) { Text("Reply", color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.labelMedium) }
+                if (comment.likes > 0) Text(formatCount(comment.likes), color = muted, style = small)
+                Spacer(Modifier.width(8.dp))
+                IconButton({ state.likeCommentInBrowser(list.videoId, comment) }, Modifier.size(32.dp)) {
+                    Icon(Icons.Outlined.ThumbDown, "Dislike on youtube.com", Modifier.size(16.dp))
+                }
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.height(32.dp).clip(RoundedCornerShape(16.dp)).clickable { replying = !replying }.padding(horizontal = 12.dp), Alignment.Center) {
+                    Text("Reply", style = MaterialTheme.typography.labelMedium)
+                }
                 if (comment.hearted) {
                     Spacer(Modifier.width(16.dp))
                     Icon(Icons.Default.Favorite, "Liked by the creator", Modifier.size(16.dp), tint = Color(0xFFFF0033))
@@ -166,7 +186,7 @@ private fun CommentItem(comment: Comment, list: CommentList, state: AppState, pi
             if (replying) CommentBox(list, comment, state) { replying = false }
             list.ownReplies[comment.id]?.forEach { reply ->
                 Row(Modifier.padding(top = 6.dp)) {
-                    ChannelPicture(null, "You", 24.dp)
+                    ChannelPicture(state.accountPicture, "You", 24.dp)
                     Column(Modifier.padding(start = 14.dp)) {
                         Text("You  just now", color = muted, style = small)
                         Text(reply.text, style = MaterialTheme.typography.bodyMedium)
@@ -177,7 +197,10 @@ private fun CommentItem(comment: Comment, list: CommentList, state: AppState, pi
             if (comment.replies != null) {
                 val name = if (comment.replyCount > 0) "${formatCount(comment.replyCount.toLong())} ${if (comment.replyCount == 1) "reply" else "replies"}" else "Replies"
                 val bright = MaterialTheme.colorScheme.onBackground
-                TextButton({ state.toggleReplies(list, comment) }, Modifier.offset(x = (-12).dp)) {
+                Row(
+                    Modifier.padding(top = 8.dp).offset(x = (-16).dp).height(40.dp).clip(RoundedCornerShape(20.dp)).clickable { state.toggleReplies(list, comment) }.padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(name, Modifier.padding(end = 6.dp), color = bright, style = MaterialTheme.typography.titleSmall)
                     Icon(if (thread != null) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, Modifier.size(18.dp), tint = bright)
                 }
@@ -213,17 +236,22 @@ private fun CommentBox(list: CommentList, replyTo: Comment?, state: AppState, on
     }
     DisposableEffect(Unit) { onDispose { state.typing = false } }
     Column(Modifier.fillMaxWidth()) {
-        TextField(
+        val colors = MaterialTheme.colorScheme
+        BasicTextField(
             text, { text = it },
-            Modifier.fillMaxWidth().onFocusChanged {
+            Modifier.fillMaxWidth().padding(vertical = 2.dp).onFocusChanged {
                 state.typing = it.isFocused
                 if (it.isFocused) active = true
             },
-            enabled = !list.posting,
-            placeholder = { Text(if (replyTo == null) "Add a comment..." else "Add a reply...") },
-            maxLines = 8,
-            colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, disabledContainerColor = Color.Transparent),
-        )
+            enabled = !list.posting, maxLines = 8, cursorBrush = SolidColor(colors.onBackground),
+            textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onBackground),
+        ) { line ->
+            Box {
+                if (text.isEmpty()) Text(if (replyTo == null) "Add a comment..." else "Add a reply...", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                line()
+            }
+        }
+        if (active) HorizontalDivider(Modifier.padding(top = 4.dp), color = colors.onBackground)
         if (!active) return@Column
         list.postError?.let { error ->
             Text(error, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.error)
