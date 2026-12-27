@@ -8,7 +8,7 @@ A YouTube app for Windows without ads. It looks and works like YouTube from the 
 - **Your account:** sign in on Google's own page for your Home feed, subscriptions, history, likes and comments
 - **Speed:** 0.25x to 4x
 - **Sound:** volume boost, equalizer, skipping of silence
-- **Extras:** sponsor skipping, dislike counts, transcript search, looping a section, clips and screenshots, downloads
+- **Extras:** sponsor skipping, dislike counts, transcript search, looping a section, clips and screenshots, downloads with your own playlists
 - **Look:** YouTube's design by default, or a true black theme and accent colors
 - **Hover previews:** play in the list, with sound, subtitles and a timeline
 - **Mini player:** keeps playing while you browse, and can be dragged anywhere in the window

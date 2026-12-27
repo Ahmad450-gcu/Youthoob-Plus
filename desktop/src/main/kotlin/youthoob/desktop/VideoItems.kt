@@ -101,6 +101,7 @@ import youthoob.core.formatViews
 import youthoob.core.shortAge
 import youthoob.core.statsLine
 import youthoob.shared.MarkIcon
+import youthoob.shared.markIcon
 import youthoob.shared.ViewsIcon
 import youthoob.shared.NoteIcon
 import youthoob.shared.PlaylistIcon

@@ -87,6 +87,15 @@ class YouTubeFeaturesTest {
     }
 
     @Test
+    fun `a Short can be downloaded`() = runComposeUiTest {
+        runOnUiThread { state.openShorts(summary("x", isShort = true), listOf(summary("x", isShort = true))) }
+        val page = assertIs<Screen.Shorts>(state.screen)
+        waitUntil { page.watch?.stream != null }
+        runOnUiThread { state.downloadShort(page.watch!!) }
+        assertTrue(state.downloads.of("x")!!.video.isShort)
+    }
+
+    @Test
     fun `a Short from a list opens first`() = runComposeUiTest {
         runOnUiThread { state.openShorts(summary("x", isShort = true), listOf(summary("w", isShort = true), summary("x", isShort = true), summary("y", isShort = true))) }
         val page = assertIs<Screen.Shorts>(state.screen)

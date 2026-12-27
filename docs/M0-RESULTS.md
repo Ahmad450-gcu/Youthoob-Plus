@@ -45,6 +45,13 @@ Build with `gradlew :prototype:installDist`, then:
 
 Set `YOUADS_MPV` to the mpv program, and `YOUADS_YTDLP` to the yt-dlp command with parts separated by `;`.
 
-## Remaining for M0
+## On an Android phone
 
-- Play the 20 videos on an Android phone
+Tested on 27 December 2026 with the release build on an OPPO CPH2239 (Android 11, 4 GB of memory). Each video was opened once and watched for about 2 seconds, without seeking.
+
+| Measure | Result |
+|---|---|
+| Videos playing | 19 of 20. The other, a news livestream, has been made private |
+| Tap to first picture, median | 1.7 s |
+| Tap to first picture, range | 0.9 to 5.0 s |
+| Home while scrolling, 95 of 100 frames within | 15 to 20 ms |

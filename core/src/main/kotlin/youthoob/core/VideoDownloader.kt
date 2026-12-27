@@ -13,11 +13,12 @@ class VideoDownloader(private val loader: VideoLoader) {
 
     /**
      * Writes the video to [target] and returns its quality, or 0 for sound only. [quality] 0 asks for sound only.
+     * Unfinished files stay in [work].
      * [onProgress] gets a number from 0 to 1, and stops the download by returning false.
      */
-    fun download(videoId: String, quality: Int, target: File, onProgress: (Float) -> Boolean): Int {
+    fun download(videoId: String, quality: Int, target: File, work: File? = target.parentFile, onProgress: (Float) -> Boolean): Int {
         var links = links(videoId, quality)
-        val parts = links.urls.indices.map { File(target.parentFile, "${target.name}.part$it") }
+        val parts = links.urls.indices.map { File(work, "${target.name}.part$it") }
         try {
             val sizes = links.urls.map(::sizeOf)
             val total = sizes.sum().coerceAtLeast(1)
@@ -46,7 +47,8 @@ class VideoDownloader(private val loader: VideoLoader) {
             }
             if (parts.size == 2) Mp4Joiner.join(parts[0], parts[1], target) else {
                 target.delete()
-                if (!parts[0].renameTo(target)) throw IOException("The file could not be saved.")
+                // Renaming works only inside one drive.
+                if (!parts[0].renameTo(target)) parts[0].copyTo(target, overwrite = true)
             }
             onProgress(1f)
             return links.quality

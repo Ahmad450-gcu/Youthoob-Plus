@@ -1,5 +1,6 @@
 package youthoob.desktop
 
+import youthoob.shared.Downloads
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.geometry.Offset
@@ -165,6 +166,42 @@ class LibraryTest {
         onNodeWithText("Delete file").performClick()
         waitUntil { !file.exists() }
         assertTrue(Downloads(index, dir, VideoDownloader(source)).items.isEmpty())
+    }
+
+    @Test
+    fun `saved videos can be put in playlists and play in order`() = runComposeUiTest {
+        val dir = tempDir()
+        val index = File(dir, "downloads.json")
+        fun film(id: String) = File(dir, "$id.mp4").apply { writeText("film") }.absolutePath.replace("\\", "\\\\")
+        index.writeText("""{"downloads":[${listOf("a", "b", "c").joinToString { """{"video":{"id":"$it","title":"Film $it","channel":"C","seconds":60},"quality":720,"file":"${film(it)}"}""" }}]}""")
+        val downloads = Downloads(index, dir, VideoDownloader(source))
+        val state = appState(source, account, downloads = downloads)
+        runOnUiThread { state.openDownloads() }
+        setContent { AppTheme(state.settings.current) { if (state.screen == Screen.DownloadsPage) DownloadsScreen(state) } }
+        onAllNodesWithContentDescription("Add to playlist")[2].performClick()
+        onNodeWithText("Name").performTextInput("Trip")
+        onNodeWithText("Create").performClick()
+        val trip = downloads.playlists.single()
+        assertEquals("Trip", trip.name)
+        runOnUiThread { downloads.setInPlaylist(trip, "a", true) }
+        assertEquals(listOf("c", "a"), downloads.videosOf(trip).map { it.video.id })
+        runOnUiThread { downloads.move(trip, "a", later = false) }
+
+        // Everything is still there after a restart.
+        val again = Downloads(index, dir, VideoDownloader(source))
+        assertEquals(listOf("a", "c"), again.videosOf(again.playlists.single()).map { it.video.id })
+
+        onNodeWithText("Trip").performClick()
+        assertEquals(0, onAllNodesWithText("Film b").fetchSemanticsNodes().size)
+        onNodeWithText("Play all").performClick()
+        val watch = assertIs<Screen.Watch>(state.screen)
+        assertEquals("a", watch.videoId)
+        assertEquals("Trip", watch.queueTitle)
+        assertEquals("c", state.nextAfter(watch)?.id)
+        // Deleting a video takes it out of its playlists. Deleting a playlist keeps the videos.
+        runOnUiThread { downloads.remove(downloads.of("a")!!); downloads.delete(trip) }
+        assertEquals(listOf("b", "c"), downloads.items.map { it.video.id })
+        assertTrue(File(dir, "c.mp4").exists())
     }
 
     @Test

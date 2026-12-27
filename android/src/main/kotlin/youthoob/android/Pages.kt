@@ -54,11 +54,13 @@ sealed interface Page {
         var channel by mutableStateOf<Channel?>(null)
         var tab by mutableStateOf(ChannelTab.HOME)
         val lists = androidx.compose.runtime.mutableStateMapOf<ChannelTab, Listing>()
+        val orders = androidx.compose.runtime.mutableStateMapOf<ChannelTab, youthoob.core.VideoOrder>()
         var error by mutableStateOf<String?>(null)
         var subscribed by mutableStateOf<Boolean?>(null)
     }
     class Playlist(val summary: PlaylistSummary, val list: Listing) : Page
     data object Settings : Page
+    data object Downloads : Page
     data object SignIn : Page
 }
 

@@ -1,5 +1,16 @@
 package youthoob.android
 
+import youthoob.core.VideoOrder
+import android.media.MediaScannerConnection
+import android.os.Build
+import android.os.Environment
+import androidx.core.content.ContextCompat
+import youthoob.core.PlayableStream
+import youthoob.core.VideoDetails
+import youthoob.core.VideoDownloader
+import youthoob.core.VideoTrack
+import youthoob.shared.Download
+import youthoob.shared.Downloads
 import youthoob.core.Channel
 import youthoob.core.ChannelAbout
 import android.content.ClipData
@@ -53,6 +64,46 @@ class AppState(private val app: YouthoobApp) {
     val settings = SettingsStore(app)
     val player = PhonePlayer(app, app.http)
     val book = ChannelBook(File(app.filesDir, "channels.json"), scope, sources.videos::cardDetails, { sources.videos.isRefused }, log)
+
+    /** Android 11 and later let an app put videos where the Gallery finds them. Before that, they stay in the app's own folder. */
+    private fun folder(kind: String) = if (Build.VERSION.SDK_INT >= 30) File(Environment.getExternalStoragePublicDirectory(kind), "Youthoob+") else File(app.getExternalFilesDir(kind) ?: app.filesDir, "Youthoob+")
+    val downloads = Downloads(
+        File(app.filesDir, "downloads.json"), folder(Environment.DIRECTORY_MOVIES), VideoDownloader(sources.loader), log,
+        soundFolder = folder(Environment.DIRECTORY_MUSIC), workFolder = File(app.cacheDir, "downloads"),
+        onSaved = {
+            MediaScannerConnection.scanFile(app, arrayOf(it.absolutePath), null, null)
+            say("Download finished")
+        },
+    )
+
+    /** The video whose download quality is being chosen. */
+    var choosingDownload by mutableStateOf<VideoSummary?>(null)
+
+    fun download(video: VideoSummary, quality: Int) {
+        choosingDownload = null
+        val open = listOfNotNull(watch, short).firstOrNull { it.id == video.id }
+        downloads.start(if (open == null) video else video.copy(title = open.title, channel = open.channel, channelId = open.channelId, durationSeconds = open.stream?.details?.durationSeconds ?: video.durationSeconds), quality)
+        say("Downloading")
+        ContextCompat.startForegroundService(app, Intent(app, DownloadService::class.java))
+    }
+
+    /** Qualities to offer for a download. Those of a video that is not open are not known yet. */
+    fun downloadQualities(video: VideoSummary): List<Int> =
+        listOfNotNull(watch, short).firstOrNull { it.id == video.id }?.stream?.details?.let(VideoDownloader::qualities)?.filter { it <= 1080 }?.ifEmpty { null } ?: listOf(1080, 720, 480, 360)
+
+    /** Plays saved videos one after the other. Shorts play like any other video here, so that the next one follows. */
+    fun playDownloads(list: List<Download>, first: Download) = openVideo(first.video.copy(isShort = false), list.map { it.video.copy(isShort = false) })
+
+    /** Plays the file on this phone. The text around it still comes from YouTube when there is internet. */
+    private fun savedStream(saved: Download): PlayableStream {
+        val video = saved.video
+        val details = VideoDetails(
+            video.id, video.title, video.channel, video.durationSeconds, isLive = false,
+            video = listOf(VideoTrack(saved.file.absolutePath, saved.quality, "", hasAudio = true)), audio = emptyList(), hlsUrl = null,
+            channelId = video.channelId, loadPage = { sources.videos.load(video.id).loadPage() },
+        )
+        return PlayableStream.Direct(details, saved.quality, saved.file.absolutePath, audioUrl = null)
+    }
 
     var signedIn by mutableStateOf(sources.account.signedIn)
         private set
@@ -217,6 +268,13 @@ class AppState(private val app: YouthoobApp) {
         page.lists[tab] = Listing { load(tab, code) }.also { it.filters = page.lists[tab]?.filters.orEmpty() }
     }
 
+    /** Shows the videos or Shorts of a channel in another order. */
+    fun sort(page: Page.ChannelPage, order: VideoOrder) {
+        val tab = page.tab
+        page.orders[tab] = order
+        page.lists[tab] = Listing { sources.videos.channelVideos(page.id, order, tab) }
+    }
+
     fun openPlaylist(playlist: PlaylistSummary) = go(Page.Playlist(playlist, Listing { if (playlist.isOwn) sources.feeds.ownPlaylist(playlist.id) else sources.videos.playlist(playlist.id) }))
 
     // ---- The user's own lists ----
@@ -252,6 +310,7 @@ class AppState(private val app: YouthoobApp) {
 
     /** Opens a link that was pasted, shared, or touched in another app. */
     fun openLink(text: String) {
+        searching = false
         val link = Regex("https?://\\S+").find(text)?.value ?: return search(text)
         val playlist = Regex("[?&]list=((?:PL|OLAK|FL|UU)[\\w-]+)").find(link)?.groupValues?.get(1)
         val video = sources.videos.videoIdFromLink(link)
@@ -365,6 +424,13 @@ class AppState(private val app: YouthoobApp) {
         target.error = null
         playJob = scope.launch {
             try {
+                downloads.saved(target.id)?.let { saved ->
+                    val stream = savedStream(saved)
+                    target.stream = stream
+                    player.play(stream, target.video, from)
+                    launch { follow(target) }
+                    return@launch
+                }
                 val stream = withContext(Dispatchers.IO) { sources.resolver.start(target.id, maxQuality) }
                 target.stream = stream
                 player.play(stream, target.video, if (stream.details.isLive) androidx.media3.common.C.TIME_UNSET else from)
@@ -480,6 +546,7 @@ class AppState(private val app: YouthoobApp) {
     fun changeQuality(quality: Int) {
         settings.update { it.copy(quality = quality) }
         val target = watch ?: return
+        if (downloads.saved(target.id) != null) return
         val details = target.stream?.details ?: return
         scope.launch {
             val changed = withContext(Dispatchers.IO) { runCatching { sources.resolver.select(details, maxQuality) } }
