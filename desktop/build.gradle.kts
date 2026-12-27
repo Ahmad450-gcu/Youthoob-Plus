@@ -93,7 +93,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Exe)
             packageName = "Youthoob"
-            packageVersion = "1.0.0"
+            packageVersion = "1.1.0"
             description = "Youthoob+"
             vendor = "Youthoob+"
             licenseFile = rootProject.file("LICENSE")
