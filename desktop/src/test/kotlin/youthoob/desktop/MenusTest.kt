@@ -1,5 +1,7 @@
 package youthoob.desktop
 
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.Color
 import org.junit.jupiter.api.Assumptions.assumeFalse
 import kotlinx.coroutines.delay
 import kotlin.concurrent.thread
@@ -90,12 +92,25 @@ class MenusTest {
     @Test
     fun `a video lights up in the main color of its picture`() {
         val red = 0xFFC01020.toInt()
+        val orange = 0xFFC04010.toInt()
+        val blue = 0xFF1030C0.toInt()
         val grey = 0xFF808080.toInt()
-        val color = PictureColor.highlightOf(List(60) { red } + List(200) { grey })
-        assertTrue(color.red > color.green && color.red > color.blue, "$color")
-        assertEquals(0.17f, color.alpha, 0.01f)
-        assertEquals(PictureColor.Plain, PictureColor.highlightOf(List(100) { grey }))
-        assertEquals(PictureColor.Plain, PictureColor().get())
+        assertEquals(355f, PictureColor.hueOf(List(60) { red } + List(200) { grey })!!, 3f)
+        // Two colors that are close to each other count more than a single one.
+        assertTrue(PictureColor.hueOf(List(40) { red } + List(40) { orange } + List(60) { blue })!!.let { it > 340 || it < 30 })
+        assertEquals(null, PictureColor.hueOf(List(100) { grey }))
+        assertEquals(PictureColor.Tint(null), PictureColor().find())
+    }
+
+    @Test
+    fun `the light and the text have the strengths of youtube`() {
+        // Measured on youtube.com: a blue card, on a background of 15, 15, 15.
+        val card = PictureColor.Tint(219f).card(onLight = false).compositeOver(Color(15, 15, 15))
+        assertEquals(20f, card.red * 255, 6f)
+        assertEquals(30f, card.green * 255, 6f)
+        assertEquals(48f, card.blue * 255, 6f)
+        val color = PictureColor()
+        assertEquals(Color.Gray, color.text(Color.Gray, onLight = false))
     }
 
     @Test

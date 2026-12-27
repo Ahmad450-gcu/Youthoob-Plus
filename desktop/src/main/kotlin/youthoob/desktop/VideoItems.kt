@@ -1,39 +1,10 @@
 package youthoob.desktop
 
-import androidx.compose.runtime.snapshotFlow
-import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.flow.combine
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.CheckCircle
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.Dispatchers
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.foundation.interaction.HoverInteraction
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.layout.offset
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.Icons
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.HoverInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -43,27 +14,49 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorProducer
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.ContentScale
@@ -83,7 +76,17 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import java.io.File
 import java.net.URI
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import youthoob.core.ChannelSummary
 import youthoob.core.PlaylistSummary
 import youthoob.core.VideoSummary
@@ -107,7 +110,7 @@ fun VideoCard(listed: VideoSummary, state: AppState, onRemove: (() -> Unit)? = n
                 Spacer(Modifier.width(8.dp))
             }
             Column(Modifier.weight(1f)) {
-                if (simple) VideoText(video, state) else CardText(video, state)
+                if (simple) VideoText(video, state, color) else CardText(video, state, color)
             }
             Box(Modifier.offset(x = 10.dp, y = (-6).dp).width(30.dp).height(34.dp)) { VideoMenu(video, state, onRemove) }
         }
@@ -116,23 +119,42 @@ fun VideoCard(listed: VideoSummary, state: AppState, onRemove: (() -> Unit)? = n
 
 /** The title, and one line with the channel, views and age, as under the videos on YouTube's Home. */
 @Composable
-private fun CardText(video: VideoSummary, state: AppState) {
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+private fun CardText(video: VideoSummary, state: AppState, color: PictureColor) {
     val style = MaterialTheme.typography.bodyMedium
     Text(video.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
     Spacer(Modifier.height(2.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (video.channel.isNotEmpty()) {
-            Text(video.channel, Modifier.weight(1f, fill = false).channelLink(video.channelId, state), muted, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (video.verified) Icon(Icons.Filled.CheckCircle, "Verified", Modifier.padding(start = 4.dp).size(14.dp), muted)
+            TintedText(video.channel, color, style, Modifier.weight(1f, fill = false).channelLink(video.channelId, state))
+            if (video.verified) TintedIcon(Icons.Filled.CheckCircle, "Verified", color, Modifier.padding(start = 4.dp).size(14.dp))
             Spacer(Modifier.width(8.dp))
         }
         video.viewCount?.let {
-            Icon(Icons.Outlined.PlayArrow, "Views", Modifier.size(14.dp), muted)
-            Text(formatCount(it) + if (video.isLive) " watching" else "", Modifier.padding(start = 2.dp, end = 8.dp), muted, style = style, maxLines = 1)
+            TintedIcon(Icons.Outlined.PlayArrow, "Views", color, Modifier.size(14.dp))
+            TintedText(formatCount(it) + if (video.isLive) " watching" else "", color, style, Modifier.padding(start = 2.dp, end = 8.dp))
         }
-        video.published?.let { Text(shortAge(it), color = muted, style = style, maxLines = 1) }
+        video.published?.let { TintedText(shortAge(it), color, style) }
     }
+}
+
+/** A line that takes the color of the video's picture under the mouse. Only drawn again for that, not laid out. */
+@Composable
+private fun TintedText(text: String, color: PictureColor, style: TextStyle, modifier: Modifier = Modifier) {
+    val producer = tintOf(color)
+    BasicText(text, modifier, style, overflow = TextOverflow.Ellipsis, maxLines = 1, color = producer)
+}
+
+@Composable
+private fun TintedIcon(icon: ImageVector, description: String, color: PictureColor, modifier: Modifier) {
+    val producer = tintOf(color)
+    Icon(rememberVectorPainter(icon), producer, description, modifier)
+}
+
+@Composable
+private fun tintOf(color: PictureColor): ColorProducer {
+    val usual = MaterialTheme.colorScheme.onSurfaceVariant
+    val onLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    return remember(color, usual, onLight) { ColorProducer { color.text(usual, onLight) } }
 }
 
 /** A Short in a row or grid, tall like the video itself. */
@@ -221,7 +243,6 @@ private fun Modifier.share(part: Float, max: Dp) = layout { measurable, constrai
 fun SearchResult(listed: VideoSummary, state: AppState) {
     LaunchedEffect(listed.id) { state.wantDetails(listed) }
     val video = state.complete(listed)
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val small = MaterialTheme.typography.bodySmall
     val color = remember(video.id) { PictureColor() }
     Row(Modifier.fillMaxWidth().videoLink(video, state, color)) {
@@ -229,13 +250,13 @@ fun SearchResult(listed: VideoSummary, state: AppState) {
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(video.title, style = MaterialTheme.typography.bodyLarge, fontSize = 18.sp, lineHeight = 26.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(video.statsLine(), color = muted, style = small)
+            TintedText(video.statsLine(), color, small)
             Row(Modifier.padding(vertical = 12.dp).channelLink(video.channelId, state), verticalAlignment = Alignment.CenterVertically) {
                 ChannelPicture(video.channelAvatarUrl, video.channel, 24.dp)
                 Spacer(Modifier.width(8.dp))
-                Text(video.channel, color = muted, style = small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                TintedText(video.channel, color, small)
             }
-            video.snippet?.let { Text(it, color = muted, style = small, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            video.snippet?.let { TintedText(it, color, small) }
         }
         VideoMenu(video, state)
     }
@@ -312,7 +333,7 @@ fun VideoRow(video: VideoSummary, state: AppState, thumbnailWidth: Dp = 168.dp, 
     Row(Modifier.fillMaxWidth().videoLink(video, state, color)) {
         Thumbnail(video, state, Modifier.width(thumbnailWidth), radius = 8.dp, color = color)
         Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) { VideoText(video, state) }
+        Column(Modifier.weight(1f)) { VideoText(video, state, color) }
         VideoMenu(video, state, onRemove)
     }
 }
@@ -330,8 +351,6 @@ private fun Modifier.videoLink(video: VideoSummary, state: AppState, color: Pict
  */
 @Composable
 private fun Modifier.highlight(pointer: MutableInteractionSource, color: PictureColor, previewed: () -> Boolean = { false }, whileHovered: suspend () -> Unit = {}): Modifier {
-    val shown = remember { Animatable(0f) }
-    val drawn = remember { mutableStateOf(PictureColor.Plain) }
     val onLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
     LaunchedEffect(pointer) {
         // Nothing here is read while composing, so that pointing at a video does not lay it out again.
@@ -339,21 +358,21 @@ private fun Modifier.highlight(pointer: MutableInteractionSource, color: Picture
         combine(onCard, snapshotFlow(previewed)) { card, preview -> card || preview }.distinctUntilChanged().collectLatest { hovered ->
             coroutineScope {
                 if (hovered) {
-                    drawn.value = withContext(Dispatchers.Default) { color.get() }.let { if (onLight && it == PictureColor.Plain) Color.Black.copy(alpha = 0.05f) else it }
+                    color.tint = withContext(Dispatchers.Default) { color.find() }
                     launch { whileHovered() }
                 }
-                shown.animateTo(if (hovered) 1f else 0f, tween(300, easing = HighlightEasing))
+                color.strength.animateTo(if (hovered) 1f else 0f, tween(300, easing = HighlightEasing))
             }
         }
     }
     return hovers(pointer).drawBehind {
-        val strength = shown.value
+        val strength = color.strength.value
         if (strength == 0f) return@drawBehind
         val beyond = 12.dp.toPx()
         val whole = Size(size.width + beyond * 2, size.height + beyond * 2)
         val scaled = whole * (0.9f + 0.1f * strength)
         drawRoundRect(
-            drawn.value, Offset(center.x - scaled.width / 2, center.y - scaled.height / 2), scaled, CornerRadius(16.dp.toPx()), alpha = strength,
+            color.tint.card(onLight), Offset(center.x - scaled.width / 2, center.y - scaled.height / 2), scaled, CornerRadius(16.dp.toPx()), alpha = strength,
         )
     }
 }
@@ -429,12 +448,11 @@ private class PlaceHolder {
 }
 
 @Composable
-private fun VideoText(video: VideoSummary, state: AppState, titleStyle: TextStyle = MaterialTheme.typography.titleSmall, textStyle: TextStyle = MaterialTheme.typography.bodySmall) {
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+private fun VideoText(video: VideoSummary, state: AppState, color: PictureColor, titleStyle: TextStyle = MaterialTheme.typography.titleSmall, textStyle: TextStyle = MaterialTheme.typography.bodySmall) {
     Text(video.title, color = MaterialTheme.colorScheme.onSurface, style = titleStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
     Spacer(Modifier.height(4.dp))
     if (video.channel.isNotEmpty()) {
-        Text(video.channel, Modifier.channelLink(video.channelId, state), color = muted, style = textStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        TintedText(video.channel, color, textStyle, Modifier.channelLink(video.channelId, state))
     }
-    Text(video.statsLine(), color = muted, style = textStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    TintedText(video.statsLine(), color, textStyle)
 }
