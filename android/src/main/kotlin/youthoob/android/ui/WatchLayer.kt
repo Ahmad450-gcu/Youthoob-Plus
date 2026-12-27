@@ -166,7 +166,7 @@ fun WatchLayer(state: AppState) {
             },
         ) {
             VideoPicture(player, Modifier.fillMaxSize())
-            if (!player.hasPicture) Thumbnail(watch.video, Modifier.fillMaxSize(), large = true)
+            if (!player.hasPicture && watch.error == null) Thumbnail(watch.video, Modifier.fillMaxSize(), large = true)
             if (state.inPictureInPicture) return@Box
             if (settled || whole) PlayerControls(watch, state)
             else if (!shown) SmallControls(state)
