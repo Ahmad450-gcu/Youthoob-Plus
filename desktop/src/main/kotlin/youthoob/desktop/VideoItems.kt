@@ -1,5 +1,6 @@
 package youthoob.desktop
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.border
 import androidx.compose.animation.core.CubicBezierEasing
@@ -151,9 +152,9 @@ private fun Numbers(video: VideoSummary, color: PictureColor, style: TextStyle) 
 
 /** The text of the smaller cards: title, channel, and numbers below each other. */
 @Composable
-private fun SmallText(video: VideoSummary, state: AppState, color: PictureColor, lines: Int = 2) {
+private fun SmallText(video: VideoSummary, state: AppState, color: PictureColor, lines: Int = 2, title: TextStyle = MaterialTheme.typography.titleSmall) {
     val small = MaterialTheme.typography.bodySmall
-    Text(video.title, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleSmall, maxLines = lines, overflow = TextOverflow.Ellipsis)
+    Text(video.title, color = MaterialTheme.colorScheme.onSurface, style = title, maxLines = lines, overflow = TextOverflow.Ellipsis)
     Spacer(Modifier.height(3.dp))
     if (video.channel.isNotEmpty()) Row(Modifier.padding(bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) { ChannelName(video, state, color, small, Modifier.weight(1f, fill = false)) }
     Row(verticalAlignment = Alignment.CenterVertically) { Numbers(video, color, small) }
@@ -171,6 +172,23 @@ fun SmallCard(video: VideoSummary, state: AppState, modifier: Modifier = Modifie
         }
     }
 }
+
+/** A suggestion below the video, while a panel takes the place beside it. */
+@Composable
+internal fun SuggestionCard(video: VideoSummary, state: AppState, modifier: Modifier) {
+    val color = remember(video.id) { PictureColor() }
+    Column(modifier.videoLink(video, state, color)) {
+        Thumbnail(video, state, Modifier.fillMaxWidth(), color = color, isNew = isNew(video.published))
+        Row(Modifier.padding(top = 8.dp)) {
+            Column(Modifier.weight(1f)) { SmallText(video, state, color, title = MaterialTheme.typography.titleMedium) }
+            Box(Modifier.offset(x = 10.dp, y = (-6).dp).width(30.dp).height(34.dp)) { VideoMenu(video, state) }
+        }
+    }
+}
+
+/** YouTube marks what came out in the last week. */
+internal fun isNew(published: String?): Boolean =
+    published != null && Regex("^(\\d+(s|min|h)|[1-6]d) ago$").matches(ageOf(published))
 
 /** A line that takes the color of the video's picture under the mouse. Only drawn again for that, not laid out. */
 @Composable
@@ -338,7 +356,7 @@ fun ChannelRow(channel: ChannelSummary, state: AppState) {
 
 /** The picture of a playlist, with the edges of two more cards behind it. */
 @Composable
-private fun PlaylistPicture(playlist: PlaylistSummary, radius: Dp, modifier: Modifier = Modifier) {
+internal fun PlaylistPicture(playlist: PlaylistSummary, radius: Dp, modifier: Modifier = Modifier) {
     val stack = playlist.color?.let { Color(0xFF000000 or it.toLong()) } ?: MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
     Column(modifier) {
         val top = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)
@@ -410,8 +428,20 @@ private val PictureColors = listOf(0xFF7B4B94, 0xFF00695C, 0xFF455A64, 0xFFBF360
 
 /** A small video with its text on the right, as next to an open video. */
 @Composable
-fun VideoRow(video: VideoSummary, state: AppState, thumbnailWidth: Dp = 168.dp, onRemove: (() -> Unit)? = null) {
+fun VideoRow(video: VideoSummary, state: AppState, thumbnailWidth: Dp = 168.dp, onRemove: (() -> Unit)? = null, suggested: Boolean = false) {
     val color = remember(video.id) { PictureColor() }
+    if (suggested) {
+        val large = thumbnailWidth > 230.dp
+        Row(Modifier.fillMaxWidth().videoLink(video, state, color)) {
+            Thumbnail(video, state, Modifier.width(thumbnailWidth), radius = 8.dp, color = color, isNew = isNew(video.published))
+            Spacer(Modifier.width(12.dp))
+            Box(Modifier.weight(1f).heightIn(min = thumbnailWidth * 9 / 16)) {
+                Column { SmallText(video, state, color, lines = if (large) 3 else 2, title = if (large) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelMedium) }
+                Box(Modifier.align(Alignment.BottomEnd).size(40.dp), Alignment.Center) { VideoMenu(video, state) }
+            }
+        }
+        return
+    }
     Row(Modifier.fillMaxWidth().videoLink(video, state, color)) {
         Thumbnail(video, state, Modifier.width(thumbnailWidth), radius = 8.dp, color = color)
         Spacer(Modifier.width(12.dp))
@@ -469,7 +499,7 @@ fun PlainPicture(video: VideoSummary, state: AppState, modifier: Modifier, radiu
 
 /** The picture of a video. Turns into a preview when the mouse rests on it. */
 @Composable
-private fun Thumbnail(video: VideoSummary, state: AppState, modifier: Modifier, radius: Dp = 12.dp, color: PictureColor? = null) {
+private fun Thumbnail(video: VideoSummary, state: AppState, modifier: Modifier, radius: Dp = 12.dp, color: PictureColor? = null, isNew: Boolean = false) {
     val pointer = remember { MutableInteractionSource() }
     val hovered by pointer.collectIsHoveredAsState()
     val place = remember { PlaceHolder() }
@@ -501,6 +531,12 @@ private fun Thumbnail(video: VideoSummary, state: AppState, modifier: Modifier, 
             Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color.White.copy(alpha = 0.3f))) {
                 Box(Modifier.fillMaxWidth(video.watchedPercent.coerceAtMost(100) / 100f).fillMaxHeight().background(Color(0xFFFF0033)))
             }
+        }
+        if (isNew && !video.isLive) {
+            Text(
+                "New", Modifier.padding(4.dp).background(Color.White, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 1.dp),
+                color = Color(0xFF030303), style = MaterialTheme.typography.labelMedium,
+            )
         }
         val badge = when {
             video.isLive -> "LIVE"

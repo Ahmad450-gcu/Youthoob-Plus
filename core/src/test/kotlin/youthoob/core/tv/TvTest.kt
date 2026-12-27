@@ -2,6 +2,7 @@ package youthoob.core.tv
 
 import com.sun.net.httpserver.HttpServer
 import kotlinx.serialization.json.Json
+import youthoob.core.AccountOwner
 import youthoob.core.Feed
 import youthoob.core.PlaylistChoice
 import youthoob.core.PlaylistSummary
@@ -292,8 +293,8 @@ class TvTest {
     fun `finds the picture of the account in use`() {
         signIn()
         browse = { 200 to """{"a":[{"accountItem":{"isSelected":false,"accountPhoto":{"thumbnails":[{"url":"https://x/other","width":88}]}}},
-            {"accountItem":{"isSelected":true,"accountPhoto":{"thumbnails":[{"url":"//x/small","width":48},{"url":"//x/own","width":88}]}}}]}""" }
-        assertEquals("https://x/own", feeds.accountPicture())
+            {"accountItem":{"isSelected":true,"accountName":{"simpleText":"My name"},"channelHandle":{"runs":[{"text":"@mine"}]},"accountPhoto":{"thumbnails":[{"url":"//x/small","width":48},{"url":"//x/own","width":88}]}}}]}""" }
+        assertEquals(AccountOwner("My name", "@mine", "https://x/own"), feeds.owner())
     }
 
     @Test

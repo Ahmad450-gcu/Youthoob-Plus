@@ -159,6 +159,7 @@ class NewPipeVideoSource : VideoSource {
         return page(info.relatedItems, info.nextPage) { PlaylistInfo.getMoreItems(YouTube, url, it) }
     }
 
+    override fun channelIdOf(handle: String) = web.channelIdOf(handle)
     override fun shorts() = web.shorts()
     override fun cardDetails(videoId: String) = web.cardDetails(videoId)
 

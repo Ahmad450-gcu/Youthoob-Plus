@@ -71,6 +71,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
@@ -184,20 +185,26 @@ fun WatchScreen(watch: Screen.Watch, state: AppState, player: PlayerController, 
         val twoColumns = maxWidth >= 1000.dp && !fullscreen
         // The distances of youtube.com. The right edge keeps room for the scrollbar.
         val margin = 16.dp
-        val leastSideWidth = if (maxWidth < 1350.dp) 364.dp else 402.dp
         val theater = state.theater && !fullscreen
+        // The strip of buttons, and the panels that they open, stay in place while the page scrolls.
+        val strip = twoColumns && !theater && !controlsBelow
+        val panel = strip && (watch.panel != null || watch.transcript != null)
+        val stripSpace = SCROLLBAR + margin + 48.dp + 12.dp
+        val leastSideWidth = if (strip) 337.dp else if (maxWidth < 1350.dp) 364.dp else 402.dp
         val edgeToEdge = theater || fullscreen
-        val above = if (edgeToEdge) 0.dp else 12.dp
-        val columnWidth = if (twoColumns && !theater) maxWidth - leastSideWidth - margin * 3 else if (edgeToEdge) maxWidth else maxWidth - margin * 2
+        val above = if (edgeToEdge || strip) 0.dp else 12.dp
+        val columnWidth = if (strip) maxWidth - leastSideWidth - margin * 2 - stripSpace else if (twoColumns && !theater) maxWidth - leastSideWidth - margin * 3 else if (edgeToEdge) maxWidth else maxWidth - margin * 2
         val (videoColumn, videoHeight) = when {
             fullscreen -> maxWidth to maxHeight
             theater -> maxWidth to (minOf(maxWidth * 9 / 16, maxHeight * 0.82f).value.toInt() / 4 * 4).dp
             // Leaves room for the title and the buttons below, as youtube.com does.
-            else -> videoSize(columnWidth, (maxHeight - 112.dp).coerceAtLeast(240.dp))
+            // At 100%, 150% and 200%, half the step already gives whole pixels.
+            else -> videoSize(columnWidth, (maxHeight - if (strip) 138.dp else 112.dp).coerceAtLeast(240.dp), step = if (density.density * 2 % 1f == 0f) 2 else 4)
         }
         // On wide, low windows the page is narrower than the window, and stays in the middle.
-        val sideWidth = (maxWidth - videoColumn - margin * 3).coerceIn(leastSideWidth, 440.dp)
-        val spare = if (!twoColumns || edgeToEdge) 0.dp else ((maxWidth - videoColumn - sideWidth - margin * 3) / 2).coerceAtLeast(0.dp)
+        val taken = videoColumn + if (strip) margin * 2 + stripSpace else margin * 3
+        val sideWidth = (maxWidth - taken).coerceIn(leastSideWidth, if (strip) 460.dp else 440.dp)
+        val spare = if (!twoColumns || edgeToEdge) 0.dp else ((maxWidth - taken - sideWidth) / 2).coerceAtLeast(0.dp)
         val left = if (edgeToEdge) 0.dp else margin + spare
         val windowHeight = with(density) { maxHeight.toPx() }
         // These change rarely. Reading the position or the time directly would redraw the whole page all the time.
@@ -244,7 +251,11 @@ fun WatchScreen(watch: Screen.Watch, state: AppState, player: PlayerController, 
                     }
                     Row {
                         Column(Modifier.weight(1f).padding(horizontal = if (theater) 24.dp else 0.dp)) {
-                            Details(watch, state, player, width = videoColumn)
+                            Details(watch, state, player, width = videoColumn, described = !strip)
+                            if (panel) {
+                                SuggestionsBelow(watch, state)
+                                return@Column
+                            }
                             if (!twoColumns) SideList(watch, state, player, Modifier.fillMaxWidth(), videoHeight)
                             watch.comments?.let { Comments(it, state, watch) { time -> player.seekTo(time.toDouble()) } }
                             LoadCommentsWhenNear(watch, state, windowHeight)
@@ -253,7 +264,13 @@ fun WatchScreen(watch: Screen.Watch, state: AppState, player: PlayerController, 
                     }
                 }
             }
-            if (twoColumns && !theater) SideList(watch, state, player, Modifier.align(Alignment.TopEnd).padding(top = above, end = margin + spare).width(sideWidth), videoHeight)
+            if (strip) {
+                if (!panel) SideList(watch, state, player, Modifier.align(Alignment.TopEnd).padding(end = stripSpace + spare + 17.dp).width(sideWidth - 17.dp), videoHeight, thumbnail = ((sideWidth - 17.dp) * 0.625f))
+            } else if (twoColumns && !theater) SideList(watch, state, player, Modifier.align(Alignment.TopEnd).padding(top = above, end = margin + spare).width(sideWidth), videoHeight)
+        }
+        if (strip) {
+            PanelButtons(watch, state, Modifier.align(Alignment.TopEnd).padding(end = SCROLLBAR + margin + spare - 4.dp))
+            if (panel) OpenPanel(watch, state, player, Modifier.align(Alignment.TopEnd).padding(end = stripSpace + spare).width(sideWidth).height(this@BoxWithConstraints.maxHeight - margin))
         }
         // The video is a native window that covers Compose content, so messages replace it.
         val place = if (watch.error != null) null else with(density) {
@@ -272,14 +289,14 @@ fun WatchScreen(watch: Screen.Watch, state: AppState, player: PlayerController, 
 
 /**
  * The largest 16:9 video that fits, so that no black bars show beside it and the title lines up with the picture.
- * Both sides are a multiple of 4, which is a whole number of pixels at the usual display scales. That is rarely exactly
+ * Both sides are a multiple of [step]. With 4 that is a whole number of pixels at all usual display scales. That is rarely exactly
  * 16:9, so this takes the size nearby that comes closest.
  */
-internal fun videoSize(maxWidth: Dp, maxHeight: Dp): Pair<Dp, Dp> {
-    val tallest = (minOf(maxWidth.value * 9 / 16, maxHeight.value) / 4).toInt()
-    return (tallest downTo (tallest - 4).coerceAtLeast(1)).map { step ->
-        val height = step * 4
-        val width = (height * 16 / 9f / 4).roundToInt() * 4
+internal fun videoSize(maxWidth: Dp, maxHeight: Dp, step: Int = 4): Pair<Dp, Dp> {
+    val tallest = (minOf(maxWidth.value * 9 / 16, maxHeight.value) / step).toInt()
+    return (tallest downTo (tallest - 4).coerceAtLeast(1)).map { steps ->
+        val height = steps * step
+        val width = (height * 16 / 9f / step).roundToInt() * step
         width to height
     }.filter { it.first <= maxWidth.value }.minBy { (width, height) -> abs(width - height * 16 / 9f) }.let { (width, height) -> width.dp to height.dp }
 }
@@ -350,7 +367,7 @@ private fun LoadCommentsWhenNear(watch: Screen.Watch, state: AppState, windowHei
 
 /** Beside the video: the live chat, the queue, and YouTube's suggestions. */
 @Composable
-private fun SideList(watch: Screen.Watch, state: AppState, player: PlayerController, modifier: Modifier, videoHeight: Dp) {
+private fun SideList(watch: Screen.Watch, state: AppState, player: PlayerController, modifier: Modifier, videoHeight: Dp, thumbnail: Dp? = null) {
     Column(modifier, Arrangement.spacedBy(8.dp)) {
         if (watch.stream?.details?.isLive == true) LiveChatPanel(watch, state, Modifier.fillMaxWidth().height(videoHeight).padding(bottom = 8.dp))
         watch.transcript?.let { key(it) { TranscriptPanel(it, watch, state, player, Modifier.fillMaxWidth().height(videoHeight).padding(bottom = 8.dp)) } }
@@ -358,14 +375,30 @@ private fun SideList(watch: Screen.Watch, state: AppState, player: PlayerControl
         val all = related(watch, state)
         var fromChannel by remember(watch) { mutableStateOf(false) }
         val channel = watch.stream?.details?.channel ?: watch.summary?.channel.orEmpty()
-        if (channel.isNotEmpty() && all.any { it.channel == channel }) {
+        if (thumbnail == null && channel.isNotEmpty() && all.any { it.channel == channel }) {
             Chips(listOf(false, true), fromChannel, { if (it) "From $channel" else "All" }, start = 0.dp) { fromChannel = it }
         }
         val shorts = all.filter { it.isShort }
         val videos = all.filter { !it.isShort && (!fromChannel || it.channel == channel) }
         videos.take(fewAtATime(videos.size, first = 8)).forEachIndexed { index, video ->
             if (index == 3 && shorts.isNotEmpty() && !fromChannel) ShortsShelf(shorts, state, 120.dp)
-            key(video.id) { VideoRow(state.complete(video), state) }
+            key(video.id) { if (thumbnail == null) VideoRow(state.complete(video), state) else VideoRow(state.complete(video), state, thumbnail, suggested = true) }
+        }
+    }
+}
+
+/** The suggestions in two columns under the video, while a panel is open beside it. */
+@Composable
+private fun SuggestionsBelow(watch: Screen.Watch, state: AppState) {
+    Spacer(Modifier.height(16.dp))
+    if (watch.queue.isNotEmpty()) QueuePanel(watch, state)
+    val videos = related(watch, state).filter { !it.isShort }
+    videos.take(fewAtATime(videos.size, first = 4)).chunked(2).forEach { pair ->
+        key(pair.first().id) {
+            Row(Modifier.padding(bottom = 32.dp), Arrangement.spacedBy(16.dp)) {
+                pair.forEach { key(it.id) { SuggestionCard(state.complete(it), state, Modifier.weight(1f)) } }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
         }
     }
 }
@@ -877,7 +910,7 @@ private fun <T> Picker(player: PlayerController, current: String, options: List<
 /** The title, the channel, and the buttons. Leaves out names of buttons when there is little [width], so that all fit in one row. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Details(watch: Screen.Watch, state: AppState, player: PlayerController, width: Dp) {
+private fun Details(watch: Screen.Watch, state: AppState, player: PlayerController, width: Dp, described: Boolean) {
     val compact = width < 900.dp
     val details = watch.stream?.details
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -909,7 +942,7 @@ private fun Details(watch: Screen.Watch, state: AppState, player: PlayerControll
                     page.subscribers?.let { Text("${formatSubscribers(it)} subscribers", color = muted, style = MaterialTheme.typography.bodySmall) }
                 }
             }
-            Spacer(Modifier.width(22.dp))
+            Spacer(Modifier.width(28.dp))
             if (channelId != null) SubscribeButton(channelId, state)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -932,21 +965,35 @@ private fun Details(watch: Screen.Watch, state: AppState, player: PlayerControll
             }
             RoundButton(Icons.AutoMirrored.Outlined.Reply, "Share", 40.dp) { state.copyLink(watch.videoId) }
             DownloadButton(watch, state, player, compact = true)
-            RoundButton(Icons.Outlined.BookmarkBorder, "Save", 40.dp) { state.chooseSaving(watch.videoId) }
-            if (details?.isLive == false && details.subtitles.isNotEmpty()) {
-                RoundButton(Icons.AutoMirrored.Outlined.ManageSearch, "Search in the video", 40.dp) { state.openTranscript(watch) }
-            }
+            MoreButton(watch, state, player)
         }
     }
     state.actionError?.let { Text(it, Modifier.padding(bottom = 8.dp), color = MaterialTheme.colorScheme.error) }
-    if (page != VideoPage()) key(watch) { Description(watch, page, state) { player.seekTo(it.toDouble()) } }
+    if (described && page != VideoPage()) key(watch) { Description(watch, page, state) { player.seekTo(it.toDouble()) } }
+}
+
+/** The three dots at the end of the buttons. */
+@Composable
+private fun MoreButton(watch: Screen.Watch, state: AppState, player: PlayerController) {
+    var open by remember { mutableStateOf(false) }
+    DisposableEffect(open) {
+        player.menuOpen = open
+        onDispose { player.menuOpen = false }
+    }
+    Box {
+        RoundButton(Icons.Default.MoreHoriz, "More actions", 40.dp) { open = true }
+        DropdownMenu(open, { open = false }, shape = RoundedCornerShape(12.dp)) {
+            MenuEntry("Save to playlist", Icons.Outlined.BookmarkBorder) { open = false; state.chooseSaving(watch.videoId) }
+            if (watch.canSearchInside) MenuEntry("Search in the video", Icons.AutoMirrored.Outlined.ManageSearch) { open = false; state.openTranscript(watch) }
+        }
+    }
 }
 
 /** Puts the channel and the buttons side by side. In [oneRow] a long channel name gets shorter, otherwise the buttons go below it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChannelAndButtons(oneRow: Boolean, content: @Composable (channelWidth: Modifier) -> Unit) {
-    val modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
+    val modifier = Modifier.fillMaxWidth().padding(top = 9.dp, bottom = 1.dp)
     if (oneRow) Row(modifier, verticalAlignment = Alignment.CenterVertically) { content(Modifier.weight(1f)) }
     else FlowRow(modifier, Arrangement.SpaceBetween, Arrangement.spacedBy(10.dp)) { content(Modifier) }
 }
@@ -956,7 +1003,7 @@ private fun ChannelAndButtons(oneRow: Boolean, content: @Composable (channelWidt
 private fun Description(watch: Screen.Watch, page: VideoPage, state: AppState, onTime: (Long) -> Unit) {
     var open by remember(page) { mutableStateOf(false) }
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+        Modifier.fillMaxWidth().padding(top = 11.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
             .then(if (open) Modifier else Modifier.pointerHoverIcon(PointerIcon.Hand).clickable { open = true }).padding(12.dp),
     ) {
         // While closed, the short form of this is beside the title.
@@ -993,7 +1040,7 @@ private fun Description(watch: Screen.Watch, page: VideoPage, state: AppState, o
 }
 
 @Composable
-private fun Chapters(chapters: List<Chapter>, onTime: (Long) -> Unit) {
+internal fun Chapters(chapters: List<Chapter>, onTime: (Long) -> Unit) {
     Text("Chapters", Modifier.padding(top = 20.dp, bottom = 12.dp), style = MaterialTheme.typography.titleLarge)
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(chapters) { chapter ->

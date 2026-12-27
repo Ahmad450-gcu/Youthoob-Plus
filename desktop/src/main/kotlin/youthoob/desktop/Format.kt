@@ -17,12 +17,13 @@ fun formatDuration(totalSeconds: Long): String {
 fun formatViews(count: Long): String = formatCount(count) + if (count == 1L) " view" else " views"
 
 fun formatCount(count: Long): String {
-    fun short(value: Double, unit: String) =
-        (if (value < 10) "%.1f".format(Locale.US, value).removeSuffix(".0") else value.toLong().toString()) + unit
+    // YouTube never rounds up: 4,480,719 is 4.4M.
+    fun short(unit: Long, name: String) =
+        (if (count < unit * 10) "${count / unit}.${count % unit / (unit / 10)}".removeSuffix(".0") else (count / unit).toString()) + name
     return when {
-        count >= 1_000_000_000 -> short(count / 1e9, "B")
-        count >= 1_000_000 -> short(count / 1e6, "M")
-        count >= 1_000 -> short(count / 1e3, "K")
+        count >= 1_000_000_000 -> short(1_000_000_000, "B")
+        count >= 1_000_000 -> short(1_000_000, "M")
+        count >= 1_000 -> short(1_000, "K")
         else -> count.toString()
     }
 }

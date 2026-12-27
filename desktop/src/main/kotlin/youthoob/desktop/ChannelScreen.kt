@@ -1,5 +1,12 @@
 package youthoob.desktop
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material.icons.outlined.PersonRemove
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -294,10 +301,29 @@ private fun AboutDialog(page: Screen.ChannelPage, channel: Channel, state: AppSt
 fun SubscribeButton(channelId: String, state: AppState) {
     val colors = MaterialTheme.colorScheme
     val subscribed = state.subscriptions[channelId] == true
+    if (subscribed) {
+        // A bell with a menu, so that one stray click does not end the subscription.
+        var open by remember { mutableStateOf(false) }
+        Box {
+            Row(
+                Modifier.size(92.dp, 40.dp).clip(CircleShape).background(colors.surfaceVariant).clickable(role = Role.Button) { open = true }.semantics { contentDescription = "Subscribed" },
+                Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.Notifications, null)
+                Icon(Icons.Default.KeyboardArrowDown, null)
+            }
+            DropdownMenu(open, { open = false }, shape = RoundedCornerShape(12.dp)) {
+                MenuEntry("Unsubscribe", Icons.Outlined.PersonRemove) {
+                    open = false
+                    state.toggleSubscription(channelId)
+                }
+            }
+        }
+        return
+    }
     PillButton(
-        if (subscribed) "Subscribed" else "Subscribe", { state.toggleSubscription(channelId) },
-        background = if (subscribed) colors.surfaceVariant else colors.onBackground,
-        content = if (subscribed) colors.onBackground else colors.background,
+        "Subscribe", { state.toggleSubscription(channelId) },
+        background = colors.onBackground, content = colors.background,
     )
 }
 
@@ -308,10 +334,11 @@ fun PillButton(
     background: Color = MaterialTheme.colorScheme.surfaceVariant,
     content: Color = MaterialTheme.colorScheme.onBackground,
     height: Dp = 40.dp,
+    outlined: Boolean = false,
     icon: (@Composable () -> Unit)? = null,
 ) {
     Row(
-        Modifier.height(height).clip(CircleShape).background(background).clickable(onClick = onClick).padding(horizontal = 16.dp),
+        Modifier.height(height).clip(CircleShape).background(background).then(if (outlined) Modifier.border(1.dp, content.copy(alpha = 0.2f), CircleShape) else Modifier).clickable(onClick = onClick).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (icon != null) CompositionLocalProvider(LocalContentColor provides content) { icon() }
