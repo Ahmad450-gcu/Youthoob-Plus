@@ -83,7 +83,7 @@ internal object WebRows {
     /** Where a link leads, without the detour through YouTube's own counter. */
     fun target(url: String): String = runCatching {
         val query = URI(url).takeIf { it.path == "/redirect" }?.rawQuery ?: return url
-        URLDecoder.decode(query.split('&').first { it.startsWith("q=") }.drop(2), Charsets.UTF_8)
+        URLDecoder.decode(query.split('&').first { it.startsWith("q=") }.drop(2), "UTF-8")
     }.getOrDefault(url)
 
     /** The number that a text such as "34.2K subscribers" or "9 songs" starts with. */

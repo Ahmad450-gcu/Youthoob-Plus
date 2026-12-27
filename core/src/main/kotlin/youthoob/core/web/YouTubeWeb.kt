@@ -33,19 +33,16 @@ import youthoob.core.tv.number
 import youthoob.core.tv.plainText
 import youthoob.core.tv.text
 import java.io.IOException
-import java.net.URI
 import java.net.URLEncoder
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
-import java.time.Duration
 import java.util.concurrent.CompletableFuture
+import youthoob.core.net.Web
+import youthoob.core.net.WebRequest
 
 /** The parts of YouTube's website that the extractor does not cover. Never signed in. */
 class YouTubeWeb internal constructor(private val base: String) {
     constructor() : this("https://www.youtube.com")
 
-    private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NORMAL).build()
+    private val http = Web.client(followRedirects = true)
 
     /** Asks for a handful of fields only, so the answer is about 1 KB instead of 500. */
     fun cardDetails(videoId: String): CardDetails? {
@@ -78,7 +75,7 @@ class YouTubeWeb internal constructor(private val base: String) {
         val more = first.text("sequenceContinuation") ?: throw IOException("YouTube did not send any Shorts.")
         val page = shorts("sequenceParams", more)
         val videos = (listOfNotNull(id?.let(::short)) + page.videos).distinctBy { it.id }
-        val named = videos.take(NAMED_SHORTS).map { CompletableFuture.supplyAsync({ named(it) }, Thread::startVirtualThread) }.map { it.join() }
+        val named = videos.take(NAMED_SHORTS).map { CompletableFuture.supplyAsync({ named(it) }) { task -> Thread(task).start() } }.map { it.join() }
         return SearchPage(named + videos.drop(NAMED_SHORTS), page.next)
     }
 
@@ -97,8 +94,8 @@ class YouTubeWeb internal constructor(private val base: String) {
 
     /** Adds the title from YouTube's public description of a video. */
     private fun named(video: VideoSummary): VideoSummary = runCatching {
-        val link = URLEncoder.encode("https://www.youtube.com/shorts/${video.id}", Charsets.UTF_8)
-        val about = read(HttpRequest.newBuilder(URI.create("$base/oembed?format=json&url=$link")))
+        val link = URLEncoder.encode("https://www.youtube.com/shorts/${video.id}", "UTF-8")
+        val about = read("$base/oembed?format=json&url=$link")
         video.copy(title = about.text("title").orEmpty(), channel = about.text("author_name").orEmpty())
     }.getOrDefault(video)
 
@@ -299,18 +296,17 @@ class YouTubeWeb internal constructor(private val base: String) {
             }
             content()
         }
-        return read(
-            HttpRequest.newBuilder(URI.create("$base/youtubei/v1/$what?prettyPrint=false" + fields?.let { "&fields=" + URLEncoder.encode(it, Charsets.UTF_8) }.orEmpty())).header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(body.toString())),
-        )
+        val only = fields?.let { "&fields=" + URLEncoder.encode(it, "UTF-8") }.orEmpty()
+        return read("$base/youtubei/v1/$what?prettyPrint=false$only", body)
     }
 
-    private fun read(request: HttpRequest.Builder): JsonObject {
-        val reply = http.send(request.timeout(Duration.ofSeconds(15)).header("User-Agent", BROWSER).build(), HttpResponse.BodyHandlers.ofString())
+    private fun read(url: String, body: JsonObject? = null): JsonObject {
+        val headers = listOfNotNull("User-Agent" to BROWSER, body?.let { "Content-Type" to "application/json" })
+        val reply = http.send(WebRequest(url, headers, body?.toString()?.toByteArray(), timeoutSeconds = 15))
         // The page called "Sorry" is how Google refuses connections that have asked too much.
-        if (reply.statusCode() == 429 || reply.statusCode() == 403 && "automated queries" in reply.body()) throw RefusedException()
-        if (reply.statusCode() != 200) throw IOException("YouTube did not answer (error ${reply.statusCode()}).")
-        return Json.parseToJsonElement(reply.body()).jsonObject
+        if (reply.status == 429 || reply.status == 403 && "automated queries" in reply.text) throw RefusedException()
+        if (reply.status != 200) throw IOException("YouTube did not answer (error ${reply.status}).")
+        return Json.parseToJsonElement(reply.text).jsonObject
     }
 
     private companion object {

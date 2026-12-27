@@ -56,6 +56,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import youthoob.core.Comment
+import youthoob.core.formatCount
+import youthoob.core.shortAge
 
 @Composable
 fun Comments(list: CommentList, state: AppState, watch: Screen.Watch, onTime: (Long) -> Unit) {

@@ -1,12 +1,9 @@
 package youthoob.core
 
 import java.net.URI
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
-import java.time.Duration
-import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
+import youthoob.core.net.Web
+import youthoob.core.net.WebRequest
 
 sealed interface PlayableStream {
     val details: VideoDetails
@@ -33,10 +30,7 @@ sealed interface PlayableStream {
 
 /** Loads a video and picks streams that YouTube will really serve. */
 class StreamResolver(private val loader: VideoLoader) {
-    private val http = HttpClient.newBuilder()
-        .connectTimeout(Duration.ofSeconds(10))
-        .followRedirects(HttpClient.Redirect.NORMAL)
-        .build()
+    private val http = Web.client(followRedirects = true)
 
     fun resolve(videoId: String, maxQuality: Int = 1080): PlayableStream = select(loader.load(videoId), maxQuality)
 
@@ -89,15 +83,17 @@ class StreamResolver(private val loader: VideoLoader) {
     private fun settle(stream: PlayableStream.Direct): PlayableStream.Direct {
         val audio = stream.audioUrl?.let(::finalAddress)
         val video = finalAddress(stream.videoUrl)
-        return stream.copy(videoUrl = video.join(), audioUrl = audio?.join())
+        return stream.copy(videoUrl = video(), audioUrl = audio?.invoke())
     }
 
-    private fun finalAddress(url: String): CompletableFuture<String> {
-        if (!url.startsWith("http")) return CompletableFuture.completedFuture(url)
-        return http.sendAsync(request(url).header("Range", "bytes=0-1").build(), HttpResponse.BodyHandlers.discarding())
-            .thenApply { if (it.statusCode() == 206) it.uri().toString() else url }
-            .exceptionally { url }
-            .completeOnTimeout(url, 3, TimeUnit.SECONDS)
+    /** Asks at once, and returns a function that waits for the answer, but never for long. */
+    private fun finalAddress(url: String): () -> String {
+        if (!url.startsWith("http")) return { url }
+        val answer = http.sendLater(range(url, 0, 1))
+        val deadline = System.nanoTime() + 3_000_000_000
+        return {
+            runCatching { answer.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS) }.getOrNull()?.takeIf { it.status == 206 }?.url ?: url
+        }
     }
 
     private fun unchecked(details: VideoDetails, maxQuality: Int): PlayableStream.Direct? {
@@ -110,15 +106,14 @@ class StreamResolver(private val loader: VideoLoader) {
     /** Refused links still serve the start of the file, so this asks for bytes from the middle. */
     private fun isServed(url: String): Boolean {
         val size = Regex("[?&]clen=(\\d+)").find(url)?.groupValues?.get(1)?.toLong() ?: return true
-        val request = request(url).header("Range", "bytes=${size / 2}-${size / 2 + 1}").build()
-        return http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode() == 206
+        return http.send(range(url, size / 2, size / 2 + 1)).status == 206
     }
 
     private fun hls(details: VideoDetails, maxQuality: Int): PlayableStream {
         val master = URI.create(details.hlsUrl ?: error("No HLS playlist"))
-        val response = http.send(request(master.toString()).build(), HttpResponse.BodyHandlers.ofString())
-        check(response.statusCode() == 200) { "HLS playlist: HTTP ${response.statusCode()}" }
-        val lines = response.body().lines()
+        val response = http.send(WebRequest(master.toString()))
+        check(response.status == 200) { "HLS playlist: HTTP ${response.status}" }
+        val lines = response.text.lines()
         val best = lines.indices.filter { lines[it].startsWith("#EXT-X-STREAM-INF") }.map { i ->
             val quality = Regex("RESOLUTION=(\\d+)x(\\d+)").find(lines[i])?.destructured
                 ?.let { (w, h) -> qualityOf(w.toInt(), h.toInt()) } ?: 0
@@ -141,5 +136,5 @@ class StreamResolver(private val loader: VideoLoader) {
     private fun attribute(line: String, name: String) =
         Regex("[:,]$name=\"([^\"]*)\"").find(line)?.groupValues?.get(1)
 
-    private fun request(url: String) = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(10))
+    private fun range(url: String, from: Long, to: Long) = WebRequest(url, listOf("Range" to "bytes=$from-$to"), keepBody = false)
 }

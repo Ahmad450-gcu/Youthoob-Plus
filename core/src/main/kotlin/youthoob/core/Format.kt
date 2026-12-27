@@ -1,4 +1,4 @@
-package youthoob.desktop
+package youthoob.core
 
 import java.math.BigDecimal
 import java.math.MathContext
@@ -7,7 +7,6 @@ import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
-import youthoob.core.VideoSummary
 
 fun formatDuration(totalSeconds: Long): String {
     val s = totalSeconds.coerceAtLeast(0)
@@ -81,7 +80,7 @@ fun VideoSummary.statsLine(): String = listOfNotNull(
 
 fun friendlyError(error: Throwable): String = when (error) {
     is java.net.ConnectException, is java.net.UnknownHostException, is java.nio.channels.UnresolvedAddressException,
-    is java.net.http.HttpTimeoutException -> "Can't reach YouTube. Check your internet connection."
+    is java.net.SocketTimeoutException -> "Can't reach YouTube. Check your internet connection."
     // The extractor wraps YouTube's own words, as in: Got error ERROR: "This video is unavailable"
     else -> error.message?.lines()?.first()?.replace(Regex("^Got error \\w+: \"(.*)\"$"), "$1") ?: "Something went wrong."
 }

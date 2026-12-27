@@ -15,6 +15,7 @@ import kotlinx.coroutines.withTimeout
 import youthoob.core.CardDetails
 import youthoob.core.RefusedException
 import youthoob.core.Rest
+import youthoob.shared.ChannelBook
 
 class ChannelBookTest {
     private val file = File(tempDir(), "channels.json")

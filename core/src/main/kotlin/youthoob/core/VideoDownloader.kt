@@ -3,16 +3,13 @@ package youthoob.core
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
-import java.net.URI
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
-import java.time.Duration
 import kotlin.coroutines.cancellation.CancellationException
+import youthoob.core.net.Web
+import youthoob.core.net.WebRequest
 
 /** Saves videos as ordinary MP4 files, or only their sound as M4A. */
 class VideoDownloader(private val loader: VideoLoader) {
-    private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()
+    private val http = Web.client()
 
     /**
      * Writes the video to [target] and returns its quality, or 0 for sound only. [quality] 0 asks for sound only.
@@ -76,21 +73,21 @@ class VideoDownloader(private val loader: VideoLoader) {
 
     private fun sizeOf(url: String): Long {
         Regex("[?&]clen=(\\d+)").find(url)?.let { return it.groupValues[1].toLong() }
-        val response = http.send(request(url, 0, 1), HttpResponse.BodyHandlers.discarding())
-        return response.headers().firstValue("Content-Range").orElse("").substringAfter('/', "").toLongOrNull()
-            ?: throw IOException("YouTube refused the download (error ${response.statusCode()}).")
+        val response = http.send(request(url, 0, 1, keepBody = false))
+        return response.header("Content-Range").orEmpty().substringAfter('/', "").toLongOrNull()
+            ?: throw IOException("YouTube refused the download (error ${response.status}).")
     }
 
     /** Asking for a few megabytes at a time matters: YouTube slows down anyone who asks for a whole file. */
     private fun piece(url: String, from: Long, to: Long): ByteArray {
-        val response = http.send(request(url, from, to), HttpResponse.BodyHandlers.ofByteArray())
-        val bytes = response.body()
-        if (response.statusCode() != 206 || bytes.size.toLong() != to - from + 1) throw IOException("YouTube refused the download (error ${response.statusCode()}).")
+        val response = http.send(request(url, from, to))
+        val bytes = response.bytes
+        if (response.status != 206 || bytes.size.toLong() != to - from + 1) throw IOException("YouTube refused the download (error ${response.status}).")
         return bytes
     }
 
-    private fun request(url: String, from: Long, to: Long) =
-        HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(60)).header("Range", "bytes=$from-$to").build()
+    private fun request(url: String, from: Long, to: Long, keepBody: Boolean = true) =
+        WebRequest(url, listOf("Range" to "bytes=$from-$to"), timeoutSeconds = 60, keepBody = keepBody)
 
     companion object {
         private const val PIECE = 4L * 1024 * 1024

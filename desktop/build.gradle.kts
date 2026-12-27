@@ -9,6 +9,9 @@ plugins {
     id("org.jetbrains.compose")
 }
 
+// Also part of the Android app.
+kotlin.sourceSets.main { kotlin.srcDir(rootProject.file("shared/kotlin")) }
+
 dependencies {
     implementation(project(":windows"))
     implementation(compose.desktop.currentOs)

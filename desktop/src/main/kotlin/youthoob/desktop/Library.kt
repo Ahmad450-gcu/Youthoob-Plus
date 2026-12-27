@@ -32,8 +32,11 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import youthoob.core.VideoDownloader
 import youthoob.core.VideoSummary
+import youthoob.core.formatSize
+import youthoob.core.friendlyError
+import youthoob.shared.readJson
+import youthoob.shared.value
 
-internal fun JsonObject.value(key: String) = this[key] as? JsonPrimitive
 
 private fun VideoSummary.toJson() = buildJsonObject {
     put("id", id)
@@ -74,7 +77,6 @@ private fun File.replaceWith(text: String) {
     java.nio.file.Files.move(new.toPath(), toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
 }
 
-internal fun File.readJson(): JsonObject? = runCatching { Json.parseToJsonElement(readText()).jsonObject }.getOrNull()
 
 /** A saved video, or one on its way. [quality] 0 means sound only. */
 class Download(val video: VideoSummary, quality: Int, val file: File, done: Boolean) {

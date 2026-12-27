@@ -154,6 +154,12 @@ import youthoob.core.Rating
 import youthoob.core.Subtitles
 import youthoob.core.VideoPage
 import youthoob.core.VideoSummary
+import youthoob.core.ageOf
+import youthoob.core.formatCount
+import youthoob.core.formatDuration
+import youthoob.core.formatPublished
+import youthoob.core.formatSubscribers
+import youthoob.core.formatViews
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
