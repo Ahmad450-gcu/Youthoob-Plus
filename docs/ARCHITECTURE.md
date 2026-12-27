@@ -34,7 +34,9 @@ Resting the mouse on a video for a quarter of a second starts the search for lin
 
 ## The video page
 
-- The page scrolls as one piece. The video, title, description, comments, and suggestions are all on it, and the player stays open when scrolled out of sight.
+- The page scrolls as one piece. The video, title, comments, and suggestions are all on it, and the player stays open when scrolled out of sight.
+- In wide windows a strip of buttons at the right edge opens the description, comments, or transcript in a panel (`WatchPanels.kt`), as youtube.com does for signed-in users. The strip and the panel stay in place while the page scrolls, and the suggestions move below the video. Narrow windows, theater mode, and the Simple layout keep the description under the video.
+- The You page (`YouScreen.kt`) takes its tint from the user's picture. The name and @handle come with the account; the website is asked for the channel behind the handle.
 - There is one player for the whole app (`PlayerLayer`), above every screen. Screens only say where the video should be, so it can move to the corner as the mini player without stopping. `PlaybackSession` holds what belongs to one video, such as reports and the countdown.
 - The controls appear over the video in a window of their own. In Youthoob+ style they stay below it.
 - The video is a native window, which Compose cannot crop. `VideoFrame` does it instead: it shrinks as the page scrolls, so the video never covers the search bar. The app places it by hand while the page is laid out, because Compose's `SwingPanel` moved it a step late. It shrinks before the page is drawn and grows after it, so it never covers the text below.
