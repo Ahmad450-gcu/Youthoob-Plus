@@ -1,5 +1,7 @@
 package youthoob.android.ui
 
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.DownloadDone
 import androidx.compose.foundation.layout.width
@@ -63,16 +65,37 @@ fun ShortsScreen(page: Page.Shorts, state: AppState) {
         }
         val pager = rememberPagerState(page.index) { page.videos.size }
         LaunchedEffect(pager.settledPage) { state.showShort(page, pager.settledPage) }
-        VerticalPager(pager, Modifier.fillMaxSize(), key = { page.videos[it].id }) { index ->
+        SlowHold { VerticalPager(pager, Modifier.fillMaxSize(), key = { page.videos[it].id }) { index ->
             val video = page.videos[index]
             val watch = state.short?.takeIf { it.id == video.id }
-            Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null) { if (watch != null) state.player.toggle() }) {
+            var fast by remember { mutableStateOf(false) }
+            Box(Modifier.fillMaxSize().pointerInput(watch) {
+                val player = state.player
+                if (watch != null) detectTapGestures(
+                    onTap = { player.toggle() },
+                    onLongPress = {
+                        fast = true
+                        player.changeSpeed(2f)
+                    },
+                    onPress = {
+                        val before = player.speed
+                        // Also when the Short is left while the finger is still down.
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            if (fast) player.changeSpeed(before)
+                            fast = false
+                        }
+                    },
+                )
+            }) {
                 if (watch != null) VideoPicture(state.player, Modifier.fillMaxSize())
                 if (watch == null || !state.player.hasPicture) ShortPicture(video, ContentScale.Fit)
                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(220.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f)))))
                 if (watch != null) Overlay(watch, state)
+                if (fast) DoubleSpeed(Modifier.align(Alignment.TopCenter))
             }
-        }
+        } }
         IconButton({ state.searching = true }, Modifier.align(Alignment.TopEnd)) { Icon(SearchIcon, "Search", Modifier.size(24.dp), tint = Color.White) }
     }
 }
@@ -87,7 +110,7 @@ private fun Overlay(watch: Watch, state: AppState) {
         watch.error?.let { Box(Modifier.align(Alignment.Center)) { Problem(it) { state.showShort(state.page as? Page.Shorts ?: return@Problem, (state.page as Page.Shorts).index) } } }
         if (watch.error == null && (watch.stream == null || player.waiting)) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
         else if (watch.error == null && !player.playing) Icon(Icons.Default.PlayArrow, "Play", Modifier.align(Alignment.Center).size(72.dp), tint = Color.White.copy(alpha = 0.85f))
-        Column(Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+        Column(Modifier.align(Alignment.BottomEnd).padding(bottom = 24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
             Action(if (watch.rating == Rating.LIKE) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Like", watch.page?.likes?.let(::formatCount) ?: "Like", watch.rating == Rating.LIKE) { state.rate(watch, Rating.LIKE) }
             Action(if (watch.rating == Rating.DISLIKE) DislikedIcon else DislikeIcon, "Dislike", watch.dislikes?.let(::formatCount) ?: "Dislike") { state.rate(watch, Rating.DISLIKE) }
             Action(CommentsIcon, "Comments", watch.commentCount?.let(::formatCount) ?: "0") { comments = true }
@@ -95,7 +118,7 @@ private fun Overlay(watch: Watch, state: AppState) {
             Action(if (saved?.done == true) Icons.Outlined.DownloadDone else Icons.Outlined.Download, "Download", if (saved == null || saved.error != null) "Download" else if (saved.done) "Saved" else "${(saved.progress * 100).toInt()}%") { state.choosingDownload = watch.video }
             Action(ShareIcon, "Share", "Share") { state.share(context, watch.id) }
         }
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.82f).padding(start = 16.dp, bottom = 18.dp), Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.82f).padding(start = 16.dp, end = 4.dp, bottom = 18.dp), Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ChannelPicture(watch.page?.channelAvatarUrl, watch.channel, 32.dp)
                 Text(watch.channel, Modifier.weight(1f, fill = false).clickable { state.openChannel(watch.channelId, watch.channel) }.padding(horizontal = 8.dp), color = Color.White, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -103,14 +126,13 @@ private fun Overlay(watch: Watch, state: AppState) {
             }
             Text(watch.title, color = Color.White, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        val seen = if (player.duration > 0) player.position.toFloat() / player.duration else 0f
-        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(seen.coerceIn(0f, 1f)).height(2.dp).background(MaterialTheme.colorScheme.primary))
+        if (player.duration > 0) Timeline(player, Modifier.align(Alignment.BottomCenter).fillMaxWidth(), inside = true) {}
     }
     if (comments) ModalBottomSheet({ comments = false }) { Box(Modifier.fillMaxHeight(0.7f)) { Comments(watch, state) } }
 }
 
 @Composable
-private fun Action(icon: ImageVector, name: String, count: String, on: Boolean = false, onClick: () -> Unit) = Column(Modifier.width(48.dp).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun Action(icon: ImageVector, name: String, count: String, on: Boolean = false, onClick: () -> Unit) = Column(Modifier.width(64.dp).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
     Icon(icon, name, Modifier.padding(4.dp).size(24.dp), tint = if (on) Color(0xFFFF0033) else Color.White)
     Text(count, color = Color.White, style = MaterialTheme.typography.labelMedium, maxLines = 1)
 }

@@ -169,7 +169,7 @@ fun WatchLayer(state: AppState) {
             VideoPicture(player, Modifier.fillMaxSize())
             if (!player.hasPicture && watch.error == null) Thumbnail(watch.video, Modifier.fillMaxSize(), large = true)
             if (state.inPictureInPicture) return@Box
-            if (settled || whole) PlayerControls(watch, state)
+            if (settled || whole) SlowHold { PlayerControls(watch, state) }
             else if (!shown) SmallControls(state)
         }
     }
@@ -359,7 +359,8 @@ fun Comments(watch: Watch, state: AppState) {
     LaunchedEffect(nearEnd, watch.commentsState) { if (nearEnd && watch.commentsState == Loading.DONE) state.loadComments(watch, more = true) }
     LazyColumn(Modifier.fillMaxSize(), scroll, contentPadding = PaddingValues(vertical = 8.dp)) {
         items(watch.comments, key = { it.id }) { OneComment(it, state) }
-        item("end") {
+        // Another name for the first wait. Otherwise the list would stay with it, below the comments that come in above.
+        item(if (watch.comments.isEmpty()) "start" else "end") {
             when (watch.commentsState) {
                 Loading.NOW, Loading.NOT_YET -> Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) { Spinner() }
                 Loading.FAILED -> Problem("The comments could not be loaded.") { state.loadComments(watch, more = watch.comments.isNotEmpty()) }

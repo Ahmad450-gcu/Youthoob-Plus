@@ -69,6 +69,12 @@ enum class Tab(val title: String) { HOME("Home"), SHORTS("Shorts"), SUBSCRIPTION
 /** The part of the video page that is open over the suggestions. */
 enum class Panel { DESCRIPTION, COMMENTS }
 
+/** A video that plays by itself in a list. */
+class Preview(val video: VideoSummary) {
+    var stream by mutableStateOf<PlayableStream?>(null)
+    var transcript by mutableStateOf<Transcript?>(null)
+}
+
 /** One open video. */
 class Watch(val video: VideoSummary, val queue: List<VideoSummary> = emptyList()) {
     val id get() = video.id

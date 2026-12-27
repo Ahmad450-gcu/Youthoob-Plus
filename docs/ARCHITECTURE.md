@@ -61,7 +61,8 @@ Resting the mouse on a video for a quarter of a second starts the search for lin
 
 ## The Android app
 
-- **One player:** `PhonePlayer` holds the only ExoPlayer. `PlaybackService` lends it to the system, which shows the controls in the notification and on the lock screen, and keeps the video playing in the background. The picture is not downloaded there.
+- **One player:** `PhonePlayer` holds the ExoPlayer of the open video. `PlaybackService` lends it to the system, which shows the controls in the notification and on the lock screen, and keeps the video playing in the background. The picture is not downloaded there.
+- **Videos that play in lists:** `Previews` in `Parts.kt` waits until the list has rested for a second, then plays the first video whose picture is whole on the screen. They have a second `PhonePlayer`, made with `preview = true`: silent, no notification, at most 480p and 12 seconds ahead. It asks for the speaker only when the user turns the sound on, so music from another app goes on. Opening the video reuses its links and goes on from the same moment.
 - **Pieces:** `PiecesDataSource` asks for 2 MB at a time, because YouTube slows down open-ended requests.
 - **Quality:** `PhoneTracks` offers only what the phone's hardware can decode. "Auto" picks the short side of the screen, up to 1080p.
 - **Web requests** go through `Web`. Windows uses Java's own client and Android OkHttp, since Android lacks Java's.

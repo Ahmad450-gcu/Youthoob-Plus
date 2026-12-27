@@ -1,5 +1,27 @@
 package youthoob.android.ui
 
+import youthoob.android.PreviewChoice
+import youthoob.android.Preview
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.delay
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.material.icons.outlined.ClosedCaption
+import androidx.compose.material.icons.filled.ClosedCaption
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.PlayArrow
+import coil3.size.Precision
+import coil3.request.ImageRequest
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.border
@@ -91,6 +113,19 @@ fun ChannelPicture(url: String?, name: String, size: Dp, modifier: Modifier = Mo
     }
 }
 
+@Composable
+private fun BoxScope.LengthLabel(video: VideoSummary, large: Boolean) {
+    val label = if (video.isLive) "LIVE" else if (video.durationSeconds > 0) formatDuration(video.durationSeconds) else null
+    if (label != null) Row(
+        Modifier.align(Alignment.BottomEnd).padding(if (large) 8.dp else 4.dp).height(20.dp).clip(RoundedCornerShape(4.dp))
+            .background(if (video.isLive) Color(0xFFCC0000) else Color.Black.copy(alpha = 0.6f)).padding(horizontal = 4.dp),
+        Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
+    ) {
+        if (video.isMusic) Icon(NoteIcon, null, Modifier.size(12.dp), tint = Color.White)
+        Text(label, color = Color.White, style = MaterialTheme.typography.labelMedium)
+    }
+}
+
 /** The picture of a video, with its length and how much of it was seen. */
 @Composable
 fun Thumbnail(video: VideoSummary, modifier: Modifier = Modifier, large: Boolean = false) {
@@ -99,15 +134,7 @@ fun Thumbnail(video: VideoSummary, modifier: Modifier = Modifier, large: Boolean
         val url = "https://i.ytimg.com/vi/${video.id}/${if (large) "hq720" else "mqdefault"}.jpg"
         var failed by remember(video.id) { mutableStateOf(false) }
         AsyncImage(if (failed) video.thumbnailUrl ?: "https://i.ytimg.com/vi/${video.id}/hqdefault.jpg" else url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, onError = { failed = true })
-        val label = if (video.isLive) "LIVE" else if (video.durationSeconds > 0) formatDuration(video.durationSeconds) else null
-        if (label != null) Row(
-            Modifier.align(Alignment.BottomEnd).padding(if (large) 8.dp else 4.dp).height(20.dp).clip(RoundedCornerShape(4.dp))
-                .background(if (video.isLive) Color(0xFFCC0000) else Color.Black.copy(alpha = 0.6f)).padding(horizontal = 4.dp),
-            Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
-        ) {
-            if (video.isMusic) Icon(NoteIcon, null, Modifier.size(12.dp), tint = Color.White)
-            Text(label, color = Color.White, style = MaterialTheme.typography.labelMedium)
-        }
+        LengthLabel(video, large)
         if (video.watchedPercent > 0) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = 0.4f))) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(video.watchedPercent / 100f).background(Color(0xFFFF0033)))
         }
@@ -121,30 +148,116 @@ private fun Facts(text: String) = Text(text, color = MaterialTheme.colorScheme.o
 
 private fun VideoSummary.mark() = if (isArtist) ChannelMark.ARTIST else if (verified) ChannelMark.VERIFIED else ChannelMark.NONE
 
+/** The shade behind a video, which sets it apart from the next one. */
+@Composable
+private fun cardShade(): Color {
+    val background = MaterialTheme.colorScheme.background
+    return if (background == Color.Black) Color(0xFF181818) else if (background.luminance() < 0.5f) Color(0xFF212121) else Color(0xFFF2F2F2)
+}
+
 /** A video as wide as the screen, as on Home. */
 @Composable
 fun VideoCard(video: VideoSummary, state: AppState, onOpen: () -> Unit = { state.openVideo(video) }) {
     val known = state.book[video.channel]
     LaunchedEffect(video.id) { if (video.channelAvatarUrl == null) state.book.want(video) }
-    Column(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(bottom = 16.dp)) {
-        Thumbnail(video, Modifier.fillMaxWidth(), large = true)
-        Row(Modifier.padding(start = 12.dp)) {
-            ChannelPicture(video.channelAvatarUrl ?: known?.avatarUrl, video.channel, 36.dp, Modifier.padding(top = 8.dp).clip(CircleShape).clickable { state.openChannel(video.channelId, video.channel) })
-            Column(Modifier.weight(1f).padding(start = 8.dp, top = 8.dp)) {
-                Text(video.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically) {
-                        if (video.channel.isNotBlank()) Text(video.channel, Modifier.weight(1f, fill = false), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        MarkIcon(video.mark(), Modifier.padding(start = 4.dp))
-                    }
-                    val facts = video.facts()
-                    if (facts.isNotEmpty()) Text(if (video.channel.isBlank()) facts else " • $facts", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val shade = cardShade()
+    Column(Modifier.padding(bottom = 20.dp).fillMaxWidth().clip(RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp)).background(shade).clickable(onClick = onOpen)) {
+        val preview = state.preview?.takeIf { it.video.id == video.id }
+        Box(Modifier.zIndex(1f)) { if (preview == null) Thumbnail(video, Modifier.fillMaxWidth(), large = true) else PreviewPicture(preview, state) }
+        Box {
+            // The colors of the picture shine through at the bottom. It is loaded so small that stretching it makes it soft.
+            val context = LocalContext.current
+            val glow = remember(video.id) { ImageRequest.Builder(context).data("https://i.ytimg.com/vi/${video.id}/mqdefault.jpg").size(8, 5).precision(Precision.EXACT).build() }
+            AsyncImage(glow, null, Modifier.matchParentSize(), alpha = 0.11f, contentScale = ContentScale.FillBounds)
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.3f to shade, 1f to Color.Transparent)))
+            Column(Modifier.padding(top = 11.dp, bottom = 14.dp)) {
+                Text(video.title, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (video.labels.isNotEmpty()) Row(Modifier.padding(start = 16.dp, top = 4.dp), Arrangement.spacedBy(4.dp)) {
+                    for (label in video.labels) Text(label, Modifier.border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(2.dp)).padding(horizontal = 4.dp), color = muted, style = MaterialTheme.typography.labelSmall)
                 }
-                if (video.labels.isNotEmpty()) Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(4.dp)) {
-                    for (label in video.labels) Text(label, Modifier.border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(2.dp)).padding(horizontal = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                Row(Modifier.padding(start = 16.dp, end = 6.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ChannelPicture(video.channelAvatarUrl ?: known?.avatarUrl, video.channel, 36.dp, Modifier.clip(CircleShape).clickable { state.openChannel(video.channelId, video.channel) })
+                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                        if (video.channel.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(video.channel, Modifier.weight(1f, fill = false), color = muted, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            MarkIcon(video.mark(), Modifier.padding(start = 4.dp))
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            video.viewCount?.let {
+                                Icon(Icons.Outlined.PlayArrow, "Views", Modifier.size(14.dp), tint = muted)
+                                Text(formatCount(it) + if (video.isLive) " watching" else "", Modifier.padding(start = 2.dp, end = 8.dp), color = muted, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                            }
+                            video.published?.let { Text(it.replace(Regex(" hours?"), " hr").replace(Regex(" minutes?"), " min"), color = muted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        }
+                    }
+                    val liked = state.liked[video.id] == true
+                    CardButton(if (liked) LikedIcon else LikeIcon, if (liked) "Remove the like" else "Like") { state.like(video) }
+                    CardButton(CommentsIcon, "Comments") { state.openComments(video) }
+                    CardButton(Icons.Outlined.BookmarkBorder, "Save to Watch later") { state.saveForLater(video) }
+                    VideoMenu(video, state, across = true)
                 }
             }
-            VideoMenu(video, state)
+        }
+    }
+}
+
+@Composable
+private fun CardButton(icon: ImageVector, name: String, onClick: () -> Unit) = IconButton(onClick, Modifier.size(40.dp)) { Icon(icon, name, Modifier.size(20.dp)) }
+
+/** The video playing in its card, with buttons for sound and subtitles, and a line to jump with. */
+@Composable
+private fun PreviewPicture(preview: Preview, state: AppState) {
+    val player = state.previewer
+    val details = preview.stream?.details
+    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9)) {
+        VideoPicture(player, Modifier.fillMaxSize().clipToBounds())
+        if (!player.hasPicture) return@Box Thumbnail(preview.video, Modifier.fillMaxSize(), large = true)
+        LengthLabel(preview.video, large = true)
+        preview.transcript?.takeIf { state.previewCaptions }?.let { SubtitleLine(it, player.position / 1000.0, 32) }
+        Column(Modifier.align(Alignment.TopEnd).padding(4.dp)) {
+            PreviewButton(if (state.previewSound) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff, if (state.previewSound) "Turn the sound off" else "Turn the sound on", state::switchPreviewSound)
+            if (details?.subtitles?.isNotEmpty() == true) {
+                PreviewButton(if (state.previewCaptions) Icons.Filled.ClosedCaption else Icons.Outlined.ClosedCaption, if (state.previewCaptions) "Turn subtitles off" else "Turn subtitles on", state::switchPreviewCaptions)
+            }
+        }
+        if (details?.isLive == false) Timeline(player, Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {}
+    }
+}
+
+@Composable
+private fun PreviewButton(icon: ImageVector, name: String, onClick: () -> Unit) = IconButton(onClick, Modifier.size(48.dp)) {
+    // The dark copy behind it keeps the button readable on a bright video.
+    Icon(icon, null, Modifier.offset(1.dp, 1.dp).size(24.dp), Color.Black.copy(alpha = 0.5f))
+    Icon(icon, name, Modifier.size(24.dp), Color.White)
+}
+
+/** Lets the first video that is whole on the screen play once the list rests. It stops when most of it has left. */
+@Composable
+private fun Previews(list: Listing, state: AppState) {
+    DisposableEffect(list) { onDispose { state.endPreview() } }
+    val seen by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    val free = seen.isAtLeast(Lifecycle.State.RESUMED) && state.watch == null && !state.searching && state.choosingDownload == null && state.settings.current.previews != PreviewChoice.OFF
+    LaunchedEffect(list, free) {
+        if (!free) return@LaunchedEffect state.endPreview()
+        /** The videos of which at least [part] of the picture is on the screen. */
+        fun showing(part: Float): List<String> {
+            val view = list.scroll.layoutInfo
+            val high = view.viewportSize.width * 9 / 16
+            val hidden = high * (1 - part)
+            return view.visibleItemsInfo.filter { it.offset >= -hidden && it.offset + high <= view.viewportEndOffset + hidden }.mapNotNull { it.key as? String }
+        }
+        snapshotFlow { Triple(showing(1f), showing(0.5f), list.scroll.isScrollInProgress) to state.preview }.collectLatest { (now, playing) ->
+            val (whole, half, moving) = now
+            if (playing != null) {
+                if (playing.video.id !in half) state.endPreview()
+                return@collectLatest
+            }
+            if (moving) return@collectLatest
+            delay(1_000)
+            val videos = list.entries.filterIsInstance<VideoSummary>().associateBy { it.id }
+            val next = whole.firstNotNullOfOrNull { id -> videos[id]?.takeIf(state::canPreview) } ?: return@collectLatest
+            if (state.previewsNow()) state.startPreview(next)
         }
     }
 }
@@ -169,10 +282,10 @@ fun VideoRow(video: VideoSummary, state: AppState, onOpen: () -> Unit = { state.
 }
 
 @Composable
-private fun VideoMenu(video: VideoSummary, state: AppState, up: Dp = (-2).dp) {
+private fun VideoMenu(video: VideoSummary, state: AppState, up: Dp = 0.dp, across: Boolean = false) {
     var open by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    IconButton({ open = true }, Modifier.offset(y = up).size(48.dp)) { Icon(Icons.Default.MoreVert, "More", Modifier.size(20.dp)) }
+    IconButton({ open = true }, Modifier.offset(y = up).size(if (across) 40.dp else 48.dp)) { Icon(if (across) Icons.Default.MoreHoriz else Icons.Default.MoreVert, "More", Modifier.size(20.dp)) }
     if (open) Sheet({ open = false }) {
         @Composable
         fun item(icon: ImageVector, name: String, action: () -> Unit) = SheetRow(icon, name) {
@@ -313,6 +426,7 @@ fun EndlessList(
     insertAt: Int = -1, insert: (@Composable () -> Unit)? = null, header: LazyListScope.() -> Unit = {},
 ) {
     LaunchedEffect(list) { state.start(list) }
+    if (!small) Previews(list, state)
     val nearEnd by remember(list) { derivedStateOf { list.scroll.layoutInfo.let { (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - 6 } } }
     LaunchedEffect(nearEnd, list.loading, list.entries.size) { if (nearEnd && list.entries.isNotEmpty()) state.loadMore(list) }
     val hideShorts = state.settings.current.hideShorts
