@@ -9,6 +9,18 @@ fun clipFile(folder: File, title: String, seconds: Double, type: String): File {
     return generateSequence(1) { it + 1 }.map { File(folder, if (it == 1) "$name.$type" else "$name ($it).$type") }.first { !it.exists() }
 }
 
+/** How many pictures a second a clip can have: all that the video has, and half of them when it has more than usual. */
+fun clipSpeeds(fps: Int) = if (fps > 40) listOf(fps, (fps + 1) / 2) else listOf(fps)
+
+/** What to ask of an encoder at 30 pictures a second, as much as the clips on Windows get. With more pictures it writes more. */
+fun clipBitrate(quality: Int) = if (quality > 720) 8_000_000 else if (quality > 480) 5_000_000 else 2_500_000
+
+/** About how many bytes a clip will take. */
+fun clipSize(quality: Int, fps: Int, seconds: Double): Long {
+    val picture = if (quality == 0) 0.0 else clipBitrate(quality) * (if (fps > 0) fps else 30) / 30.0
+    return ((picture + 131_000) * seconds / 8).toLong()
+}
+
 /** A part of a video, in seconds, to repeat or to save. */
 data class Section(val from: Double, val to: Double, val loops: Boolean = true) {
     /** Moves the start, and the end with it when it would come too close. */

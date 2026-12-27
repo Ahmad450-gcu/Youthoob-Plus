@@ -1,5 +1,8 @@
 package youthoob.desktop
 
+import youthoob.shared.clipSpeeds
+import youthoob.shared.clipSize
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -110,7 +113,7 @@ class EqualizerTest {
     @Test
     fun `the phone's equalizer offers sounds and sliders`() = runComposeUiTest {
         var bands by mutableStateOf(SoundPreset.FLAT.bands)
-        setContent { AppTheme(Settings()) { EqualizerPanel(bands) { bands = it } } }
+        setContent { AppTheme(Settings()) { EqualizerPanel(bands, { bands = it }) } }
         onNodeWithText("Voice").performClick()
         waitForIdle()
         assertEquals(SoundPreset.VOICE.bands, bands)
@@ -126,17 +129,29 @@ class EqualizerTest {
     }
 
     @Test
+    fun `a clip has a choice only when the video has more pictures than usual, and its size is known`() {
+        assertEquals(listOf(listOf(60, 30), listOf(50, 25), listOf(30), listOf(24), listOf(0)), listOf(60, 50, 30, 24, 0).map(::clipSpeeds))
+        // A real clip of 15 seconds in 720p with 60 pictures took 19.4 MB.
+        assertEquals(19.4, clipSize(720, 60, 15.0) / 1e6, 1.0)
+        assertTrue(clipSize(0, 0, 60.0) < 1_100_000)
+    }
+
+    @Test
     fun `the phone's clip panel moves both ends, saves once and closes`() = runComposeUiTest {
         var section by mutableStateOf(Section(5.0, 20.0))
         var progress by mutableStateOf<Float?>(null)
         var saves = 0
         var closed = false
-        setContent { AppTheme(Settings()) { ClipPanel(section, 60.0, { 30.0 }, progress, { section = it }, { saves++; progress = 0.42f }, { closed = true }) } }
+        var fps by mutableStateOf(60)
+        setContent { AppTheme(Settings()) { ClipPanel(section, 60.0, { 30.0 }, progress, 720, 60, fps, { fps = it }, { section = it }, { saves++; progress = 0.42f }, { closed = true }) } }
         onNodeWithText("0:15 long").assertExists()
         onNodeWithContentDescription("End half a second later").performClick()
         onNodeWithContentDescription("Start half a second earlier").performClick()
         waitForIdle()
         assertEquals(Section(4.5, 20.5), section)
+        onNodeWithText("60 fps, about 20 MB").assertIsSelected()
+        onNodeWithText("30 fps, about 10 MB").performClick().assertIsSelected()
+        assertEquals(30, fps)
         onNodeWithText("Repeat").performClick()
         waitForIdle()
         assertFalse(section.loops)

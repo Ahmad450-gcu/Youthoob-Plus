@@ -10,12 +10,14 @@ import androidx.media3.common.util.Clock
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.effect.FrameDropEffect
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.DefaultDecoderFactory
 import androidx.media3.transformer.DefaultEncoderFactory
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
+import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExoPlayerAssetLoader
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
@@ -34,17 +36,18 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import youthoob.core.PlayableStream
 import youthoob.shared.Section
+import youthoob.shared.clipBitrate
 
 /** Saves a part of a video as an ordinary MP4 file that every phone and WhatsApp can play. */
 @OptIn(UnstableApi::class)
 class ClipSaver(private val context: Context, http: OkHttpClient) {
     private val sources = DefaultDataSource.Factory(context, PiecesDataSource.Factory(OkHttpDataSource.Factory(http)))
 
-    /** Writes to [work] first, because a half-written file must not appear in the Gallery. Saves only the sound when [stream] has no picture. */
-    suspend fun save(stream: PlayableStream, section: Section, work: File, target: File, onProgress: (Float) -> Unit) {
+    /** Writes to [work] first, because a half-written file must not appear in the Gallery. Saves only the sound when [stream] has no picture. [fps] is for fewer pictures a second than the video has. */
+    suspend fun save(stream: PlayableStream, section: Section, fps: Int?, work: File, target: File, onProgress: (Float) -> Unit) {
         try {
             withContext(Dispatchers.IO) { work.parentFile?.mkdirs() }
-            withContext(Dispatchers.Main) { export(stream, section, work, onProgress) }
+            withContext(Dispatchers.Main) { export(stream, section, fps, work, onProgress) }
             withContext(Dispatchers.IO) {
                 target.parentFile?.mkdirs()
                 try {
@@ -59,11 +62,11 @@ class ClipSaver(private val context: Context, http: OkHttpClient) {
         }
     }
 
-    private suspend fun export(stream: PlayableStream, section: Section, work: File, onProgress: (Float) -> Unit) = coroutineScope {
+    private suspend fun export(stream: PlayableStream, section: Section, fps: Int?, work: File, onProgress: (Float) -> Unit) = coroutineScope {
         val transformer = Transformer.Builder(context)
             .setVideoMimeType(MimeTypes.VIDEO_H264).setAudioMimeType(MimeTypes.AUDIO_AAC)
             .setAssetLoaderFactory(ExoPlayerAssetLoader.Factory(context, DefaultDecoderFactory.Builder(context).build(), Clock.DEFAULT, DefaultMediaSourceFactory(sources)))
-            .setEncoderFactory(DefaultEncoderFactory.Builder(context).setRequestedVideoEncoderSettings(VideoEncoderSettings.Builder().setBitrate(bitrate(stream.quality)).build()).build())
+            .setEncoderFactory(DefaultEncoderFactory.Builder(context).setRequestedVideoEncoderSettings(VideoEncoderSettings.Builder().setBitrate(clipBitrate(stream.quality)).build()).build())
             // A slow phone on a slow connection may need long for the first picture.
             .setMaxDelayBetweenMuxerSamplesMs(60_000)
             .build()
@@ -80,7 +83,7 @@ class ClipSaver(private val context: Context, http: OkHttpClient) {
                     override fun onCompleted(composition: Composition, exportResult: ExportResult) = waiting.resume(Unit)
                     override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) = waiting.resumeWithException(exportException)
                 })
-                transformer.start(composition(stream, section), work.absolutePath)
+                transformer.start(composition(stream, section, fps), work.absolutePath)
             }
         } finally {
             watching.cancel()
@@ -89,12 +92,13 @@ class ClipSaver(private val context: Context, http: OkHttpClient) {
         }
     }
 
-    private fun composition(stream: PlayableStream, section: Section): Composition {
+    private fun composition(stream: PlayableStream, section: Section, fps: Int?): Composition {
         fun part(address: String, picture: Boolean, sound: Boolean, mime: String? = null): EditedMediaItem {
             val item = MediaItem.Builder().setUri(if (address.startsWith("/")) Uri.fromFile(File(address)) else Uri.parse(address)).setMimeType(mime).setClippingConfiguration(
                 MediaItem.ClippingConfiguration.Builder().setStartPositionMs((section.from * 1000).toLong()).setEndPositionMs((section.to * 1000).toLong()).build(),
             ).build()
-            return EditedMediaItem.Builder(item).setRemoveVideo(!picture).setRemoveAudio(!sound).build()
+            val fewer = if (picture && fps != null) listOf(FrameDropEffect.createDefaultFrameDropEffect(fps.toFloat())) else emptyList()
+            return EditedMediaItem.Builder(item).setRemoveVideo(!picture).setRemoveAudio(!sound).setEffects(Effects(emptyList(), fewer)).build()
         }
         val sequences = when (stream) {
             is PlayableStream.Direct -> {
@@ -113,7 +117,4 @@ class ClipSaver(private val context: Context, http: OkHttpClient) {
         }
         return Composition.Builder(sequences).build()
     }
-
-    /** As much as the clips on Windows get. */
-    private fun bitrate(quality: Int) = if (quality > 720) 8_000_000 else if (quality > 480) 5_000_000 else 2_500_000
 }

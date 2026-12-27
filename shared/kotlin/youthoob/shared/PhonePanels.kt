@@ -41,17 +41,22 @@ import youthoob.core.formatDuration
 
 /** The equalizer for a phone: ready-made sounds, and a slider for each band under Custom. */
 @Composable
-fun EqualizerPanel(bands: List<Int>, onChange: (List<Int>) -> Unit) = Column {
+fun EqualizerPanel(
+    bands: List<Int>,
+    onChange: (List<Int>) -> Unit,
+    /** Name, whether it is chosen, and what a touch does. */
+    chip: @Composable (String, Boolean, () -> Unit) -> Unit = { name, chosen, choose -> FilterChip(chosen, choose, { Text(name) }) },
+) = Column {
     val preset = SoundPreset.entries.firstOrNull { it.bands == bands }
     var custom by remember { mutableStateOf(preset == null) }
     Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
         for (each in SoundPreset.entries) {
-            FilterChip(preset == each && !custom, {
+            chip(each.label, preset == each && !custom) {
                 custom = false
                 onChange(each.bands)
-            }, { Text(each.label) })
+            }
             // Near the start, where it can be seen without scrolling.
-            if (each == SoundPreset.FLAT) FilterChip(custom, { custom = true }, { Text("Custom") })
+            if (each == SoundPreset.FLAT) chip("Custom", custom) { custom = true }
         }
     }
     if (custom) Bands.forEachIndexed { index, hertz ->
@@ -76,14 +81,24 @@ private fun decibels(gain: Int) = (if (gain > 0) "+" else "") + "$gain dB"
 
 /** Under the video of a phone while a part of it is chosen. [progress] is how much of the clip is saved, or null. */
 @Composable
-fun ClipPanel(section: Section, duration: Double, now: () -> Double, progress: Float?, onChange: (Section) -> Unit, onSave: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) =
-    Surface(modifier.fillMaxWidth(), RoundedCornerShape(12.dp), MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurface) { Column(Modifier.padding(start = 12.dp, end = 4.dp, bottom = 8.dp)) {
+fun ClipPanel(
+    section: Section, duration: Double, now: () -> Double, progress: Float?,
+    /** The sharpness and the pictures a second of the video, and how many of them were chosen. */
+    quality: Int, fps: Int, chosen: Int, onChoose: (Int) -> Unit,
+    onChange: (Section) -> Unit, onSave: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier,
+) = Surface(modifier.fillMaxWidth(), RoundedCornerShape(12.dp), MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurface) { Column(Modifier.padding(start = 12.dp, end = 4.dp, bottom = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Save a clip", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
             IconButton(onClose) { Icon(Icons.Default.Close, "Close clip", Modifier.size(20.dp)) }
         }
         MomentPicker("Start", section.from, { onChange(section.startingAt(it, duration)) }, button = 44.dp, label = 36.dp, now = now)
         MomentPicker("End", section.to, { onChange(section.endingAt(it, duration)) }, button = 44.dp, label = 36.dp, now = now)
+        val seconds = section.to - section.from
+        fun size(speed: Int) = "about ${(clipSize(quality, speed, seconds) / 1_000_000.0).let { if (it < 9.95) "%.1f".format(it) else it.roundToInt().toString() }} MB"
+        val speeds = clipSpeeds(fps)
+        if (speeds.size > 1 && quality > 0) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (speed in speeds) FilterChip(speed == chosen, { onChoose(speed) }, { Text("$speed fps, ${size(speed)}", maxLines = 1) }, enabled = progress == null)
+        } else Text("Size: ${size(fps)}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         Row(Modifier.padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             FilterChip(section.loops, { onChange(section.copy(loops = !section.loops)) }, { Text("Repeat") })
             Text(formatDuration((section.to - section.from).roundToInt().toLong()) + " long", Modifier.padding(start = 12.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)

@@ -298,7 +298,7 @@ private fun PlayerSheet(watch: Watch, state: AppState, onClose: () -> Unit) {
             Text("Louder", style = MaterialTheme.typography.titleMedium)
             Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { for (more in listOf(0, 25, 50, 100, 200)) Chip("${100 + more}%", player.boost == more) { player.boost(more) } }
             Text("Equalizer", style = MaterialTheme.typography.titleMedium)
-            EqualizerPanel(state.settings.current.bands, state::changeBands)
+            EqualizerPanel(state.settings.current.bands, state::changeBands) { name, chosen, choose -> Chip(name, chosen, onClick = choose) }
             if (watch.stream?.details?.isLive == false) Row(Modifier.fillMaxWidth().clickable {
                 onClose()
                 state.chooseSection(watch)

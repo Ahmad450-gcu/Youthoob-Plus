@@ -195,7 +195,7 @@ private fun WatchPage(watch: Watch, state: AppState) {
     Box(Modifier.fillMaxSize()) { Column {
         watch.section?.let { part ->
             val player = state.player
-            ClipPanel(part, player.duration / 1000.0, { player.position / 1000.0 }, state.clipProgress, { watch.section = it }, { state.saveClip(watch) }, { watch.section = null }, Modifier.padding(12.dp))
+            ClipPanel(part, player.duration / 1000.0, { player.position / 1000.0 }, state.clipProgress, state.clipQuality(watch), state.clipFps(watch), state.chosenFps(watch), { state.chooseFps(watch, it) }, { watch.section = it }, { state.saveClip(watch) }, { watch.section = null }, Modifier.padding(12.dp))
         }
         LazyColumn(Modifier.fillMaxSize(), scroll, contentPadding = PaddingValues(bottom = 24.dp)) {
             if (watch.title.isNotEmpty() || watch.error == null) item("about") { About(watch, state) }

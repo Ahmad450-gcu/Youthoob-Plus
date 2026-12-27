@@ -16,6 +16,8 @@ import youthoob.shared.Download
 import youthoob.shared.Downloads
 import youthoob.shared.Section
 import youthoob.shared.clipFile
+import youthoob.shared.clipSize
+import youthoob.shared.clipSpeeds
 import youthoob.android.player.ClipSaver
 import youthoob.core.Channel
 import youthoob.core.ChannelAbout
@@ -29,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -637,11 +640,24 @@ class AppState(private val app: YouthoobApp) {
     var clipProgress by mutableStateOf<Float?>(null)
         private set
 
+    /** Whether clips keep all pictures of videos that have more than usual. */
+    private var allPictures by mutableStateOf(true)
+
+    /** Pictures a second of the open video. A downloaded one does not say, but the player finds out. */
+    fun clipFps(target: Watch) = target.stream?.fps?.takeIf { it > 0 } ?: player.engine.videoFormat?.frameRate?.takeIf { it > 0 }?.roundToInt() ?: 0
+    fun clipQuality(target: Watch) = minOf(target.stream?.quality ?: 0, CLIP_QUALITY)
+    fun chosenFps(target: Watch) = clipSpeeds(clipFps(target)).let { if (allPictures) it.first() else it.last() }
+    fun chooseFps(target: Watch, fps: Int) {
+        allPictures = fps == clipFps(target)
+    }
+
     fun saveClip(target: Watch) {
         val section = target.section ?: return
         val open = target.stream ?: return
         if (clipProgress != null) return
         if (section.to - section.from > Section.LONGEST_CLIP) return say("A clip can be up to 5 minutes long.")
+        val fps = chosenFps(target).takeIf { it != clipFps(target) }
+        val expected = clipSize(clipQuality(target), chosenFps(target), section.to - section.from)
         clipProgress = 0f
         ContextCompat.startForegroundService(app, Intent(app, DownloadService::class.java))
         scope.launch {
@@ -652,8 +668,8 @@ class AppState(private val app: YouthoobApp) {
                 val type = if (sound) "m4a" else "mp4"
                 val file = withContext(Dispatchers.IO) { clipFile(File(folder(if (sound) Environment.DIRECTORY_MUSIC else Environment.DIRECTORY_MOVIES), "Clips"), target.title, section.from, type) }
                 val began = System.nanoTime()
-                clips.save(stream, section, File(app.cacheDir, "clips/clip.$type"), file) { clipProgress = it }
-                log("Clip of ${(section.to - section.from).toInt()} s in ${stream.quality}p saved in ${(System.nanoTime() - began) / 1_000_000} ms, ${file.length() / 1024} KB")
+                clips.save(stream, section, fps, File(app.cacheDir, "clips/clip.$type"), file) { clipProgress = it }
+                log("Clip of ${(section.to - section.from).toInt()} s in ${stream.quality}p saved in ${(System.nanoTime() - began) / 1_000_000} ms, ${file.length() / 1000} KB, expected ${expected / 1000}, fps ${fps ?: "all"}")
                 MediaScannerConnection.scanFile(app, arrayOf(file.absolutePath), null, null)
                 say("Clip saved in ${if (sound) "Music" else "Movies"}/Youthoob+/Clips")
             } catch (e: CancellationException) {

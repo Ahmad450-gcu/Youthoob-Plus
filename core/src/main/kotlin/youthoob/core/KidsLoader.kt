@@ -67,7 +67,7 @@ class KidsLoader(private val address: String = "https://www.youtube.com/youtubei
             durationSeconds = about.text("lengthSeconds")?.toLongOrNull() ?: 0,
             isLive = (about["isLive"] as? JsonPrimitive)?.booleanOrNull == true,
             video = formats.filter { kind(it).startsWith("video/") }.map {
-                VideoTrack(it.text("url")!!, Regex("^\\d+").find(it.text("qualityLabel").orEmpty())?.value?.toInt() ?: 0, codec(it), hasAudio = false)
+                VideoTrack(it.text("url")!!, Regex("^\\d+").find(it.text("qualityLabel").orEmpty())?.value?.toInt() ?: 0, codec(it), hasAudio = false, fps = it.text("fps")?.toIntOrNull() ?: 0)
             }.sortedByDescending { it.quality },
             audio = formats.filter { kind(it).startsWith("audio/") }.map {
                 val track = it.obj("audioTrack")
