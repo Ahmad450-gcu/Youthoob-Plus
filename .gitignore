@@ -10,4 +10,7 @@ local.properties
 
 # Never share sign-ins or keys
 *.bin
+*.p12
+*.jks
+signing.properties
 client_secret*.json

@@ -1,6 +1,6 @@
 # Youthoob+
 
-A YouTube app for Windows without ads. It looks and works like YouTube from the first start, and adds what YouTube leaves out. An Android version is being built and tested.
+A YouTube app for Windows and Android without ads. It looks and works like YouTube from the first start, and adds what YouTube leaves out.
 
 ## Features
 
@@ -15,9 +15,17 @@ A YouTube app for Windows without ads. It looks and works like YouTube from the 
 
 ## Install it
 
+### Windows
+
 Download the `.exe` from [Releases](https://github.com/Ahmad450-gcu/Youthoob-Plus/releases) and open it. Everything the app needs is inside. It works on 64-bit Windows 10 and 11, and needs no administrator.
 
 Windows may say "Windows protected your PC", because the app has no paid certificate. Click **More info**, then **Run anyway**.
+
+### Android
+
+Open [Releases](https://github.com/Ahmad450-gcu/Youthoob-Plus/releases) on the phone, download the `.apk` and open it. It works on Android 8 and newer. Android asks once whether the browser may install apps, because this one does not come from the Play Store.
+
+The Android version is new. Writing comments, the equalizer and clips are only on Windows for now.
 
 ## Build it
 
@@ -31,6 +39,7 @@ gradlew :desktop:run
 |---|---|
 | Run all tests | `gradlew test` |
 | Make the installer | `gradlew :desktop:packageReleaseExe` |
+| Make the Android app | `gradlew :android:assembleRelease` |
 
 ## Modules
 
