@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 4: Shorts, playlists, chapters, previews, live chat, and video menus built on Windows |
+| Status | Draft 5: Shorts, playlists, chapters, previews, live chat, and video menus built on Windows |
 | Date | 2026-12-25 |
 | Platforms | Android, Windows |
 | Audience | Owner and family. Source and releases on GitHub |
@@ -75,7 +75,7 @@ Priority: **P0** = required for v1. **P1** = planned after v1. **P2** = later, i
 | P-03 | Speed from 0.25x to 4x in fine steps | P0 |
 | P-04 | Subtitles, including auto-generated ones when available | P0 |
 | P-05 | Fullscreen, and resume from the last position | P0 |
-| P-06 | Background audio with lock-screen controls (built on Android) | P0 |
+| P-06 | Background audio with lock-screen controls, with or without a small window (built on Android) | P0 |
 | P-07 | Picture-in-picture (Android, built) and mini player (built on both) | P1 |
 | P-08 | Playlists and autoplay, with autoplay on by default as on YouTube, and a switch to turn it off | P1 |
 | P-09 | Skip creator sponsor segments using SponsorBlock (built on Windows) | P1 |
@@ -190,7 +190,7 @@ M0 is a go/no-go gate. If it fails, we revisit the extraction approach before bu
 ## 11. Open questions
 
 1. Which Android versions do the family's phones run?
-2. How should family members receive updates: a shared folder, or a private download link?
+2. Family members receive updates from the GitHub releases. The app tells them about a new version and downloads it (decided and built on both).
 3. Does the spare account's feed work well enough to use the main account?
 
 ## 12. Next documents

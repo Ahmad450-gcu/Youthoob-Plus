@@ -19,6 +19,8 @@ data class Settings(
     val skipSponsors: Boolean = true,
     val showDislikes: Boolean = true,
     val playInBackground: Boolean = true,
+    /** Leaving the app keeps only the sound, without the small window. */
+    val soundOnlyOutside: Boolean = false,
     val reportWatching: Boolean = true,
 )
 
@@ -37,6 +39,7 @@ class SettingsStore(context: Context) {
                 skipSponsors = saved.getBoolean("skipSponsors", it.skipSponsors),
                 showDislikes = saved.getBoolean("showDislikes", it.showDislikes),
                 playInBackground = saved.getBoolean("playInBackground", it.playInBackground),
+                soundOnlyOutside = saved.getBoolean("soundOnlyOutside", it.soundOnlyOutside),
                 reportWatching = saved.getBoolean("reportWatching", it.reportWatching),
             )
         },
@@ -56,6 +59,7 @@ class SettingsStore(context: Context) {
             putBoolean("skipSponsors", new.skipSponsors)
             putBoolean("showDislikes", new.showDislikes)
             putBoolean("playInBackground", new.playInBackground)
+            putBoolean("soundOnlyOutside", new.soundOnlyOutside)
             putBoolean("reportWatching", new.reportWatching)
         }
     }

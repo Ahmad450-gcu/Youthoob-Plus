@@ -127,7 +127,7 @@ class MainActivity : ComponentActivity() {
     /** Leaving the app while a video plays puts it in a small window over the other apps. */
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (state.watch == null || !state.player.playing || !state.settings.current.playInBackground) return
+        if (state.watch == null || !state.player.playing || !state.settings.current.playInBackground || state.settings.current.soundOnlyOutside) return
         val shape = state.player.shape.coerceIn(0.45f, 2.3f)
         runCatching { enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational((shape * 1000).toInt(), 1000)).build()) }
     }
