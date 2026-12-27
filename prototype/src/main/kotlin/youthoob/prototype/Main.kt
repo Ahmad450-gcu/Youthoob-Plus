@@ -19,7 +19,7 @@ import kotlin.system.exitProcess
 fun main(args: Array<String>) {
     val primary = NewPipeVideoSource()
     val source: VideoSource = System.getenv("YOUTHOOB_YTDLP")
-        ?.let { FallbackVideoSource(primary, listOf(KidsLoader(), YtDlpLoader(it.split(';')))) }
+        ?.let { FallbackVideoSource(primary, listOf(KidsLoader(), YtDlpLoader { it.split(';') })) }
         ?: primary
     when (args.firstOrNull()) {
         "search" -> args.drop(1).forEach { query ->
