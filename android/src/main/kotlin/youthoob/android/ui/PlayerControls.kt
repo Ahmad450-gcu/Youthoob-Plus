@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -29,8 +30,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ClosedCaption
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.CloseFullscreen
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -61,10 +62,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
@@ -159,19 +160,32 @@ fun PlayerControls(watch: Watch, state: AppState) {
                     }
                     Round(Icons.Default.SkipNext, "Next", 44) { state.next() }
                 }
-                if (watch.stream != null) Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = if (state.fullscreen) 24.dp else 0.dp).padding(bottom = if (state.fullscreen) 20.dp else 0.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (live) "LIVE" else "${formatDuration(player.position / 1000)} / ${formatDuration(player.duration / 1000)}", Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.labelMedium)
-                        Control(if (state.fullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen, "Full screen") { state.fullscreen = !state.fullscreen }
+                if (watch.stream != null) Row(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = if (state.fullscreen) 24.dp else 8.dp).padding(bottom = if (state.fullscreen) 44.dp else 14.dp),
+                    Arrangement.SpaceBetween, Alignment.CenterVertically,
+                ) {
+                    Text(
+                        if (live) "LIVE" else "${formatDuration(player.position / 1000)} / ${formatDuration(player.duration / 1000)}",
+                        Modifier.clip(CircleShape).background(OnVideo).padding(horizontal = 10.dp, vertical = 5.dp), Color.White, style = MaterialTheme.typography.labelLarge,
+                    )
+                    Box(Modifier.size(40.dp).clip(CircleShape).background(OnVideo).clickable { state.fullscreen = !state.fullscreen }, Alignment.Center) {
+                        // YouTube's arrows point the other way.
+                        Icon(if (state.fullscreen) Icons.Default.CloseFullscreen else Icons.Default.OpenInFull, "Full screen", Modifier.size(20.dp).graphicsLayer { scaleX = -1f }, tint = Color.White)
                     }
-                    if (!live) Timeline(player, Modifier.fillMaxWidth()) { touches++ }
                 }
             }
         }
+        // On the edge of the video, where a thin line stays when the buttons are gone.
+        if (watch.stream != null && !live && watch.error == null && (shown || player.ended || !state.fullscreen)) Timeline(
+            player, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = if (state.fullscreen) 24.dp else 0.dp).padding(bottom = if (state.fullscreen) 24.dp else 0.dp),
+            active = shown || player.ended,
+        ) { touches++ }
         if (loading) CircularProgressIndicator(Modifier.align(Alignment.Center).size(44.dp), color = Color.White, strokeWidth = 3.dp)
     }
     if (sheet) PlayerSheet(watch, state) { sheet = false }
 }
+
+private val OnVideo = Color.Black.copy(alpha = 0.45f)
 
 @Composable
 private fun Control(icon: ImageVector, name: String, onClick: () -> Unit) = IconButton(onClick, Modifier.size(44.dp)) { Icon(icon, name, tint = Color.White) }
@@ -181,17 +195,18 @@ private fun Round(icon: ImageVector, name: String, size: Int, onClick: () -> Uni
     Box(Modifier.size(size.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)).clickable(onClick = onClick), Alignment.Center) { Icon(icon, name, Modifier.size((size * 0.62f).dp), tint = Color.White) }
 
 @Composable
-fun Timeline(player: PhonePlayer, modifier: Modifier = Modifier, onTouch: () -> Unit) {
+fun Timeline(player: PhonePlayer, modifier: Modifier = Modifier, active: Boolean = true, onTouch: () -> Unit) {
     var wanted by remember { mutableFloatStateOf(-1f) }
     val touched by rememberUpdatedState(onTouch)
     val red = MaterialTheme.colorScheme.primary
     Box(modifier) {
         if (wanted >= 0) Text(
             formatDuration((wanted * player.duration / 1000).toLong()),
-            Modifier.align(Alignment.TopCenter).clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(alpha = 0.8f)).padding(horizontal = 6.dp, vertical = 2.dp),
+            Modifier.align(Alignment.TopCenter).offset(y = (-18).dp).clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(alpha = 0.8f)).padding(horizontal = 6.dp, vertical = 2.dp),
             color = Color.White, style = MaterialTheme.typography.labelMedium,
         )
-        Canvas(Modifier.fillMaxWidth().height(26.dp).pointerInput(player) {
+        Canvas(Modifier.fillMaxWidth().height(24.dp).pointerInput(player, active) {
+            if (!active) return@pointerInput
             awaitEachGesture {
                 val down = awaitFirstDown()
                 down.consume()
@@ -208,13 +223,14 @@ fun Timeline(player: PhonePlayer, modifier: Modifier = Modifier, onTouch: () -> 
         }) {
             val length = player.duration.toFloat().coerceAtLeast(1f)
             val seen = if (wanted >= 0) wanted else (player.position / length).coerceIn(0f, 1f)
-            val thick = (if (wanted >= 0) 5.dp else 3.dp).toPx()
-            val y = size.height - 9.dp.toPx()
-            fun bar(part: Float, color: Color) = drawRoundRect(color, Offset(0f, y - thick / 2), Size(size.width * part, thick), CornerRadius(thick / 2))
+            val thick = (if (wanted >= 0) 5.dp else if (active) 3.dp else 2.dp).toPx()
+            val y = size.height - thick / 2
+            fun bar(part: Float, color: Color) = drawRect(color, Offset(0f, y - thick / 2), Size(size.width * part, thick))
             bar(1f, Color.White.copy(alpha = 0.3f))
             bar((player.buffered / length).coerceIn(0f, 1f), Color.White.copy(alpha = 0.45f))
             bar(seen, red)
-            drawCircle(red, (if (wanted >= 0) 9.dp else 6.dp).toPx(), Offset(size.width * seen, y))
+            // Half of it hangs below the video.
+            if (active) drawCircle(red, (if (wanted >= 0) 9.dp else 6.dp).toPx(), Offset(size.width * seen, y))
         }
     }
 }
