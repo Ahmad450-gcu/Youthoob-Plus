@@ -1,14 +1,16 @@
 # Youthoob+ architecture
 
-How the Windows app is built today, and what the Android app will reuse. The features and targets are in [PRD.md](PRD.md).
+How the Windows and Android apps are built. The features and targets are in [PRD.md](PRD.md).
 
 ## Parts
 
 | Module | What it does | Used on Android? |
 |---|---|---|
-| `core` | Finds videos and gets playable links from YouTube | Meant to be. Not tried there yet. |
+| `core` | Finds videos and gets playable links from YouTube | Yes |
 | `windows` | Controls the mpv player, passes on livestream lists, and runs yt-dlp as a backup and keeps it up to date, and shows YouTube's own player | No |
-| `desktop` | The Windows app: screens, settings, player controls | Partly. The screens use Compose, which also runs on Android. |
+| `desktop` | The Windows app: screens, settings, player controls | No. Android has its own screens. |
+| `shared` | Source files that both apps compile: channel pictures, watch reports, icons | Yes |
+| `android` | The Android app: screens for a phone, and playback with Media3 | Yes |
 | `prototype` | Command-line tools for checking that YouTube still works | No |
 
 There is no server. The app talks directly to YouTube.
@@ -56,6 +58,18 @@ Resting the mouse on a video for a quarter of a second starts the search for lin
 - **Ambient glow:** off unless switched on in Settings, and only in dark themes.
 - Subtitles are downloaded when chosen, saved as `current.vtt`, and handed to mpv.
 - When a video ends, the next one starts after 5 seconds unless autoplay is off. In a playlist, that is the playlist's next video.
+
+## The Android app
+
+- **One player:** `PhonePlayer` holds the only ExoPlayer. `PlaybackService` lends it to the system, which shows the controls in the notification and on the lock screen, and keeps the video playing in the background. The picture is not downloaded there.
+- **Pieces:** `PiecesDataSource` asks for 2 MB at a time, because YouTube slows down open-ended requests.
+- **Quality:** `PhoneTracks` offers only what the phone's hardware can decode. "Auto" picks the short side of the screen, up to 1080p.
+- **Web requests** go through `Web`. Windows uses Java's own client and Android OkHttp, since Android lacks Java's.
+- **Backup:** `KidsLoader` works on Android. yt-dlp does not run there, so it is left out.
+- **Sign-in** is the same as on Windows. It is stored encrypted, with a key that never leaves the phone's key store.
+- **Video page:** `WatchLayer` lies above every page and moves one video between the full page and the small window.
+- **Layout:** sizes were measured on m.youtube.com, signed out, at 360 dp. The phone's own font size still applies.
+- **Speed:** measure only the release build. On the test phone, the debug build needs 14 seconds to open and the release build 1.1 to 1.2.
 
 ## Feeds and Google sign-in
 
@@ -158,7 +172,6 @@ Measured on the development laptop (Ryzen 5 PRO 2500U), December 2026.
 - Creating playlists on a real account: YouTube refused it through the TV sign-in (error 400, "Precondition check failed"; five other client types gave "invalid argument"). It now goes through Google's official service (`CommentAccount`), which needs the user's one-time setup. Tested only against stand-ins
 - "Not interested" on a real account: tested only against stand-ins
 - Posting a comment: tested against a stand-in for Google's service, not yet with a real comment
-- Kids' videos on Android: `KidsLoader` should work there, but has not been tried
 - Automatic updates of the app itself. Only yt-dlp is updated.
 
 ## Sizes of the Home page

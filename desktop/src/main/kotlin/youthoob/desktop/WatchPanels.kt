@@ -56,6 +56,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import youthoob.core.formatCount
 import youthoob.core.shortAge
+import youthoob.shared.VideosIcon
 
 /** What can be open beside a video in place of the suggestions, which then move below it. */
 enum class SidePanel { DESCRIPTION, COMMENTS }

@@ -1,0 +1,716 @@
+package youthoob.android
+
+import youthoob.core.Channel
+import youthoob.core.ChannelAbout
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import youthoob.android.player.PhonePlayer
+import youthoob.core.AccountOwner
+import youthoob.core.ChannelSummary
+import youthoob.core.ChannelTab
+import youthoob.core.Comment
+import youthoob.core.CommentPage
+import youthoob.core.Entry
+import youthoob.core.Feed
+import youthoob.core.HomeTopic
+import youthoob.core.PlaylistSummary
+import youthoob.core.Rating
+import youthoob.core.SearchPage
+import youthoob.core.Shelf
+import youthoob.core.SignInCode
+import youthoob.core.SignInException
+import youthoob.core.Transcript
+import youthoob.core.VideoSummary
+import youthoob.core.friendlyError
+import youthoob.shared.ChannelBook
+import youthoob.shared.WatchTracker
+import java.io.File
+import java.io.IOException
+
+/** Everything the screens show, and everything the user can do. */
+class AppState(private val app: YouthoobApp) {
+    private val scope = MainScope()
+    private val sources = Sources(app.filesDir)
+    private val log = sources.log
+    val settings = SettingsStore(app)
+    val player = PhonePlayer(app, app.http)
+    val book = ChannelBook(File(app.filesDir, "channels.json"), scope, sources.videos::cardDetails, { sources.videos.isRefused }, log)
+
+    var signedIn by mutableStateOf(sources.account.signedIn)
+        private set
+    var owner by mutableStateOf<AccountOwner?>(null)
+        private set
+
+    // ---- Where the user is ----
+
+    var tab by mutableStateOf(Tab.HOME)
+        private set
+    private val trails = Tab.entries.associateWith { mutableStateListOf(rootOf(it)) }
+    private val trail get() = trails.getValue(tab)
+    val page: Page get() = trail.last()
+    val atStart get() = tab == Tab.HOME && trail.size == 1
+
+    /** The subject chosen above Home. Null for all. */
+    var topic by mutableStateOf<HomeTopic?>(null)
+        private set
+    val topics = mutableStateListOf<HomeTopic>()
+    val shelf = mutableStateListOf<VideoSummary>()
+
+    private fun rootOf(tab: Tab): Page = when (tab) {
+        Tab.HOME -> Page.Home(Listing { sources.feeds.load(Feed.HOME) })
+        Tab.SHORTS -> Page.Shorts()
+        Tab.SUBSCRIPTIONS -> Page.Subscriptions(Listing { sources.feeds.load(Feed.SUBSCRIPTIONS) })
+        Tab.YOU -> Page.You(Listing { sources.feeds.load(Feed.HISTORY) })
+    }
+
+    /** Opens a tab. Touching the open one goes to its top, and then loads it again. */
+    fun open(next: Tab) {
+        if (next != tab) {
+            if (next == Tab.SHORTS) closePlayer() else if (tab == Tab.SHORTS) player.clear()
+            tab = next
+            return
+        }
+        if (trail.size > 1) {
+            trail.removeRange(1, trail.size)
+            return
+        }
+        val list = when (val root = page) {
+            is Page.Home -> root.list
+            is Page.Subscriptions -> root.list
+            else -> return
+        }
+        if (list.scroll.firstVisibleItemIndex > 0) scope.launch { list.scroll.animateScrollToItem(0) } else refresh(list)
+    }
+
+    fun go(page: Page) {
+        if (tab == Tab.SHORTS) player.engine.pause()
+        trail.add(page)
+        if (watch != null) makeSmall()
+    }
+
+    /** Returns false when there is nothing to go back to. */
+    fun back(): Boolean {
+        val open = watch
+        when {
+            fullscreen -> fullscreen = false
+            expanded && open?.panel != null -> open.panel = null
+            expanded && open != null -> makeSmall()
+            trail.size > 1 -> trail.removeAt(trail.lastIndex)
+            tab != Tab.HOME -> open(Tab.HOME)
+            else -> return false
+        }
+        return true
+    }
+
+    // ---- Lists ----
+
+    fun start(list: Listing) {
+        if (list.started) return
+        list.started = true
+        more(list, list.first)
+    }
+
+    fun refresh(list: Listing) {
+        if (list.loading) return
+        sources.videos.askAgain()
+        list.refreshing = list.entries.isNotEmpty()
+        list.started = true
+        more(list, list.first, again = true)
+    }
+
+    fun loadMore(list: Listing) {
+        if (!list.loading && list.error == null) list.next?.let { more(list, it) }
+    }
+
+    fun retry(list: Listing) = more(list, list.next ?: list.first)
+
+    private fun more(list: Listing, load: () -> SearchPage, again: Boolean = false) {
+        list.loading = true
+        list.error = null
+        scope.launch {
+            try {
+                val found = withContext(Dispatchers.IO) { load() }
+                if (again) list.entries.clear()
+                // Without this, the list would stay at its end, which was all it had until now.
+                if (list.entries.isEmpty()) list.scroll.requestScrollToItem(0)
+                val known = list.entries.mapTo(HashSet()) { it.key }
+                val fresh: List<Entry> = found.entries.ifEmpty { found.channels + found.playlists + found.videos }
+                list.entries += fresh.filter { known.add(it.key) }
+                list.next = found.next
+                list.notice = found.notice
+                if (found.filters.isNotEmpty()) list.filters = found.filters
+                found.playlist?.let { list.details = it }
+                fresh.filterIsInstance<VideoSummary>().forEach { book.learn(it.channel, it.channelId, it.channelAvatarUrl, it.verified) }
+                list.needsAccount = false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SignInException) {
+                signedIn = sources.account.signedIn
+                list.needsAccount = !signedIn
+                if (signedIn) list.error = friendlyError(e)
+            } catch (e: Exception) {
+                log("List failed: $e")
+                list.error = friendlyError(e)
+            } finally {
+                list.loading = false
+                list.refreshing = false
+            }
+        }
+    }
+
+    fun startHome() {
+        val home = trails.getValue(Tab.HOME).first() as Page.Home
+        if (home.list.started) return
+        start(home.list)
+        scope.launch {
+            while (home.list.loading) delay(100)
+            topics += withContext(Dispatchers.IO) { runCatching { sources.feeds.homeTopics() }.getOrDefault(emptyList()) }
+            for (feed in listOf(Feed.MUSIC, Feed.GAMING, Feed.NEWS, Feed.SPORTS, Feed.LIVE, Feed.PODCASTS)) {
+                if (topics.none { it.title == feed.title }) topics += HomeTopic(feed.title) { sources.feeds.load(feed) }
+            }
+            if (!settings.current.hideShorts) {
+                shelf += withContext(Dispatchers.IO) { runCatching { sources.videos.shorts().videos }.getOrDefault(emptyList()) }.filter { it.title.isNotEmpty() }
+            }
+        }
+        loadOwner()
+    }
+
+    private fun loadOwner() {
+        if (signedIn) scope.launch { owner = withContext(Dispatchers.IO) { runCatching { sources.feeds.owner() }.getOrNull() } }
+    }
+
+    private val topicLists = HashMap<HomeTopic, Listing>()
+    fun listOf(topic: HomeTopic) = topicLists.getOrPut(topic) { Listing(topic.load) }
+    fun choose(topic: HomeTopic?) {
+        this.topic = topic
+    }
+
+    fun openFeed(feed: Feed) = go(Page.Feed(feed.title, Listing { sources.feeds.load(feed) }))
+    /** Searches again with one of YouTube's filters. */
+    fun filter(page: Page.Search, code: String) {
+        trail.removeAt(trail.lastIndex)
+        trail.add(Page.Search(page.query, Listing { sources.videos.searchFiltered(page.query, code) }.also { it.filters = page.list.filters }))
+    }
+
+    /** Shows the open tab of a channel in another order. */
+    fun sort(page: Page.ChannelPage, code: String) {
+        val load = page.channel?.sorted ?: return
+        val tab = page.tab
+        page.lists[tab] = Listing { load(tab, code) }.also { it.filters = page.lists[tab]?.filters.orEmpty() }
+    }
+
+    fun openPlaylist(playlist: PlaylistSummary) = go(Page.Playlist(playlist, Listing { if (playlist.isOwn) sources.feeds.ownPlaylist(playlist.id) else sources.videos.playlist(playlist.id) }))
+
+    // ---- The user's own lists ----
+
+    val subscriptions = mutableStateListOf<ChannelSummary>()
+    val playlists = mutableStateListOf<PlaylistSummary>()
+    private var ownListsAsked = false
+
+    fun loadOwnLists() {
+        if (!signedIn || ownListsAsked) return
+        ownListsAsked = true
+        scope.launch {
+            val channels = async(Dispatchers.IO) { runCatching { sources.feeds.subscribedChannels() }.onFailure { log("Channels failed: $it") }.getOrDefault(emptyList()) }
+            val own = async(Dispatchers.IO) { runCatching { sources.feeds.playlists() }.onFailure { log("Playlists failed: $it") }.getOrDefault(emptyList()) }
+            subscriptions += channels.await()
+            playlists += own.await()
+            if (subscriptions.isEmpty() && playlists.isEmpty()) ownListsAsked = false
+        }
+    }
+
+    // ---- Search ----
+
+    var searching by mutableStateOf(false)
+    suspend fun suggestions(text: String): List<String> = withContext(Dispatchers.IO) { runCatching { sources.videos.suggestions(text) }.getOrDefault(emptyList()) }
+
+    fun search(text: String) {
+        val words = text.trim()
+        searching = false
+        if (words.isEmpty()) return
+        val link = sources.videos.videoIdFromLink(words)
+        if (link != null) openLink(words) else go(Page.Search(words, Listing { sources.videos.search(words) }))
+    }
+
+    /** Opens a link that was pasted, shared, or touched in another app. */
+    fun openLink(text: String) {
+        val link = Regex("https?://\\S+").find(text)?.value ?: return search(text)
+        val playlist = Regex("[?&]list=((?:PL|OLAK|FL|UU)[\\w-]+)").find(link)?.groupValues?.get(1)
+        val video = sources.videos.videoIdFromLink(link)
+        val channel = Regex("youtube\\.com/channel/(UC[\\w-]+)").find(link)?.groupValues?.get(1)
+        val handle = Regex("youtube\\.com/(@[^/?#]+)").find(link)?.groupValues?.get(1)
+        when {
+            video != null -> openVideo(VideoSummary(video, "", "", 0, isLive = false, isShort = false))
+            playlist != null -> openPlaylist(PlaylistSummary(playlist, "Playlist"))
+            channel != null -> openChannel(channel, "")
+            handle != null -> openHandle(handle)
+            else -> say("The app cannot open this link.")
+        }
+    }
+
+    private fun openHandle(handle: String) {
+        scope.launch {
+            val id = withContext(Dispatchers.IO) { runCatching { sources.videos.channelIdOf(handle) }.getOrNull() }
+            if (id != null) openChannel(id, handle) else say("This channel could not be found.")
+        }
+    }
+
+    // ---- Channels ----
+
+    fun openChannel(id: String?, name: String) {
+        val known = id ?: book[name]?.channelId ?: return say("This channel could not be found.")
+        val page = Page.ChannelPage(known, name)
+        go(page)
+        loadChannel(page)
+    }
+
+    fun openOwnChannel() {
+        owner?.handle?.let(::openHandle)
+    }
+
+    /** What the channel says about itself. Null when it cannot be loaded. */
+    suspend fun aboutOf(channel: Channel): ChannelAbout? = withContext(Dispatchers.IO) { runCatching { channel.about?.invoke() }.onFailure { log("About failed: $it") }.getOrNull() }
+
+    fun loadChannel(page: Page.ChannelPage) {
+        page.error = null
+        scope.launch {
+            try {
+                val channel = withContext(Dispatchers.IO) { sources.videos.channel(page.id) }
+                channel.tabs.forEach { (tab, load) -> page.lists[tab] = Listing(load) }
+                page.tab = channel.tabs.keys.firstOrNull() ?: ChannelTab.VIDEOS
+                page.channel = channel
+                if (signedIn) page.subscribed = withContext(Dispatchers.IO) { runCatching { sources.actions.isSubscribed(page.id) }.getOrNull() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log("Channel failed: $e")
+                page.error = friendlyError(e)
+            }
+        }
+    }
+
+    fun subscribe(page: Page.ChannelPage, on: Boolean) {
+        val before = page.subscribed
+        page.subscribed = on
+        edit(if (on) "Subscribed" else "Unsubscribed", { page.subscribed = before }) { sources.actions.setSubscribed(page.id, on) }
+    }
+
+    // ---- The open video ----
+
+    var watch by mutableStateOf<Watch?>(null)
+        private set
+    /** False while the video plays in the small window. */
+    var expanded by mutableStateOf(false)
+    var fullscreen by mutableStateOf(false)
+    var inPictureInPicture by mutableStateOf(false)
+    private var playJob: Job? = null
+    private var askedAt = 0L
+    private val passed = ArrayDeque<VideoSummary>()
+
+    /** Sends the reports about what was watched, one after the other. */
+    private val reports = CoroutineScope(Dispatchers.IO.limitedParallelism(1))
+
+    init {
+        player.onEnded = ::ended
+        player.onStarted = { log("Playing after ${(System.nanoTime() - askedAt) / 1_000_000} ms") }
+        player.onFailed = { error ->
+            log("Player failed: ${error.errorCodeName}")
+            watch?.let(::recover)
+        }
+    }
+
+    private val maxQuality get() = settings.current.quality.takeIf { it > 0 } ?: app.resources.displayMetrics.run { minOf(widthPixels, heightPixels) }.coerceIn(480, 1080)
+
+    fun openVideo(video: VideoSummary, queue: List<VideoSummary> = emptyList()) {
+        if (video.isShort && queue.isEmpty()) return openShort(video)
+        if (tab == Tab.SHORTS && page is Page.Shorts) tab = Tab.HOME
+        val open = watch
+        if (open != null && open.id == video.id && open.error == null) {
+            expanded = true
+            return
+        }
+        open?.let { passed.addLast(it.video) }
+        begin(Watch(video, queue))
+        expanded = true
+    }
+
+    private fun begin(next: Watch) {
+        watch = next
+        player.clear()
+        play(next)
+        scope.launch { loadAround(next) }
+    }
+
+    private fun play(target: Watch, from: Long = 0) {
+        playJob?.cancel()
+        askedAt = System.nanoTime()
+        target.error = null
+        playJob = scope.launch {
+            try {
+                val stream = withContext(Dispatchers.IO) { sources.resolver.start(target.id, maxQuality) }
+                target.stream = stream
+                player.play(stream, target.video, if (stream.details.isLive) androidx.media3.common.C.TIME_UNSET else from)
+                if (stream.details.subtitles.isNotEmpty() && settings.current.subtitles) loadSubtitles(target)
+                launch { follow(target) }
+                val confirmed = withContext(Dispatchers.IO) { runCatching { sources.resolver.confirm(stream, maxQuality) }.getOrDefault(stream) }
+                if (confirmed !== stream) {
+                    target.stream = confirmed
+                    player.play(confirmed, target.video, player.engine.currentPosition)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log("Video failed: $e")
+                target.error = friendlyError(e)
+            }
+        }
+    }
+
+    private var recovered: Watch? = null
+
+    /** Links end after some hours, and connections break. New links go on from the same place, but only once in a row. */
+    private fun recover(target: Watch) {
+        if (recovered === target) {
+            target.error = "This video stopped. Check your internet connection."
+            return
+        }
+        recovered = target
+        play(target, player.engine.currentPosition)
+    }
+
+    fun tryAgain() {
+        sources.videos.askAgain()
+        recovered = null
+        watch?.let { play(it, player.engine.currentPosition) }
+    }
+
+    /** Skips sponsors, and tells YouTube what is watched when the user is signed in and allows it. */
+    private suspend fun follow(target: Watch) {
+        val tracker = WatchTracker(target.id, sources.reporter, reports, log)
+        try {
+            var seconds = 0
+            while (scope.isActive) {
+                delay(250)
+                player.refresh()
+                val now = player.position / 1000.0
+                if (settings.current.skipSponsors) target.skips.firstOrNull { now >= it.from && now < it.to - 0.5 }?.let {
+                    player.seekTo((it.to * 1000).toLong())
+                    say("Sponsor skipped")
+                }
+                if (++seconds % 4 != 0) continue
+                if (now > 30) recovered = null
+                if (signedIn && settings.current.reportWatching) tracker.update(now, player.speed.toDouble(), player.playing && !player.waiting) else tracker.stop()
+            }
+        } finally {
+            tracker.finish()
+        }
+    }
+
+    private suspend fun loadAround(target: Watch) {
+        while (target.stream == null && target.error == null) delay(50)
+        val stream = target.stream ?: return
+        scope.launch {
+            target.page = withContext(Dispatchers.IO) { runCatching { stream.details.loadPage() }.onFailure { log("Page failed: $it") }.getOrNull() } ?: youthoob.core.VideoPage()
+            target.page?.let { book.learn(target.channel, target.channelId, it.channelAvatarUrl) }
+        }
+        if (settings.current.skipSponsors) scope.launch { target.skips = withContext(Dispatchers.IO) { runCatching { sources.sponsors.sponsors(target.id) }.getOrDefault(emptyList()) } }
+        if (settings.current.showDislikes) scope.launch { target.dislikes = withContext(Dispatchers.IO) { runCatching { sources.dislikes.dislikes(target.id) }.getOrNull() } }
+        if (signedIn) scope.launch {
+            target.rating = withContext(Dispatchers.IO) { runCatching { sources.actions.ratingOf(target.id) }.getOrDefault(Rating.NONE) }
+            target.channelId?.let { id -> target.subscribed = withContext(Dispatchers.IO) { runCatching { sources.actions.isSubscribed(id) }.getOrNull() } }
+        }
+        loadComments(target)
+    }
+
+    private fun ended() {
+        val now = watch ?: return
+        if (!settings.current.autoplay || now.video.isShort) return
+        next()
+    }
+
+    val upNext: VideoSummary? get() {
+        val now = watch ?: return null
+        val place = now.queue.indexOfFirst { it.id == now.id }
+        return if (now.queue.isNotEmpty()) now.queue.getOrNull(place + 1) else now.page?.related?.firstOrNull { !it.isShort && !it.isLive && passed.none { old -> old.id == it.id } }
+    }
+
+    /** Plays on in the small window. A video that failed has nothing to show there. */
+    fun makeSmall() = if (watch?.error != null) closePlayer() else expanded = false
+
+    fun next() {
+        val now = watch ?: return
+        upNext?.let {
+            passed.addLast(now.video)
+            begin(Watch(it, now.queue))
+        }
+    }
+
+    fun previous() {
+        if (player.position > 5_000 || passed.isEmpty()) return player.seekTo(0)
+        begin(Watch(passed.removeLast(), watch?.queue.orEmpty()))
+    }
+
+    fun closePlayer() {
+        playJob?.cancel()
+        watch = null
+        expanded = false
+        fullscreen = false
+        passed.clear()
+        player.clear()
+    }
+
+    fun changeQuality(quality: Int) {
+        settings.update { it.copy(quality = quality) }
+        val target = watch ?: return
+        val details = target.stream?.details ?: return
+        scope.launch {
+            val changed = withContext(Dispatchers.IO) { runCatching { sources.resolver.select(details, maxQuality) } }
+            changed.onSuccess {
+                if (watch !== target) return@onSuccess
+                target.stream = it
+                player.play(it, target.video, player.engine.currentPosition)
+            }.onFailure { say(friendlyError(it)) }
+        }
+    }
+
+    fun switchSubtitles(on: Boolean) {
+        settings.update { it.copy(subtitles = on) }
+        if (on) watch?.let(::loadSubtitles)
+    }
+
+    private fun loadSubtitles(target: Watch) {
+        if (target.transcript != null) return
+        val all = target.stream?.details?.subtitles.orEmpty()
+        val chosen = all.firstOrNull { it.language.startsWith("en") && !it.automatic } ?: all.firstOrNull { it.language.startsWith("en") } ?: all.firstOrNull()
+        if (chosen == null) return say("This video has no subtitles.")
+        scope.launch {
+            withContext(Dispatchers.IO) { runCatching { Transcript.parse(sources.videos.subtitleText(chosen)) } }
+                .onSuccess { target.transcript = it }.onFailure { log("Subtitles failed: $it") }
+        }
+    }
+
+    fun loadComments(target: Watch, more: Boolean = false) {
+        if (target.commentsState == Loading.NOW || more && target.moreComments == null) return
+        target.commentsState = Loading.NOW
+        scope.launch {
+            try {
+                val load = target.moreComments?.takeIf { more } ?: { sources.videos.comments(target.id) }
+                val found = withContext(Dispatchers.IO) { load() }
+                if (!more) target.comments.clear()
+                val known = target.comments.mapTo(HashSet()) { it.id }
+                target.comments += found.comments.filter { known.add(it.id) }
+                target.moreComments = found.next
+                found.total?.let { target.commentCount = it }
+                target.commentsState = if (found.disabled) Loading.OFF else Loading.DONE
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log("Comments failed: $e")
+                target.commentsState = Loading.FAILED
+            }
+        }
+    }
+
+    suspend fun repliesOf(load: () -> CommentPage): List<Comment> = withContext(Dispatchers.IO) { runCatching { load().comments }.onFailure { log("Replies failed: $it") }.getOrDefault(emptyList()) }
+
+    // ---- Shorts ----
+
+    fun openShort(first: VideoSummary, others: List<VideoSummary> = emptyList()) {
+        closePlayer()
+        val page = Page.Shorts()
+        page.videos += listOf(first) + others.dropWhile { it.id != first.id }.drop(1).filter { it.isShort }
+        go(page)
+    }
+
+    fun startShorts(page: Page.Shorts) {
+        if (page.videos.size - page.index > 4 || page.loading || page.asked && page.next == null) return
+        page.loading = true
+        page.error = null
+        scope.launch {
+            try {
+                val load = page.next ?: { sources.videos.shorts() }
+                val found = withContext(Dispatchers.IO) { load() }
+                val known = page.videos.mapTo(HashSet()) { it.id }
+                page.videos += found.videos.filter { known.add(it.id) }
+                page.next = found.next
+                page.asked = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log("Shorts failed: $e")
+                page.error = friendlyError(e)
+            } finally {
+                page.loading = false
+            }
+        }
+    }
+
+    var short by mutableStateOf<Watch?>(null)
+        private set
+
+    fun showShort(page: Page.Shorts, index: Int) {
+        page.index = index
+        val video = page.videos.getOrNull(index) ?: return
+        val open = short
+        if (open?.id == video.id && open.error == null && player.engine.mediaItemCount > 0) return player.engine.play()
+        val next = Watch(video)
+        short = next
+        player.clear()
+        play(next)
+        scope.launch { loadAround(next) }
+        startShorts(page)
+    }
+
+    fun leaveShorts() {
+        if (short == null) return
+        short = null
+        if (watch == null) {
+            playJob?.cancel()
+            player.clear()
+        }
+    }
+
+    // ---- Changes on the account ----
+
+    private fun edit(done: String?, undo: () -> Unit = {}, action: () -> Unit) {
+        if (!signedIn) {
+            undo()
+            return go(Page.SignIn)
+        }
+        scope.launch {
+            withContext(Dispatchers.IO) { runCatching(action) }.onSuccess { done?.let(::say) }.onFailure {
+                log("Change failed: $it")
+                undo()
+                say(friendlyError(it))
+            }
+        }
+    }
+
+    fun rate(target: Watch, rating: Rating) {
+        val before = target.rating
+        target.rating = if (before == rating) Rating.NONE else rating
+        val wanted = target.rating
+        edit(null, { target.rating = before }) { sources.actions.rate(target.id, wanted) }
+    }
+
+    fun subscribe(target: Watch, on: Boolean) {
+        val id = target.channelId ?: return
+        val before = target.subscribed
+        target.subscribed = on
+        edit(if (on) "Subscribed" else "Unsubscribed", { target.subscribed = before }) { sources.actions.setSubscribed(id, on) }
+    }
+
+    fun saveForLater(video: VideoSummary) = edit("Saved to Watch later") { sources.actions.setSavedForLater(video.id, true) }
+
+    fun notInterested(video: VideoSummary) {
+        val key = video.dismissKey ?: return
+        edit("Got it. Home will show fewer videos like this.") { sources.actions.notInterested(key) }
+        trails.values.flatten().filterIsInstance<Page.Home>().forEach { home -> home.list.entries.removeAll { it.key == video.id } }
+    }
+
+    // ---- Signing in ----
+
+    var signInCode by mutableStateOf<SignInCode?>(null)
+        private set
+    var signInError by mutableStateOf<String?>(null)
+        private set
+
+    /** Gets a code to show and waits until the user has approved it on Google's page. */
+    suspend fun signIn() {
+        signInCode = null
+        signInError = null
+        try {
+            val code = withContext(Dispatchers.IO) { sources.account.requestCode() }
+            signInCode = code
+            val end = System.nanoTime() + code.validSeconds * 1_000_000_000L
+            while (true) {
+                delay(code.secondsBetweenChecks * 1000L)
+                if (System.nanoTime() > end) throw SignInException("The code has expired. Get a new one.")
+                val approved = withContext(Dispatchers.IO) {
+                    try {
+                        sources.account.checkApproval(code)
+                    } catch (e: IOException) {
+                        false // A brief connection problem. The next check may work.
+                    }
+                }
+                if (approved) break
+            }
+            startOver()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log("Sign-in failed: $e")
+            signInError = friendlyError(e)
+        }
+    }
+
+    fun signOut() {
+        scope.launch {
+            withContext(Dispatchers.IO) { sources.account.signOut() }
+            startOver()
+        }
+    }
+
+    /** Signing in or out changes every list, so none of the open ones are kept. */
+    private fun startOver() {
+        signedIn = sources.account.signedIn
+        signInCode = null
+        owner = null
+        topic = null
+        topics.clear()
+        shelf.clear()
+        topicLists.clear()
+        subscriptions.clear()
+        playlists.clear()
+        ownListsAsked = false
+        trails.forEach { (tab, trail) ->
+            trail.add(rootOf(tab))
+            trail.removeRange(0, trail.lastIndex)
+        }
+        tab = Tab.HOME
+    }
+
+    // ---- Other apps ----
+
+    fun say(text: String) = Toast.makeText(app, text, Toast.LENGTH_SHORT).show()
+
+    fun copy(text: String) = (app.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("", text))
+
+    fun share(context: Context, videoId: String) = shareLink(context, "https://youtu.be/$videoId")
+
+    fun shareLink(context: Context, link: String) {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link)
+        context.startActivity(Intent.createChooser(send, null))
+    }
+
+    /** Opens a YouTube page in the browser. Without naming one, the phone could give the link back to this app. */
+    fun openInBrowser(context: Context, url: String) {
+        val browser = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER).setData(Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(browser) }.onFailure { say("No browser was found.") }
+    }
+
+    fun openOutside(context: Context, url: String) {
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.onFailure { say("No app can open this link.") }
+    }
+
+    /** The videos in a list, for playing it as a whole. */
+    fun videosIn(entries: List<Entry>): List<VideoSummary> = entries.flatMap { if (it is Shelf) it.entries else listOf(it) }.filterIsInstance<VideoSummary>()
+}

@@ -1,0 +1,91 @@
+package youthoob.android
+
+import youthoob.core.FilterGroup
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import youthoob.core.Channel
+import youthoob.core.ChannelTab
+import youthoob.core.Comment
+import youthoob.core.CommentPage
+import youthoob.core.Entry
+import youthoob.core.PlayableStream
+import youthoob.core.PlaylistSummary
+import youthoob.core.Rating
+import youthoob.core.SearchPage
+import youthoob.core.Skip
+import youthoob.core.Transcript
+import youthoob.core.VideoPage
+import youthoob.core.VideoSummary
+
+/** A list that grows as the user scrolls. [first] loads its beginning. */
+class Listing(val first: () -> SearchPage) {
+    val entries = mutableStateListOf<Entry>()
+    val scroll = LazyListState()
+    var next: (() -> SearchPage)? = null
+    var started = false
+    var loading by mutableStateOf(false)
+    var refreshing by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
+    var notice by mutableStateOf<String?>(null)
+    var needsAccount by mutableStateOf(false)
+    var filters by mutableStateOf<List<FilterGroup>>(emptyList())
+    var details by mutableStateOf<PlaylistSummary?>(null)
+}
+
+sealed interface Page {
+    class Home(val list: Listing) : Page
+    class Shorts : Page {
+        val videos = mutableStateListOf<VideoSummary>()
+        var next: (() -> SearchPage)? = null
+        var loading by mutableStateOf(false)
+        var error by mutableStateOf<String?>(null)
+        var index by mutableIntStateOf(0)
+        var asked = false
+    }
+    class Subscriptions(val list: Listing) : Page
+    class You(val history: Listing) : Page
+    class Feed(val title: String, val list: Listing) : Page
+    class Search(val query: String, val list: Listing) : Page
+    class ChannelPage(val id: String, val name: String) : Page {
+        var channel by mutableStateOf<Channel?>(null)
+        var tab by mutableStateOf(ChannelTab.HOME)
+        val lists = androidx.compose.runtime.mutableStateMapOf<ChannelTab, Listing>()
+        var error by mutableStateOf<String?>(null)
+        var subscribed by mutableStateOf<Boolean?>(null)
+    }
+    class Playlist(val summary: PlaylistSummary, val list: Listing) : Page
+    data object Settings : Page
+    data object SignIn : Page
+}
+
+enum class Tab(val title: String) { HOME("Home"), SHORTS("Shorts"), SUBSCRIPTIONS("Subscriptions"), YOU("You") }
+
+/** The part of the video page that is open over the suggestions. */
+enum class Panel { DESCRIPTION, COMMENTS }
+
+/** One open video. */
+class Watch(val video: VideoSummary, val queue: List<VideoSummary> = emptyList()) {
+    val id get() = video.id
+    var stream by mutableStateOf<PlayableStream?>(null)
+    var page by mutableStateOf<VideoPage?>(null)
+    var error by mutableStateOf<String?>(null)
+    var rating by mutableStateOf(Rating.NONE)
+    var subscribed by mutableStateOf<Boolean?>(null)
+    var dislikes by mutableStateOf<Long?>(null)
+    var panel by mutableStateOf<Panel?>(null)
+    var skips: List<Skip> = emptyList()
+    var transcript by mutableStateOf<Transcript?>(null)
+    val comments = mutableStateListOf<Comment>()
+    var moreComments: (() -> CommentPage)? = null
+    var commentCount by mutableStateOf<Long?>(null)
+    var commentsState by mutableStateOf(Loading.NOT_YET)
+    val title get() = stream?.details?.title?.ifEmpty { null } ?: video.title
+    val channel get() = stream?.details?.channel?.ifEmpty { null } ?: video.channel
+    val channelId get() = stream?.details?.channelId ?: video.channelId
+}
+
+enum class Loading { NOT_YET, NOW, DONE, FAILED, OFF }

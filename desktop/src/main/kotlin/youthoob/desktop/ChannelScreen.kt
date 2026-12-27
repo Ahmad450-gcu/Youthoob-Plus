@@ -86,6 +86,10 @@ import androidx.compose.ui.text.font.FontWeight
 import youthoob.core.ChannelTab
 import youthoob.core.VideoOrder
 import youthoob.core.formatSubscribers
+import youthoob.shared.MarkIcon
+import youthoob.shared.VideosIcon
+import youthoob.shared.PeopleIcon
+import youthoob.shared.SearchIcon
 
 @Composable
 fun ChannelScreen(page: Screen.ChannelPage, state: AppState) {

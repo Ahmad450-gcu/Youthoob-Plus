@@ -1,6 +1,6 @@
 # Youthoob+
 
-A YouTube app for Windows without ads. It looks and works like YouTube from the first start, and adds what YouTube leaves out. An Android version is planned.
+A YouTube app for Windows without ads. It looks and works like YouTube from the first start, and adds what YouTube leaves out. An Android version is being built and tested.
 
 ## Features
 
@@ -36,7 +36,9 @@ gradlew :desktop:run
 
 | Folder | What it holds |
 |---|---|
-| `core` | YouTube, accounts, downloads. No Windows code, so Android can use it |
+| `core` | YouTube, accounts, downloads. Used by both apps |
+| `shared` | Small parts of the screens that both apps use |
+| `android` | The Android app. Built when `local.properties` names an Android SDK |
 | `windows` | mpv, native windows, encrypted storage |
 | `desktop` | The app's screens, in Compose Multiplatform |
 | `prototype` | The first playback test, still used to check what works |

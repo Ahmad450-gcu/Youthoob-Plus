@@ -1,4 +1,4 @@
-package youthoob.desktop
+package youthoob.shared
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -10,6 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.Dp
@@ -62,3 +64,32 @@ fun MarkIcon(mark: ChannelMark, modifier: Modifier = Modifier, size: Dp = 14.dp,
 }
 
 internal fun markIcon(artist: Boolean) = if (artist) ArtistMark else Icons.Filled.CheckCircle
+
+private const val SHORTS_OUTSIDE =
+    "M17.77 10.32c-.77-.32-1.2-.5-1.2-.5L18 9.06c1.84-.96 2.53-3.23 1.56-5.06s-3.24-2.53-5.07-1.56L6 6.94c-1.29.68-2.07 2.04-2 3.49.07 1.42.93 2.67 2.22 3.25" +
+        ".03.01 1.2.5 1.2.5L6 14.93c-1.83.97-2.53 3.24-1.56 5.07.97 1.83 3.24 2.53 5.07 1.56l8.5-4.5c1.29-.68 2.06-2.04 1.99-3.49-.07-1.42-.94-2.68-2.23-3.25z"
+private const val SHORTS_INSIDE =
+    "M17.54 16.18l-8.5 4.5c-1.34.71-3.01.2-3.72-1.14-.71-1.34-.2-3.01 1.14-3.72l2.04-1.08v-1.21l-.69-.28-1.11-.46c-.99-.41-1.65-1.35-1.7-2.41-.05-1.06.52-2.06 1.46-2.56" +
+        "l8.5-4.5c1.34-.71 3.01-.2 3.72 1.14.71 1.34.2 3.01-1.14 3.72L15.5 9.26v1.21l1.8.74c.99.41 1.65 1.35 1.7 2.41.05 1.06-.52 2.06-1.46 2.56z"
+private const val SHORTS_PLAY = "M10 14.65v-5.3L15 12l-5 2.65z"
+
+private fun shortsIcon(name: String, path: String) = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
+    .addPath(addPathNodes(path), pathFillType = PathFillType.EvenOdd, fill = SolidColor(Color.Black)).build()
+
+fun lineIcon(name: String, lines: String, solid: String? = null, width: Float = 1.6f) = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
+    .addPath(addPathNodes(lines), stroke = SolidColor(Color.Black), strokeLineWidth = width, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+    .apply { solid?.let { addPath(addPathNodes(it), fill = SolidColor(Color.Black)) } }.build()
+
+/** A player with the edge of a second one behind it. */
+val SubscriptionsIcon: ImageVector by lazy {
+    lineIcon("Subscriptions", "M5 3.8h14M4.5 7h15a1.5 1.5 0 0 1 1.5 1.5v10a1.5 1.5 0 0 1-1.5 1.5h-15a1.5 1.5 0 0 1-1.5-1.5v-10a1.5 1.5 0 0 1 1.5-1.5z", "M10 10.6v5.8l5-2.9z")
+}
+
+/** Thinner than the one of Material. */
+val SearchIcon: ImageVector by lazy { lineIcon("Search", "M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14zM16.2 16.2L21 21") }
+
+/** The sign for Shorts in the menu. */
+val ShortsIcon: ImageVector by lazy { shortsIcon("Shorts", SHORTS_OUTSIDE + SHORTS_INSIDE + SHORTS_PLAY) }
+
+/** The filled sign above a row of Shorts. */
+val ShortsMark: ImageVector by lazy { shortsIcon("Shorts row", SHORTS_OUTSIDE + SHORTS_PLAY) }
