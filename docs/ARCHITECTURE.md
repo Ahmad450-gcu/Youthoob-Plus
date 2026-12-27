@@ -85,6 +85,8 @@ Resting the mouse on a video for a quarter of a second starts the search for lin
 
 ## Downloads
 
+- `Downloads` in `shared` keeps the list for both apps. Android saves to `Movies/Youthoob+` and `Music/Youthoob+`, and `DownloadService` keeps the app alive meanwhile.
+- Playlists of saved videos are in `downloads.json` too. They hold video IDs only, so deleting a playlist keeps its videos.
 - `VideoDownloader` saves the picture and the sound in pieces of 4 MB, one download at a time. After a refusal it gets new links and goes on from the same place.
 - `Mp4Joiner` puts both into one MP4 file without changing their quality. Windows' own player can open it.
 - Files go to `Videos\Youthoob+`. Livestreams cannot be saved, and only formats that fit in an MP4 file are offered.

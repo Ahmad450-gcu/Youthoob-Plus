@@ -75,8 +75,8 @@ Priority: **P0** = required for v1. **P1** = planned after v1. **P2** = later, i
 | P-03 | Speed from 0.25x to 4x in fine steps | P0 |
 | P-04 | Subtitles, including auto-generated ones when available | P0 |
 | P-05 | Fullscreen, and resume from the last position | P0 |
-| P-06 | Background audio with lock-screen controls (Android) | P0 |
-| P-07 | Picture-in-picture (Android) and mini player (Windows, built) | P1 |
+| P-06 | Background audio with lock-screen controls (built on Android) | P0 |
+| P-07 | Picture-in-picture (Android, built) and mini player (built on both) | P1 |
 | P-08 | Playlists and autoplay, with autoplay on by default as on YouTube, and a switch to turn it off | P1 |
 | P-09 | Skip creator sponsor segments using SponsorBlock (built on Windows) | P1 |
 | P-10 | Gestures (Android) and keyboard shortcuts (Windows) | P1 |
@@ -102,7 +102,7 @@ Priority: **P0** = required for v1. **P1** = planned after v1. **P2** = later, i
 | L-04 | Local playlists and Watch Later | P0 |
 | L-05 | Import subscriptions from a Google Takeout file | P0 |
 | L-06 | Back up and restore all local data as one file | P0 |
-| L-07 | Download video or audio for offline viewing (built on Windows) | P1 |
+| L-07 | Download video or audio for offline viewing, Shorts too, with playlists kept on the device (built on both) | P1 |
 | L-08 | New-video notifications for subscribed channels (built on Windows) | P1 |
 | L-10 | Optional Google sign-in for the home feed, subscriptions, history, watch later, and liked videos | P0 |
 | L-11 | Tell YouTube what the signed-in user watches, so the home feed learns, with an off switch | P0 |
