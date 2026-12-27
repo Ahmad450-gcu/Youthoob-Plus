@@ -1,0 +1,288 @@
+package youthoob.desktop
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.dp
+import youthoob.core.Chapter
+import youthoob.core.Feed
+import youthoob.core.PlaylistSummary
+import youthoob.core.VideoOrder
+import kotlinx.coroutines.runBlocking
+import java.time.OffsetDateTime
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** The parts that make the app work like youtube.com. */
+@OptIn(ExperimentalTestApi::class)
+class YouTubeFeaturesTest {
+    private val source = FakeSource()
+    private val account = FakeAccount().apply { signedIn = true }
+    private val actions = FakeActions()
+    private val commenting = FakeCommenting()
+    private val state = appState(source, account, actions = actions, commenting = commenting)
+
+    private fun ComposeUiTest.waitUntilShown(text: String) = waitUntil(timeoutMillis = 5_000) { onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+
+    @Test
+    fun `the player is 16 to 9 at every window size, so no black bars show beside the video`() {
+        for (width in 300..2400 step 37) for (height in 240..1400 step 41) {
+            val (w, h) = videoSize(width.dp, height.dp)
+            assertTrue(w.value <= width && h.value <= height, "$width x $height gave $w x $h")
+            assertTrue(kotlin.math.abs(w.value - h.value * 16 / 9) <= 1.4f, "$width x $height gave $w x $h")
+        }
+    }
+
+    @Test
+    fun `Home has three videos in a row on a laptop, and fewer only in small windows`() {
+        fun columns(window: Int, menu: Int) = columnsIn((window - menu - 48).dp, 300.dp, 16.dp)
+        assertEquals(3, columns(window = 1280, menu = 72))
+        assertEquals(3, columns(window = 1216, menu = 72))
+        assertEquals(3, columns(window = 1313, menu = 240))
+        assertEquals(5, columns(window = 1920, menu = 240))
+        assertEquals(2, columns(window = 900, menu = 72))
+    }
+
+    @Test
+    fun `Shorts play one after another and go on with more`() = runComposeUiTest {
+        runOnUiThread { state.openShorts() }
+        val page = assertIs<Screen.Shorts>(state.screen)
+        waitUntil { page.watch?.stream != null }
+        assertEquals("s1", state.playing?.videoId)
+        assertFalse(state.isMini)
+        // Close to the end, so more were loaded already.
+        waitUntil { page.videos.size == 3 }
+        runOnUiThread { state.moveShort(1) }
+        assertEquals("s2", state.playing?.videoId)
+        runOnUiThread { state.moveShort(1); state.moveShort(1) }
+        assertEquals("s3", state.playing?.videoId)
+        assertNull(state.nextAfter(state.playing!!))
+        runOnUiThread { state.back() }
+        assertTrue(state.isMini) // PlaybackSession closes it, because Shorts have no mini player.
+    }
+
+    @Test
+    fun `a Short from a list opens first`() = runComposeUiTest {
+        runOnUiThread { state.openShorts(summary("x", isShort = true), listOf(summary("w", isShort = true), summary("x", isShort = true), summary("y", isShort = true))) }
+        val page = assertIs<Screen.Shorts>(state.screen)
+        // More suggestions may follow right behind these.
+        waitUntil { page.videos.size >= 4 }
+        assertEquals(listOf("x", "y", "s1", "s2"), page.videos.take(4).map { it.id })
+        assertEquals("x", state.playing?.videoId)
+    }
+
+    @Test
+    fun `the queue plays in the order it was made`() = runComposeUiTest {
+        runOnUiThread { state.addToQueue(summary("a")) }
+        assertTrue(state.isMini)
+        runOnUiThread { state.addToQueue(summary("b")); state.addToQueue(summary("c")); state.addToQueue(summary("b")) }
+        val first = state.playing!!
+        assertEquals(listOf("a", "c", "b"), first.queue.map { it.id })
+        runOnUiThread { state.removeFromQueue(first, summary("c")) }
+        assertEquals("b", state.nextAfter(first)?.id)
+        runOnUiThread { state.playNext(first) }
+        assertEquals("b", state.playing?.videoId)
+        assertNull(state.nextAfter(state.playing!!))
+    }
+
+    @Test
+    fun `the menu of a video saves it and hides it`() = runComposeUiTest {
+        val video = summary("a").copy(dismissKey = "KEY")
+        val home = state.screen as Screen.FeedPage
+        home.videos += video
+        setContent { AppTheme(state.settings.current) { Box(Modifier.width(300.dp)) { VideoCard(video, state) } } }
+        onNodeWithContentDescription("More actions").performClick()
+        onNodeWithText("Save to Watch later").performClick()
+        waitUntil { state.toast == "Saved to Watch later" }
+        onNodeWithContentDescription("More actions").performClick()
+        onNodeWithText("Not interested").performClick()
+        waitUntil { "dismiss KEY" in actions.sent }
+        assertTrue(home.videos.isEmpty())
+        assertTrue("save a true" in actions.sent)
+    }
+
+    @Test
+    fun `playlists are filled and created in the dialog`() = runComposeUiTest {
+        setContent { AppTheme(state.settings.current) { Dialogs(state) } }
+        runOnUiThread { state.chooseSaving("a") }
+        waitUntilShown("Cooking")
+        onNodeWithText("Cooking").performClick()
+        waitUntil { "playlist PLown a true" in actions.sent }
+        assertTrue(state.saving!!.playlists!!.last().contains)
+        actions.refusing = true
+        onNodeWithText("Cooking").performClick()
+        waitUntil { state.toast == "YouTube refused" }
+        assertTrue(state.saving!!.playlists!!.last().contains)
+        actions.refusing = false
+        onNodeWithText("New playlist").performClick()
+        onAllNodes(hasSetTextAction()).onFirst().performTextInput("Trips")
+        onNodeWithText("Create").performClick()
+        waitUntil { "create Trips true a" in commenting.sent }
+    }
+
+    @Test
+    fun `creating a playlist without the setup explains what to do`() = runComposeUiTest {
+        commenting.ready = false
+        val state = appState(source, account, actions = actions, commenting = commenting)
+        setContent { AppTheme(state.settings.current) { NewPlaylistButton(state, null) } }
+        onNodeWithText("New playlist").performClick()
+        onNodeWithText("Create on youtube.com").assertIsDisplayed()
+        onNodeWithText("Set up").performClick()
+        assertEquals(Screen.CommentSetup, state.screen)
+    }
+
+    @Test
+    fun `a playlist of the user can be shuffled and shortened`() = runComposeUiTest {
+        val page = Screen.PlaylistPage(PlaylistSummary("PLx", "Mine"))
+        page.videos += listOf(summary("a"), summary("b"))
+        runOnUiThread { state.shuffle(page) }
+        assertEquals(setOf("a", "b"), state.playing!!.queue.map { it.id }.toSet())
+        runOnUiThread { state.removeFromPlaylist(page, page.videos.first()) }
+        waitUntil { "playlist PLx a false" in actions.sent }
+        assertEquals(listOf("b"), page.videos.map { it.id })
+    }
+
+    @Test
+    fun `a word is found in the video and jumped to`() = runComposeUiTest {
+        runOnUiThread { state.openVideo("a", null) }
+        val watch = state.screen as Screen.Watch
+        waitUntil { watch.stream != null }
+        runOnUiThread { state.openTranscript(watch) }
+        val jumps = mutableListOf<Double>()
+        setContent { AppTheme(state.settings.current) { watch.transcript?.let { TranscriptPanel(it, watch, state, { 5.5 }, { jumps += it }, Modifier.height(400.dp)) } } }
+        waitUntilShown("Good morning")
+        waitUntil { state.typing }
+        // The automatic subtitles tell which language is spoken.
+        assertEquals("ur", watch.transcript!!.track.language)
+        onNode(hasSetTextAction()).performTextInput("NIGHT")
+        waitUntilShown("1 match")
+        onNodeWithText("Good morning").assertDoesNotExist()
+        onNodeWithText("Good night").performClick()
+        onNode(hasSetTextAction()).performImeAction()
+        assertEquals(listOf(30.0, 30.0), jumps)
+        onNodeWithContentDescription("Close transcript").performClick()
+        waitForIdle()
+        assertNull(watch.transcript)
+        assertFalse(state.typing)
+    }
+
+    @Test
+    fun `a transcript that fails can be tried again`() = runComposeUiTest {
+        runOnUiThread { state.openVideo("a", null) }
+        val watch = state.screen as Screen.Watch
+        waitUntil { watch.stream != null }
+        source.subtitlesFail = true
+        runOnUiThread { state.openTranscript(watch) }
+        waitUntil { watch.transcript?.error != null }
+        source.subtitlesFail = false
+        runOnUiThread { state.openTranscript(watch) }
+        waitUntil { watch.transcript?.transcript != null }
+    }
+
+    @Test
+    fun `dislikes are asked for once, and hidden when switched off`() = runBlocking {
+        var asked = 0
+        val state = appState(source, account, dislikes = { asked++; 1_234 })
+        val watch = Screen.Watch("a", null)
+        state.loadDislikes(watch)
+        state.loadDislikes(watch)
+        assertEquals(1, asked)
+        assertEquals(1_234, state.dislikesOf(watch))
+        state.settings.update { it.copy(showDislikes = false) }
+        assertNull(state.dislikesOf(watch))
+    }
+
+    @Test
+    fun `comments can be sorted`() = runComposeUiTest {
+        runOnUiThread { state.openVideo("a", null) }
+        val watch = state.screen as Screen.Watch
+        runOnUiThread { state.loadComments(watch) }
+        setContent { AppTheme(state.settings.current) { watch.comments?.let { Comments(it, state, watch) {} } } }
+        waitUntilShown("Sort by")
+        onNodeWithText("Sort by").performClick()
+        onNodeWithText("Newest").performClick()
+        waitUntilShown("Newest one")
+        waitUntilShown("1,234 Comments")
+        onAllNodesWithText("@one").assertCountEquals(0)
+    }
+
+    @Test
+    fun `the live chat arrives and ends`() = runComposeUiTest {
+        runOnUiThread { state.openVideo("a", null) }
+        val watch = state.screen as Screen.Watch
+        setContent { AppTheme(state.settings.current) { LiveChatPanel(watch, state, Modifier.size(400.dp, 500.dp)) } }
+        waitUntil(timeoutMillis = 5_000) { watch.chat.size == 2 }
+        waitUntil { onAllNodesWithText("Hello 0", substring = true).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test
+    fun `the timeline shows the chapter under the mouse and jumps there`() = runComposeUiTest {
+        var jumped = 0.0
+        val chapters = listOf(Chapter("Start", 0), Chapter("Middle", 50))
+        setContent { AppTheme(state.settings.current) { Box(Modifier.size(400.dp, 200.dp)) { Timeline(0.0, 100.0, 20.0, chapters, emptyList(), null, {}, { jumped = it }) } } }
+        val line = onNodeWithContentDescription("Timeline")
+        line.performMouseInput { moveTo(Offset(width * 0.75f, height / 2f)) }
+        waitUntilShown("Middle")
+        waitUntilShown("1:15")
+        line.performMouseInput { press(); moveTo(Offset(width * 0.25f, height / 2f)); release() }
+        assertEquals(25.0, jumped, 1.0)
+        assertEquals("Start", chapterAt(chapters, 49.9)?.title)
+    }
+
+    @Test
+    fun `one turn of the wheel is one Short`() {
+        var time = 1_000_000_000L
+        val steps = mutableListOf<Int>()
+        val wheel = WheelStep({ time }) { steps += it }
+        wheel.turn(1f)
+        time += 100_000_000; wheel.turn(1f) // The same swipe.
+        time += 600_000_000; wheel.turn(-1f)
+        repeat(4) { time += 500_000_000; wheel.turn(0.1f) } // Too little to count.
+        assertEquals(listOf(1, -1), steps)
+    }
+
+    @Test
+    fun `the You page needs a sign-in and shows the lists`() = runComposeUiTest {
+        runOnUiThread { state.openYou() }
+        setContent { AppTheme(state.settings.current) { YouScreen(state.screen as Screen.You, state) } }
+        waitUntilShown("Title my-HISTORY")
+        waitUntilShown("Watch later")
+        val channel = Screen.ChannelPage("UCfake")
+        state.changeOrder(channel, VideoOrder.POPULAR)
+        assertEquals(VideoOrder.POPULAR, channel.order)
+        assertTrue(Feed.LIKED.isPlaylist)
+    }
+
+    @Test
+    fun `ages are short, as on YouTube`() {
+        assertEquals("2mo ago", shortAge("2 months ago"))
+        assertEquals("3y ago", shortAge("3 yr ago"))
+        assertEquals("Streamed 1d ago", shortAge("Streamed 1 day ago"))
+        val now = OffsetDateTime.parse("2026-12-25T12:00:00Z")
+        assertEquals("3h ago", ageOf("2026-12-25T09:00:00Z", now))
+        assertEquals("2w ago", ageOf("2026-12-10T09:00:00Z", now))
+        assertEquals("12y ago", ageOf("2014-06-10T09:00:00Z", now))
+    }
+}
