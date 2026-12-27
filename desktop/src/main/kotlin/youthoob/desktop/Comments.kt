@@ -1,5 +1,10 @@
 package youthoob.desktop
 
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -99,13 +104,32 @@ private fun CommentItems(list: CommentList, state: AppState, pictureSize: Dp, on
     list.comments.take(fewAtATime(list.comments.size, first = 2)).forEach { comment -> key(comment.id) { CommentItem(comment, list, state, pictureSize, onTime) } }
 }
 
+/** The line that leads from a picture down to the replies. When they are [open] it goes on beside them. */
+private fun Modifier.threadLine(color: Color, picture: Dp, open: Boolean) = drawBehind {
+    val x = picture.toPx() / 2
+    val top = picture.toPx() + 8.dp.toPx()
+    val turn = 12.dp.toPx()
+    val stroke = Stroke(2.dp.toPx())
+    if (open) return@drawBehind drawLine(color, Offset(x, top), Offset(x, size.height - 8.dp.toPx()), stroke.width)
+    // The button with the number of replies is the last thing, and 48 dp high.
+    val middle = size.height - 24.dp.toPx()
+    if (middle - turn <= top) return@drawBehind
+    drawPath(Path().apply {
+        moveTo(x, top)
+        lineTo(x, middle - turn)
+        quadraticTo(x, middle, x + turn, middle)
+        lineTo(picture.toPx() + 10.dp.toPx(), middle)
+    }, color, style = stroke)
+}
+
 @Composable
 private fun CommentItem(comment: Comment, list: CommentList, state: AppState, pictureSize: Dp, onTime: (Long) -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val small = MaterialTheme.typography.bodySmall
     var replying by remember { mutableStateOf(false) }
     val openAuthor = Modifier.channelLink(comment.authorId, state)
-    Row(Modifier.fillMaxWidth()) {
+    val thread = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.2f)
+    Row(if (comment.replies == null) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().threadLine(thread, pictureSize, list.threads[comment.id] != null)) {
         Box(openAuthor) { ChannelPicture(comment.avatarUrl, comment.author.removePrefix("@"), pictureSize) }
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
@@ -133,7 +157,7 @@ private fun CommentItem(comment: Comment, list: CommentList, state: AppState, pi
                     Icon(Icons.Outlined.ThumbUp, "Like on youtube.com", Modifier.size(16.dp), tint = muted)
                 }
                 Text(if (comment.likes > 0) " ${formatCount(comment.likes)}" else "", color = muted, style = small)
-                TextButton({ replying = !replying }) { Text("Reply", color = muted, style = small, fontWeight = FontWeight.SemiBold) }
+                TextButton({ replying = !replying }) { Text("Reply", color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.labelMedium) }
                 if (comment.hearted) {
                     Spacer(Modifier.width(16.dp))
                     Icon(Icons.Default.Favorite, "Liked by the creator", Modifier.size(16.dp), tint = Color(0xFFFF0033))
@@ -152,9 +176,10 @@ private fun CommentItem(comment: Comment, list: CommentList, state: AppState, pi
             val thread = list.threads[comment.id]
             if (comment.replies != null) {
                 val name = if (comment.replyCount > 0) "${formatCount(comment.replyCount.toLong())} ${if (comment.replyCount == 1) "reply" else "replies"}" else "Replies"
-                TextButton({ state.toggleReplies(list, comment) }) {
-                    Icon(if (thread != null) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, Modifier.size(18.dp), tint = linkColor())
-                    Text(name, Modifier.padding(start = 6.dp), color = linkColor(), fontWeight = FontWeight.SemiBold)
+                val bright = MaterialTheme.colorScheme.onBackground
+                TextButton({ state.toggleReplies(list, comment) }, Modifier.offset(x = (-12).dp)) {
+                    Text(name, Modifier.padding(end = 6.dp), color = bright, style = MaterialTheme.typography.titleSmall)
+                    Icon(if (thread != null) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, Modifier.size(18.dp), tint = bright)
                 }
             }
             if (thread != null) {
