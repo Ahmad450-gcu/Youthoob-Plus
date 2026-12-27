@@ -79,7 +79,22 @@ class NewPipeVideoSource : VideoSource {
     override fun startAfresh() = downloader.forgetVisitor()
 
     override fun search(query: String, kind: SearchKind): SearchPage {
-        kind.filter?.let { return web.search(query, it) }
+        return webFirst({ web.search(query, kind.filter).takeIf { it.entries.isNotEmpty() } }) { extractedSearch(query, kind) }
+    }
+
+    override fun searchFiltered(query: String, filter: String) = web.search(query, filter)
+
+    /** The website's own page has more on it. The extractor steps in when that page has changed too much to be read. */
+    private fun <T : Any> webFirst(fromWeb: () -> T?, extracted: () -> T): T = try {
+        fromWeb()
+    } catch (e: RefusedException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    } ?: extracted()
+
+    private fun extractedSearch(query: String, kind: SearchKind): SearchPage {
+        if (kind == SearchKind.SHORTS || kind == SearchKind.RECENT || kind == SearchKind.LIVE) return SearchPage(emptyList(), next = null)
         val handler = YouTube.searchQHFactory.fromQuery(query, listOf(kind.name.lowercase()), "")
         val info = SearchInfo.getInfo(YouTube, handler)
         return page(handler, info.relatedItems, info.nextPage)
@@ -112,7 +127,9 @@ class NewPipeVideoSource : VideoSource {
             },
         )
 
-    override fun channel(channelId: String): Channel {
+    override fun channel(channelId: String): Channel = webFirst({ web.channel(channelId).takeIf { it.tabs.isNotEmpty() } }) { extractedChannel(channelId) }
+
+    private fun extractedChannel(channelId: String): Channel {
         val info = ChannelInfo.getInfo(YouTube, "https://www.youtube.com/channel/$channelId")
         val summary = ChannelSummary(
             channelId, info.name, largest(info.avatars), info.subscriberCount.takeIf { it > 0 }, info.description.orEmpty(),
@@ -134,7 +151,9 @@ class NewPipeVideoSource : VideoSource {
         playlists = playlists.map { it.copy(channel = channel.name) },
     )
 
-    override fun playlist(playlistId: String): SearchPage {
+    override fun playlist(playlistId: String): SearchPage = webFirst({ web.playlist(playlistId) }) { extractedPlaylist(playlistId) }
+
+    private fun extractedPlaylist(playlistId: String): SearchPage {
         val url = "https://www.youtube.com/playlist?list=$playlistId"
         val info = PlaylistInfo.getInfo(YouTube, url)
         return page(info.relatedItems, info.nextPage) { PlaylistInfo.getMoreItems(YouTube, url, it) }
@@ -143,7 +162,7 @@ class NewPipeVideoSource : VideoSource {
     override fun shorts() = web.shorts()
     override fun cardDetails(videoId: String) = web.cardDetails(videoId)
 
-    override fun channelVideos(channelId: String, order: VideoOrder) = web.channelVideos(channelId, order)
+    override fun channelVideos(channelId: String, order: VideoOrder, tab: ChannelTab) = web.channelVideos(channelId, order, tab)
 
     override fun liveChat(videoId: String) = web.liveChat(videoId)
 

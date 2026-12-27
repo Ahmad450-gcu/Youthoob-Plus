@@ -41,6 +41,7 @@ Resting the mouse on a video for a quarter of a second starts the search for lin
 - Scroll position and playing time change all the time, so the page only reads them through `derivedStateOf`. Reading them directly redraws the whole page. Videos are not prepared while the page scrolls. `-Dyouthoob.frames=true` logs how smoothly the window draws.
 - The player is always 16:9 (`videoSize`), so its edges line up with the title. The glow behind it is the video's picture, shrunk to a few pixels and stretched.
 - **Previews** use the same mpv, without sound. Opening the previewed video goes on from there.
+- **Channel pages, playlists, and search** come from the website's own replies (`YouTubeWeb`, `WebRows`). `WebRows` turns them into entries in YouTube's order: videos, channels, playlists, shelves, and posts. NewPipeExtractor steps in when such a reply can't be read.
 - **Shorts, filtered search, comment sorting, and live chat** come from `YouTubeWeb`, which asks as youtube.com does without an account.
 - Comments load when the reader gets near them, and more load further down.
 - **Writing comments** uses Google's official YouTube Data API (`CommentAccount`, `CommentService`). The TV sign-in cannot do it: YouTube answers 403, and its Google project has the official API switched off. So the user creates a free key in their own Google project once, and signs in for comments in the browser (`LocalReturn` receives the answer). The key and sign-in are stored encrypted in `comments.bin`. The free limit is 10,000 units a day, and a comment costs 50.

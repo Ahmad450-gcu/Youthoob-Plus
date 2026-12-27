@@ -54,9 +54,9 @@ Priority: **P0** = required for v1. **P1** = planned after v1. **P2** = later, i
 
 | ID | Requirement | Priority |
 |---|---|---|
-| F-01 | Search videos, channels, and playlists, with suggestions and filters | P0 |
+| F-01 | Search videos, channels, and playlists, with suggestions and YouTube's own filters, in YouTube's order (built on Windows) | P0 |
 | F-02 | Open a video page with title, channel, description, and related videos | P0 |
-| F-03 | Open a channel page with its videos and playlists | P0 |
+| F-03 | Open a channel page with YouTube's tabs (Home, Videos, Shorts, Releases, Playlists, Posts and more), a search in the channel, and its details (built on Windows) | P0 |
 | F-04 | Open YouTube links shared or pasted into the app | P0 |
 | F-05 | Read comments and replies (built on Windows) | P1 |
 | F-08 | Write comments and replies through Google's official API, after a one-time setup (built on Windows, not confirmed with a real comment) | P1 |

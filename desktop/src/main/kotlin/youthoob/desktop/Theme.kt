@@ -46,13 +46,19 @@ private val Roboto = FontFamily(
         .map { (name, weight) -> Font("fonts/ttf/Roboto/Roboto-$name.ttf", weight) },
 )
 
+/** The narrow letters of YouTube's headings. Its own font is not free, and this one is close. */
+private val Heading = FontFamily(Font("fonts/ttf/Roboto/RobotoCondensed-Bold.ttf", FontWeight.Bold))
+
+private fun heading(size: Int, line: Int, spacing: Float = 0f) =
+    TextStyle(fontFamily = Heading, fontSize = size.sp, lineHeight = line.sp, fontWeight = FontWeight.Bold, letterSpacing = spacing.sp)
+
 private fun type(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) =
     TextStyle(fontFamily = Roboto, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = 0.sp)
 
 /** The text sizes of youtube.com. */
 private val YouTubeType = Typography(
-    headlineLarge = type(36, 50, FontWeight.Bold), headlineMedium = type(24, 34, FontWeight.Bold), headlineSmall = type(20, 28, FontWeight.Bold),
-    titleLarge = type(20, 28, FontWeight.Bold), titleMedium = type(16, 22, FontWeight.Medium), titleSmall = type(14, 20, FontWeight.Medium),
+    headlineLarge = heading(36, 50, -0.6f), headlineMedium = heading(28, 38), headlineSmall = heading(20, 28),
+    titleLarge = heading(20, 28, 0.1f), titleMedium = type(16, 22, FontWeight.Medium), titleSmall = type(14, 20, FontWeight.Medium),
     bodyLarge = type(16, 24), bodyMedium = type(14, 20), bodySmall = type(12, 18),
     labelLarge = type(14, 20, FontWeight.Medium), labelMedium = type(12, 18, FontWeight.Medium), labelSmall = type(10, 14),
 )

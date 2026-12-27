@@ -23,7 +23,7 @@ fun linkedText(text: String, onLink: (String) -> Unit, onTime: (Long) -> Unit): 
             for (match in LINK.findAll(text)) {
                 val found = match.value.trimEnd('.', ',', ')', '!', '?', ':', ';', '"', '\'')
                 append(text, end, match.range.first)
-                val action: () -> Unit = if (found.startsWith("http")) ({ onLink(found) }) else ({ onTime(secondsIn(found)) })
+                val action: () -> Unit = if (found.startsWith("http") || found.startsWith("#")) ({ onLink(found) }) else ({ onTime(secondsIn(found)) })
                 withLink(LinkAnnotation.Clickable(found, style) { action() }) { append(found) }
                 end = match.range.first + found.length
             }
@@ -38,4 +38,4 @@ fun linkColor() = if (MaterialTheme.colorScheme.background.red < 0.5f) Color(0xF
 
 internal fun secondsIn(time: String) = time.split(':').fold(0L) { total, part -> total * 60 + part.toLong() }
 
-private val LINK = Regex("https?://\\S+|(?<![\\d:])(?:\\d{1,2}:)?[0-5]?\\d:[0-5]\\d(?![\\d:])")
+private val LINK = Regex("https?://\\S+|(?<![\\w#&/])#[\\p{L}\\p{M}\\p{N}_]+|(?<![\\d:])(?:\\d{1,2}:)?[0-5]?\\d:[0-5]\\d(?![\\d:])")

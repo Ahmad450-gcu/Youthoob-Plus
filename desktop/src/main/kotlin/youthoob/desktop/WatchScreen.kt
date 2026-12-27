@@ -146,6 +146,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import youthoob.core.ChannelMark
 import youthoob.core.Chapter
 import youthoob.core.PlayableStream
 import youthoob.core.Rating
@@ -358,13 +359,13 @@ private fun SideList(watch: Screen.Watch, state: AppState, player: PlayerControl
         var fromChannel by remember(watch) { mutableStateOf(false) }
         val channel = watch.stream?.details?.channel ?: watch.summary?.channel.orEmpty()
         if (channel.isNotEmpty() && all.any { it.channel == channel }) {
-            Chips(listOf(false, true), fromChannel, { if (it) "From $channel" else "All" }, Modifier) { fromChannel = it }
+            Chips(listOf(false, true), fromChannel, { if (it) "From $channel" else "All" }, start = 0.dp) { fromChannel = it }
         }
         val shorts = all.filter { it.isShort }
         val videos = all.filter { !it.isShort && (!fromChannel || it.channel == channel) }
         videos.take(fewAtATime(videos.size, first = 8)).forEachIndexed { index, video ->
             if (index == 3 && shorts.isNotEmpty() && !fromChannel) ShortsShelf(shorts, state, 120.dp)
-            key(video.id) { VideoRow(video, state) }
+            key(video.id) { VideoRow(state.complete(video), state) }
         }
     }
 }
@@ -900,8 +901,12 @@ private fun Details(watch: Screen.Watch, state: AppState, player: PlayerControll
                 ChannelPicture(page.channelAvatarUrl ?: watch.summary?.channelAvatarUrl, channel, 40.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.widthIn(max = 200.dp)) {
-                    Text(channel, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    page.subscribers?.let { Text("${formatCount(it)} subscribers", color = muted, style = MaterialTheme.typography.bodySmall) }
+                    val listed = watch.summary?.let(state::complete)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(channel, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (listed?.verified == true) MarkIcon(if (listed.isArtist) ChannelMark.ARTIST else ChannelMark.VERIFIED, Modifier.padding(start = 4.dp))
+                    }
+                    page.subscribers?.let { Text("${formatSubscribers(it)} subscribers", color = muted, style = MaterialTheme.typography.bodySmall) }
                 }
             }
             Spacer(Modifier.width(22.dp))
@@ -925,9 +930,9 @@ private fun Details(watch: Screen.Watch, state: AppState, player: PlayerControll
                     state.dislikesOf(watch)?.let { Text(formatCount(it), style = MaterialTheme.typography.labelLarge) }
                 }
             }
-            PillButton("Share", { state.copyLink(watch.videoId) }) { Icon(Icons.AutoMirrored.Outlined.Reply, null, Modifier.size(20.dp)) }
-            PillButton(if (compact) "" else "Save", { state.chooseSaving(watch.videoId) }) { Icon(Icons.Outlined.BookmarkBorder, if (compact) "Save" else null, Modifier.size(20.dp)) }
-            DownloadButton(watch, state, player, compact)
+            RoundButton(Icons.AutoMirrored.Outlined.Reply, "Share", 40.dp) { state.copyLink(watch.videoId) }
+            DownloadButton(watch, state, player, compact = true)
+            RoundButton(Icons.Outlined.BookmarkBorder, "Save", 40.dp) { state.chooseSaving(watch.videoId) }
             if (details?.isLive == false && details.subtitles.isNotEmpty()) {
                 RoundButton(Icons.AutoMirrored.Outlined.ManageSearch, "Search in the video", 40.dp) { state.openTranscript(watch) }
             }
@@ -961,6 +966,9 @@ private fun Description(watch: Screen.Watch, page: VideoPage, state: AppState, o
                 style = MaterialTheme.typography.titleSmall,
             )
         }
+        // The website puts the first three beside the numbers, which this page shows next to the title.
+        val tags = remember(page) { Regex("(?<![\\w#&/])#[\\p{L}\\p{M}\\p{N}_]+").findAll(page.description).map { it.value }.distinct().take(3).joinToString(" ") }
+        if (!open && tags.isNotEmpty()) Text(tags, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleSmall, maxLines = 1)
         if (page.description.isNotBlank()) {
             val text = @Composable {
                 Text(

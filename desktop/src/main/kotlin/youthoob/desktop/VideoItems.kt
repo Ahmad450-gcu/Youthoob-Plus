@@ -1,5 +1,7 @@
 package youthoob.desktop
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.border
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -125,15 +127,48 @@ private fun CardText(video: VideoSummary, state: AppState, color: PictureColor) 
     Spacer(Modifier.height(2.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (video.channel.isNotEmpty()) {
-            TintedText(video.channel, color, style, Modifier.weight(1f, fill = false).channelLink(video.channelId, state))
-            if (video.verified) TintedIcon(Icons.Filled.CheckCircle, "Verified", color, Modifier.padding(start = 4.dp).size(14.dp))
+            ChannelName(video, state, color, style, Modifier.weight(1f, fill = false))
             Spacer(Modifier.width(8.dp))
         }
-        video.viewCount?.let {
-            TintedIcon(Icons.Outlined.PlayArrow, "Views", color, Modifier.size(14.dp))
-            TintedText(formatCount(it) + if (video.isLive) " watching" else "", color, style, Modifier.padding(start = 2.dp, end = 8.dp))
+        Numbers(video, color, style)
+    }
+}
+
+@Composable
+private fun ChannelName(video: VideoSummary, state: AppState, color: PictureColor, style: TextStyle, modifier: Modifier = Modifier) {
+    TintedText(video.channel, color, style, modifier.channelLink(video.channelId, state))
+    if (video.verified) TintedIcon(markIcon(video.isArtist), if (video.isArtist) "Official artist" else "Verified", color, Modifier.padding(start = 4.dp).size(14.dp))
+}
+
+@Composable
+private fun Numbers(video: VideoSummary, color: PictureColor, style: TextStyle) {
+    video.viewCount?.let {
+        TintedIcon(ViewsIcon, "Views", color, Modifier.size(12.dp))
+        TintedText(formatCount(it) + if (video.isLive) " watching" else "", color, style, Modifier.padding(start = 4.dp, end = 8.dp))
+    }
+    video.published?.let { TintedText(shortAge(it), color, style) }
+}
+
+/** The text of the smaller cards: title, channel, and numbers below each other. */
+@Composable
+private fun SmallText(video: VideoSummary, state: AppState, color: PictureColor, lines: Int = 2) {
+    val small = MaterialTheme.typography.bodySmall
+    Text(video.title, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleSmall, maxLines = lines, overflow = TextOverflow.Ellipsis)
+    Spacer(Modifier.height(3.dp))
+    if (video.channel.isNotEmpty()) Row(Modifier.padding(bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) { ChannelName(video, state, color, small, Modifier.weight(1f, fill = false)) }
+    Row(verticalAlignment = Alignment.CenterVertically) { Numbers(video, color, small) }
+}
+
+/** A video in a row of a channel's Home. */
+@Composable
+fun SmallCard(video: VideoSummary, state: AppState, modifier: Modifier = Modifier) {
+    val color = remember(video.id) { PictureColor() }
+    Column(modifier.videoLink(video, state, color)) {
+        Thumbnail(video, state, Modifier.fillMaxWidth(), radius = 8.dp, color = color)
+        Row(Modifier.padding(top = 8.dp)) {
+            Column(Modifier.weight(1f)) { SmallText(video, state, color) }
+            Box(Modifier.offset(x = 6.dp, y = (-6).dp).width(30.dp).height(34.dp)) { VideoMenu(video, state) }
         }
-        video.published?.let { TintedText(shortAge(it), color, style) }
     }
 }
 
@@ -238,27 +273,39 @@ private fun Modifier.share(part: Float, max: Dp) = layout { measurable, constrai
     layout(placed.width, placed.height) { placed.place(0, 0) }
 }
 
-/** A wide search result, with the channel and the start of the description. */
+/** A wide search result, with the channel and the start of the description. [thumbnailWidth] makes it the smaller one of a search in a channel. */
 @Composable
-fun SearchResult(listed: VideoSummary, state: AppState) {
-    LaunchedEffect(listed.id) { state.wantDetails(listed) }
+fun SearchResult(listed: VideoSummary, state: AppState, thumbnailWidth: Dp? = null) {
+    LaunchedEffect(listed.id) { if (thumbnailWidth == null) state.wantDetails(listed) }
     val video = state.complete(listed)
     val small = MaterialTheme.typography.bodySmall
     val color = remember(video.id) { PictureColor() }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val numbers = listOfNotNull(video.viewCount?.let { formatCount(it) + if (video.isLive) " watching" else "" }, video.published?.let(::shortAge)).joinToString(" • ")
     Row(Modifier.fillMaxWidth().videoLink(video, state, color)) {
-        Thumbnail(video, state, Modifier.share(0.46f, 500.dp), color = color)
+        Thumbnail(video, state, if (thumbnailWidth != null) Modifier.width(thumbnailWidth) else Modifier.share(0.46f, 500.dp), color = color)
         Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
+        Column(if (thumbnailWidth != null) Modifier.weight(1f).widthIn(max = 600.dp) else Modifier.weight(1f)) {
             Text(video.title, style = MaterialTheme.typography.bodyLarge, fontSize = 18.sp, lineHeight = 26.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            TintedText(video.statsLine(), color, small)
-            Row(Modifier.padding(vertical = 12.dp).channelLink(video.channelId, state), verticalAlignment = Alignment.CenterVertically) {
-                ChannelPicture(video.channelAvatarUrl, video.channel, 24.dp)
-                Spacer(Modifier.width(8.dp))
-                TintedText(video.channel, color, small)
+            if (thumbnailWidth != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ChannelName(video, state, color, small)
+                    TintedText(numbers, color, small, Modifier.padding(start = 8.dp))
+                }
+            } else {
+                TintedText(numbers, color, small)
+                Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.channelLink(video.channelId, state)) { ChannelPicture(video.channelAvatarUrl, video.channel, 24.dp) }
+                    Spacer(Modifier.width(8.dp))
+                    ChannelName(video, state, color, small)
+                }
             }
-            video.snippet?.let { TintedText(it, color, small) }
+            video.snippet?.let { Text(it.replace('\n', ' '), Modifier.padding(top = if (thumbnailWidth != null) 6.dp else 0.dp), muted, style = small, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            if (video.labels.isNotEmpty()) Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(4.dp)) {
+                video.labels.forEach { Text(it, Modifier.border(1.dp, muted.copy(alpha = 0.4f), RoundedCornerShape(2.dp)).padding(horizontal = 4.dp), muted, style = MaterialTheme.typography.labelMedium) }
+            }
         }
-        VideoMenu(video, state)
+        Box(Modifier.offset(x = 10.dp).width(30.dp)) { VideoMenu(video, state) }
     }
 }
 
@@ -269,44 +316,79 @@ fun Modifier.channelLink(channelId: String?, state: AppState): Modifier =
 @Composable
 fun ChannelRow(channel: ChannelSummary, state: AppState) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).channelLink(channel.id, state).padding(horizontal = 6.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.share(0.46f, 500.dp), Alignment.Center) { ChannelPicture(channel.avatarUrl, channel.name, 136.dp) }
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
-            Text(channel.name, style = MaterialTheme.typography.bodyLarge, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            channel.subscribers?.let { Text("${formatCount(it)} subscribers", color = muted, style = MaterialTheme.typography.bodySmall) }
-            Text(channel.description, Modifier.padding(top = 6.dp), muted, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    val small = MaterialTheme.typography.bodySmall
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).channelLink(channel.id, state), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.share(0.46f, 500.dp), Alignment.Center) { ChannelPicture(channel.avatarUrl, channel.name, 136.dp) }
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(channel.name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge, fontSize = 18.sp, lineHeight = 26.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    MarkIcon(channel.mark, Modifier.padding(start = 4.dp))
+                }
+                val facts = listOfNotNull(channel.handle, channel.subscribers?.let { "${formatSubscribers(it)} subscribers" }).joinToString(" • ")
+                Text(facts, Modifier.padding(top = 8.dp), muted, style = small, maxLines = 1)
+                Text(channel.description, Modifier.padding(top = 2.dp), muted, style = small, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
         }
         Spacer(Modifier.width(16.dp))
         SubscribeButton(channel.id, state)
     }
 }
 
+/** The picture of a playlist, with the edges of two more cards behind it. */
 @Composable
-fun PlaylistCard(playlist: PlaylistSummary, state: AppState) {
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(Modifier.clip(RoundedCornerShape(12.dp)).pointerHoverIcon(PointerIcon.Hand).clickable { state.openPlaylist(playlist) }.padding(bottom = 20.dp)) {
-        // The edge of a second card behind the first, YouTube's sign for a playlist.
-        Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(4.dp).background(muted.copy(alpha = 0.45f), RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)))
-        Spacer(Modifier.height(2.dp))
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
+private fun PlaylistPicture(playlist: PlaylistSummary, radius: Dp, modifier: Modifier = Modifier) {
+    val stack = playlist.color?.let { Color(0xFF000000 or it.toLong()) } ?: MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+    Column(modifier) {
+        val top = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)
+        Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(2.dp).background(stack.copy(alpha = stack.alpha * 0.6f), top))
+        Spacer(Modifier.height(1.dp))
+        Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp).height(4.dp).background(stack, top))
+        Spacer(Modifier.height(1.dp))
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(radius)).background(MaterialTheme.colorScheme.surfaceVariant)) {
             AsyncImage(playlist.thumbnailUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            Text(
-                playlist.videoCount?.let { "$it videos" } ?: "Playlist",
-                Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(4.dp))
-                    .background(Color.Black.copy(alpha = 0.8f)).padding(horizontal = 5.dp, vertical = 1.dp),
-                color = Color.White, style = MaterialTheme.typography.labelMedium,
-            )
+            val count = playlist.videoCount
+            val word = if (playlist.isAlbum) "song" else "video"
+            Badge(if (count == null) "Playlist" else if (count == 1L) "1 $word" else "$count ${word}s", if (playlist.isAlbum) NoteIcon else PlaylistIcon, Color(0xCC282828), Modifier.align(Alignment.BottomEnd).padding(4.dp))
         }
-        Spacer(Modifier.height(10.dp))
-        Text(playlist.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (playlist.channel.isNotEmpty()) Text(playlist.channel, color = muted, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-        Text("View full playlist", color = muted, style = MaterialTheme.typography.titleSmall, maxLines = 1)
     }
 }
+
+/** A playlist or album. [small] ones stand five in a row. */
+@Composable
+fun PlaylistCard(playlist: PlaylistSummary, state: AppState, small: Boolean = false, modifier: Modifier = Modifier) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val type = MaterialTheme.typography
+    Column(modifier.pointerHoverIcon(PointerIcon.Hand).clickable(remember { MutableInteractionSource() }, indication = null) { state.openPlaylist(playlist) }.padding(bottom = if (small) 0.dp else 20.dp)) {
+        PlaylistPicture(playlist, if (small) 8.dp else 12.dp)
+        Text(playlist.title, Modifier.padding(top = if (small) 8.dp else 10.dp, bottom = if (small) 3.dp else 4.dp), style = if (small) type.titleSmall else type.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (playlist.channel.isNotEmpty()) Text(playlist.channel, Modifier.padding(bottom = 2.dp), muted, style = if (small) type.bodySmall else type.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (small || !playlist.isAlbum) Text("View full playlist", color = muted, style = if (small) type.labelMedium else type.titleSmall, maxLines = 1)
+    }
+}
+
+/** A playlist between the videos of a search. */
+@Composable
+fun PlaylistResult(playlist: PlaylistSummary, state: AppState, thumbnailWidth: Dp? = null) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(Modifier.fillMaxWidth().pointerHoverIcon(PointerIcon.Hand).clickable(remember { MutableInteractionSource() }, indication = null) { state.openPlaylist(playlist) }) {
+        PlaylistPicture(playlist, 12.dp, if (thumbnailWidth != null) Modifier.width(thumbnailWidth) else Modifier.share(0.46f, 500.dp))
+        Column(Modifier.padding(start = 16.dp, top = 8.dp).weight(1f)) {
+            Text(playlist.title, style = MaterialTheme.typography.bodyLarge, fontSize = 18.sp, lineHeight = 26.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(playlist.channel, color = muted, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+            Text("View full playlist", Modifier.padding(top = 12.dp), muted, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+/** The dark label in the corner of a picture. */
+@Composable
+private fun Badge(text: String, icon: ImageVector? = null, background: Color = Color.Black.copy(alpha = 0.6f), modifier: Modifier = Modifier) =
+    Row(modifier.clip(RoundedCornerShape(4.dp)).background(background).padding(horizontal = 4.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) Icon(icon, null, Modifier.padding(end = 4.dp).size(12.dp), Color.White)
+        Text(text, color = Color.White, style = MaterialTheme.typography.labelMedium)
+    }
 
 /** The large picture of a video, 1280 x 720. Feeds name a small one. Null when [url] is not a picture of a video. */
 internal fun sharpPicture(url: String): String? =
@@ -333,7 +415,7 @@ fun VideoRow(video: VideoSummary, state: AppState, thumbnailWidth: Dp = 168.dp, 
     Row(Modifier.fillMaxWidth().videoLink(video, state, color)) {
         Thumbnail(video, state, Modifier.width(thumbnailWidth), radius = 8.dp, color = color)
         Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) { VideoText(video, state, color) }
+        Column(Modifier.weight(1f)) { SmallText(video, state, color, lines = if (thumbnailWidth > 200.dp) 3 else 2) }
         VideoMenu(video, state, onRemove)
     }
 }
@@ -379,6 +461,12 @@ private fun Modifier.highlight(pointer: MutableInteractionSource, color: Picture
 
 private val HighlightEasing = CubicBezierEasing(0.05f, 0f, 0f, 1f)
 
+/** Just the picture, for places where pointing at it does nothing. */
+@Composable
+fun PlainPicture(video: VideoSummary, state: AppState, modifier: Modifier, radius: Dp = 12.dp) = Box(modifier.pointerHoverIcon(PointerIcon.Hand).clickableRow { state.openVideo(video.id, video) }) {
+    Thumbnail(video, state, Modifier.fillMaxWidth(), radius)
+}
+
 /** The picture of a video. Turns into a preview when the mouse rests on it. */
 @Composable
 private fun Thumbnail(video: VideoSummary, state: AppState, modifier: Modifier, radius: Dp = 12.dp, color: PictureColor? = null) {
@@ -421,14 +509,7 @@ private fun Thumbnail(video: VideoSummary, state: AppState, modifier: Modifier, 
             else -> null
         }
         if (badge != null) {
-            Text(
-                badge,
-                Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(RoundedCornerShape(4.dp))
-                    .background(if (video.isLive) Color(0xFFCC0000) else Color.Black.copy(alpha = 0.6f))
-                    .padding(horizontal = 4.dp, vertical = 1.dp),
-                color = Color.White,
-                style = MaterialTheme.typography.labelMedium,
-            )
+            Badge(badge, NoteIcon.takeIf { video.isMusic && !video.isLive }, if (video.isLive) Color(0xFFCC0000) else Color.Black.copy(alpha = 0.6f), Modifier.align(Alignment.BottomEnd).padding(if (radius < 12.dp) 4.dp else 8.dp))
         }
     }
 }
