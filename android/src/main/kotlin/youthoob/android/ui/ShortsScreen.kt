@@ -65,7 +65,7 @@ fun ShortsScreen(page: Page.Shorts, state: AppState) {
         }
         val pager = rememberPagerState(page.index) { page.videos.size }
         LaunchedEffect(pager.settledPage) { state.showShort(page, pager.settledPage) }
-        VerticalPager(pager, Modifier.fillMaxSize(), key = { page.videos[it].id }) { index ->
+        SlowHold { VerticalPager(pager, Modifier.fillMaxSize(), key = { page.videos[it].id }) { index ->
             val video = page.videos[index]
             val watch = state.short?.takeIf { it.id == video.id }
             var fast by remember { mutableStateOf(false) }
@@ -95,7 +95,7 @@ fun ShortsScreen(page: Page.Shorts, state: AppState) {
                 if (watch != null) Overlay(watch, state)
                 if (fast) DoubleSpeed(Modifier.align(Alignment.TopCenter))
             }
-        }
+        } }
         IconButton({ state.searching = true }, Modifier.align(Alignment.TopEnd)) { Icon(SearchIcon, "Search", Modifier.size(24.dp), tint = Color.White) }
     }
 }

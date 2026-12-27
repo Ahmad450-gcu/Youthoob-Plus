@@ -1,5 +1,8 @@
 package youthoob.android.ui
 
+import androidx.compose.ui.platform.ViewConfiguration
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.runtime.CompositionLocalProvider
 import youthoob.core.Transcript
 import android.view.TextureView
 import androidx.compose.animation.AnimatedVisibility
@@ -188,6 +191,14 @@ fun PlayerControls(watch: Watch, state: AppState) {
         if (loading) CircularProgressIndicator(Modifier.align(Alignment.Center).size(44.dp), color = Color.White, strokeWidth = 3.dp)
     }
     if (sheet) PlayerSheet(watch, state) { sheet = false }
+}
+
+/** Inside it, a finger must rest for one second before it counts as held. The phone's own time is about half a second. */
+@Composable
+fun SlowHold(content: @Composable () -> Unit) {
+    val usual = LocalViewConfiguration.current
+    val slow = remember(usual) { object : ViewConfiguration by usual { override val longPressTimeoutMillis = 1_000L } }
+    CompositionLocalProvider(LocalViewConfiguration provides slow, content = content)
 }
 
 /** Shown while a finger rests on the video. */
