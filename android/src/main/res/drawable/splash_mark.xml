@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The mark is 96 dp wide, as at the start of Splash.kt. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="288dp" android:height="288dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FF0033" android:pathData="M42.12,41.4 H65.88 A6.12,6.12 0 0 1 72,47.52 V60.48 A6.12,6.12 0 0 1 65.88,66.6 H42.12 A6.12,6.12 0 0 1 36,60.48 V47.52 A6.12,6.12 0 0 1 42.12,41.4 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M48.96,47.88 L59.76,54 L48.96,60.12 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M61.92,47.34 L64.08,47.34 L64.08,45.18 L65.88,45.18 L65.88,47.34 L68.04,47.34 L68.04,49.14 L65.88,49.14 L65.88,51.3 L64.08,51.3 L64.08,49.14 L61.92,49.14 Z" />
+</vector>
