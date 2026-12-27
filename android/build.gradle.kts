@@ -18,7 +18,7 @@ android {
         applicationId = "youthoob.android"
         minSdk = 26
         targetSdk = 36
-        versionName = providers.gradleProperty("tryVersion").getOrElse("1.2.0")
+        versionName = providers.gradleProperty("tryVersion").getOrElse("1.3.0")
         // 1.2.3 is 10203. Android only installs an update if this number is higher.
         versionCode = versionName!!.split('.').fold(0) { sum, part -> sum * 100 + part.toInt() }
     }
@@ -73,6 +73,8 @@ dependencies {
     implementation("androidx.media3:media3-session:1.11.2")
     implementation("androidx.media3:media3-datasource-okhttp:1.11.2")
     implementation("androidx.media3:media3-ui:1.11.2")
+    implementation("androidx.media3:media3-transformer:1.11.2")
+    implementation("androidx.media3:media3-effect:1.11.2")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
     implementation("io.coil-kt.coil3:coil-compose:3.6.3")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.6.3")

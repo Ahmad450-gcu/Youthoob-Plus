@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.io.File
 import java.util.Properties
+import youthoob.shared.bandsFrom
 
 enum class ThemeChoice(val label: String) {
     SYSTEM("Same as Windows"),
@@ -103,7 +104,7 @@ class SettingsStore(private val file: File) {
             skipSponsors = flag("skipSponsors", default.skipSponsors),
             sound = Sound(
                 boost = values.getProperty("boost")?.toIntOrNull()?.coerceIn(100, Boosts.last()) ?: 100,
-                bands = values.getProperty("equalizer")?.split(',')?.mapNotNull { it.toIntOrNull()?.coerceIn(-BAND_LIMIT, BAND_LIMIT) }?.takeIf { it.size == Bands.size } ?: SoundPreset.FLAT.bands,
+                bands = bandsFrom(values.getProperty("equalizer")),
                 skipSilence = flag("skipSilence", false),
             ),
             glow = flag("glow", default.glow),

@@ -319,6 +319,7 @@ class NewPipeVideoSource : VideoSource {
         quality = getResolution().substringBefore('p').toIntOrNull() ?: 0,
         codec = codec.orEmpty(),
         hasAudio = hasAudio,
+        fps = maxOf(fps, 0),
     )
 
     private companion object {

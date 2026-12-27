@@ -152,6 +152,8 @@ data class VideoTrack(
     val codec: String,
     /** True when sound is in the same stream. */
     val hasAudio: Boolean,
+    /** Pictures a second, or 0 when not known. */
+    val fps: Int = 0,
 )
 
 data class AudioTrack(

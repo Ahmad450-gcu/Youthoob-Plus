@@ -77,6 +77,8 @@ import youthoob.core.formatDuration
 import youthoob.core.friendlyError
 import youthoob.shared.ChannelBook
 import youthoob.shared.WatchTracker
+import youthoob.shared.Section
+import youthoob.shared.clipFile
 
 sealed interface Screen {
     data object SettingsPage : Screen
@@ -480,11 +482,8 @@ class AppState(
         player.saveScreenshot(file) { saved -> if (saved) message = Message("Screenshot saved", file) else toast = "The screenshot could not be saved" }
     }
 
-    /** A name with the video's title and the time in it, that no file has yet. */
-    private fun newFile(folder: String, watch: Screen.Watch, seconds: Double, type: String): File {
-        val name = Downloads.fileName(watch.stream?.details?.title.orEmpty()) + " " + formatDuration(seconds.toLong()).replace(':', '-')
-        return generateSequence(1) { it + 1 }.map { File(File(downloads.folder, folder), if (it == 1) "$name.$type" else "$name ($it).$type") }.first { !it.exists() }
-    }
+    private fun newFile(folder: String, watch: Screen.Watch, seconds: Double, type: String) =
+        clipFile(File(downloads.folder, folder), watch.stream?.details?.title.orEmpty(), seconds, type)
 
     suspend fun loadDislikes(watch: Screen.Watch) {
         if (watch.dislikes != null) return

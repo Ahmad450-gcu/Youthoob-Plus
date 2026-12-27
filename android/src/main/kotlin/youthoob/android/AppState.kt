@@ -14,6 +14,11 @@ import youthoob.core.VideoDownloader
 import youthoob.core.VideoTrack
 import youthoob.shared.Download
 import youthoob.shared.Downloads
+import youthoob.shared.Section
+import youthoob.shared.clipFile
+import youthoob.shared.clipSize
+import youthoob.shared.clipSpeeds
+import youthoob.android.player.ClipSaver
 import youthoob.core.Channel
 import youthoob.core.ChannelAbout
 import android.content.ClipData
@@ -26,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -413,10 +419,11 @@ class AppState(private val app: YouthoobApp) {
 
     init {
         player.onEnded = ::ended
+        player.bands = settings.current.bands
         player.onStarted = { log("Playing after ${(System.nanoTime() - askedAt) / 1_000_000} ms") }
         player.onFailed = { error ->
             log("Player failed: ${error.errorCodeName}")
-            watch?.let(::recover)
+            (short ?: watch)?.let(::recover)
         }
     }
 
@@ -459,18 +466,22 @@ class AppState(private val app: YouthoobApp) {
             try {
                 downloads.saved(target.id)?.let { saved ->
                     val stream = savedStream(saved)
+                    target.details = stream.details
                     target.stream = stream
                     player.play(stream, target.video, from)
                     launch { follow(target) }
                     return@launch
                 }
-                val stream = withContext(Dispatchers.IO) { if (known != null) sources.resolver.begin(known, maxQuality) else sources.resolver.start(target.id, maxQuality) }
+                val details = known ?: target.ahead?.await() ?: withContext(Dispatchers.IO) { sources.loader.load(target.id) }
+                target.details = details
+                val stream = withContext(Dispatchers.IO) { sources.resolver.begin(details, maxQuality) }
                 target.stream = stream
                 player.play(stream, target.video, if (stream.details.isLive) androidx.media3.common.C.TIME_UNSET else from)
                 if (stream.details.subtitles.isNotEmpty() && settings.current.subtitles) loadSubtitles(target)
                 launch { follow(target) }
                 val confirmed = withContext(Dispatchers.IO) { runCatching { sources.resolver.confirm(stream, maxQuality) }.getOrDefault(stream) }
                 if (confirmed !== stream) {
+                    target.details = confirmed.details
                     target.stream = confirmed
                     player.play(confirmed, target.video, player.engine.currentPosition)
                 }
@@ -486,6 +497,9 @@ class AppState(private val app: YouthoobApp) {
     private companion object {
         /** As sharp as a card on a phone can show, without using much data. */
         const val PREVIEW_QUALITY = 480
+        const val CLIP_QUALITY = 1080
+        /** YouTube's links work for some hours. */
+        const val LINKS_LAST = 3_600_000_000_000
     }
 
     private var recovered: Watch? = null
@@ -497,6 +511,7 @@ class AppState(private val app: YouthoobApp) {
             return
         }
         recovered = target
+        target.ahead = null
         play(target, player.engine.currentPosition)
     }
 
@@ -511,10 +526,13 @@ class AppState(private val app: YouthoobApp) {
         val tracker = WatchTracker(target.id, sources.reporter, reports, log)
         try {
             var seconds = 0
+            var before = 0.0
             while (scope.isActive) {
                 delay(250)
                 player.refresh()
                 val now = player.position / 1000.0
+                target.section?.let { if (it.isOver(before, now, player.duration / 1000.0)) player.seekTo((it.from * 1000).toLong()) }
+                before = now
                 if (settings.current.skipSponsors) target.skips.firstOrNull { now >= it.from && now < it.to - 0.5 }?.let {
                     player.seekTo((it.to * 1000).toLong())
                     say("Sponsor skipped")
@@ -528,20 +546,31 @@ class AppState(private val app: YouthoobApp) {
         }
     }
 
+    private suspend fun loadPage(target: Watch, details: VideoDetails) {
+        target.page = withContext(Dispatchers.IO) { runCatching { details.loadPage() }.onFailure { log("Page failed: $it") }.getOrNull() } ?: youthoob.core.VideoPage()
+        target.page?.let { book.learn(target.channel, target.channelId, it.channelAvatarUrl) }
+    }
+
+    private suspend fun loadDislikes(target: Watch) {
+        if (settings.current.showDislikes) target.dislikes = withContext(Dispatchers.IO) { runCatching { sources.dislikes.dislikes(target.id) }.getOrNull() }
+    }
+
     private suspend fun loadAround(target: Watch) {
         while (target.stream == null && target.error == null) delay(50)
         val stream = target.stream ?: return
-        scope.launch {
-            target.page = withContext(Dispatchers.IO) { runCatching { stream.details.loadPage() }.onFailure { log("Page failed: $it") }.getOrNull() } ?: youthoob.core.VideoPage()
-            target.page?.let { book.learn(target.channel, target.channelId, it.channelAvatarUrl) }
-        }
+        if (target.page == null) scope.launch { loadPage(target, stream.details) }
+        if (target.dislikes == null) scope.launch { loadDislikes(target) }
+        loadAccount(target)
+        if (target.commentsState == Loading.NOT_YET) loadComments(target)
+    }
+
+    /** What depends on the user: sponsors to skip, and what the account thinks of the video. */
+    private fun loadAccount(target: Watch) {
         if (settings.current.skipSponsors) scope.launch { target.skips = withContext(Dispatchers.IO) { runCatching { sources.sponsors.sponsors(target.id) }.getOrDefault(emptyList()) } }
-        if (settings.current.showDislikes) scope.launch { target.dislikes = withContext(Dispatchers.IO) { runCatching { sources.dislikes.dislikes(target.id) }.getOrNull() } }
         if (signedIn) scope.launch {
             target.rating = withContext(Dispatchers.IO) { runCatching { sources.actions.ratingOf(target.id) }.getOrDefault(Rating.NONE) }
             target.channelId?.let { id -> target.subscribed = withContext(Dispatchers.IO) { runCatching { sources.actions.isSubscribed(id) }.getOrNull() } }
         }
-        loadComments(target)
     }
 
     private fun ended() {
@@ -594,6 +623,69 @@ class AppState(private val app: YouthoobApp) {
                 player.play(it, target.video, player.engine.currentPosition)
             }.onFailure { say(friendlyError(it)) }
         }
+    }
+
+    /** Starts choosing a part of the video, from the moment that is playing. */
+    fun chooseSection(target: Watch) {
+        fullscreen = false
+        target.panel = null
+        val duration = player.duration / 1000.0
+        if (target.stream?.details?.isLive != false || duration < 2) return say("This video cannot be cut.")
+        target.section = Section.around(player.position / 1000.0, duration)
+    }
+
+    /** Made when it is first needed, so that the app opens as fast as before. */
+    private val clips by lazy { ClipSaver(app, app.http) }
+    /** How much of a clip is saved, or null when none is on its way. */
+    var clipProgress by mutableStateOf<Float?>(null)
+        private set
+
+    /** Whether clips keep all pictures of videos that have more than usual. */
+    private var allPictures by mutableStateOf(true)
+
+    /** Pictures a second of the open video. A downloaded one does not say, but the player finds out. */
+    fun clipFps(target: Watch) = target.stream?.fps?.takeIf { it > 0 } ?: player.engine.videoFormat?.frameRate?.takeIf { it > 0 }?.roundToInt() ?: 0
+    fun clipQuality(target: Watch) = minOf(target.stream?.quality ?: 0, CLIP_QUALITY)
+    fun chosenFps(target: Watch) = clipSpeeds(clipFps(target)).let { if (allPictures) it.first() else it.last() }
+    fun chooseFps(target: Watch, fps: Int) {
+        allPictures = fps == clipFps(target)
+    }
+
+    fun saveClip(target: Watch) {
+        val section = target.section ?: return
+        val open = target.stream ?: return
+        if (clipProgress != null) return
+        if (section.to - section.from > Section.LONGEST_CLIP) return say("A clip can be up to 5 minutes long.")
+        val fps = chosenFps(target).takeIf { it != clipFps(target) }
+        val expected = clipSize(clipQuality(target), chosenFps(target), section.to - section.from)
+        clipProgress = 0f
+        ContextCompat.startForegroundService(app, Intent(app, DownloadService::class.java))
+        scope.launch {
+            try {
+                // Sharper clips are too big to send, and take a phone too long.
+                val stream = if (open.quality <= CLIP_QUALITY) open else withContext(Dispatchers.IO) { sources.resolver.select(open.details, CLIP_QUALITY) }
+                val sound = stream.quality == 0
+                val type = if (sound) "m4a" else "mp4"
+                val file = withContext(Dispatchers.IO) { clipFile(File(folder(if (sound) Environment.DIRECTORY_MUSIC else Environment.DIRECTORY_MOVIES), "Clips"), target.title, section.from, type) }
+                val began = System.nanoTime()
+                clips.save(stream, section, fps, File(app.cacheDir, "clips/clip.$type"), file) { clipProgress = it }
+                log("Clip of ${(section.to - section.from).toInt()} s in ${stream.quality}p saved in ${(System.nanoTime() - began) / 1_000_000} ms, ${file.length() / 1000} KB, expected ${expected / 1000}, fps ${fps ?: "all"}")
+                MediaScannerConnection.scanFile(app, arrayOf(file.absolutePath), null, null)
+                say("Clip saved in ${if (sound) "Music" else "Movies"}/Youthoob+/Clips")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log("Clip failed: $e, ${e.cause}")
+                say("The clip could not be saved.")
+            } finally {
+                clipProgress = null
+            }
+        }
+    }
+
+    fun changeBands(bands: List<Int>) {
+        settings.update { it.copy(bands = bands) }
+        player.bands = bands
     }
 
     fun switchSubtitles(on: Boolean) {
@@ -768,17 +860,67 @@ class AppState(private val app: YouthoobApp) {
         val video = page.videos.getOrNull(index) ?: return
         val open = short
         if (open?.id == video.id && open.error == null && player.engine.mediaItemCount > 0) return player.engine.play()
-        val next = Watch(video)
+        val next = shorts[video.id]?.takeIf { it.error == null && System.nanoTime() - it.since < LINKS_LAST } ?: Watch(video)
+        remember(next)
         short = next
         player.clear()
-        play(next)
-        scope.launch { loadAround(next) }
+        play(next, known = next.details)
+        if (!next.surrounded) scope.launch { loadNumbers(next) }
         startShorts(page)
+        preparing?.cancel()
+        preparing = scope.launch { prepareNext(page, index + 1, next) }
+    }
+
+    /** The Shorts around the one on screen, so that going to the next or back shows everything at once. */
+    private val shorts = LinkedHashMap<String, Watch>()
+    private var preparing: Job? = null
+
+    private fun remember(watch: Watch) {
+        shorts.remove(watch.id)
+        shorts[watch.id] = watch
+        while (shorts.size > 6) shorts.remove(shorts.keys.first())
+    }
+
+    /** The numbers on a Short are what one looks at first, so nothing here waits for the video to play. */
+    private suspend fun loadNumbers(target: Watch, visible: Boolean = true) {
+        target.surrounded = visible
+        if (target.dislikes == null) scope.launch { loadDislikes(target) }
+        if (target.commentsState == Loading.NOT_YET || target.commentsState == Loading.FAILED) loadComments(target)
+        while (target.details == null && target.error == null) delay(30)
+        val details = target.details ?: return
+        if (target.page == null && !target.pageAsked) {
+            target.pageAsked = true
+            scope.launch { loadPage(target, details) }
+        }
+        if (visible) loadAccount(target)
+    }
+
+    /** Finds the links and numbers of the Short that comes next, as soon as this one plays. */
+    private suspend fun prepareNext(page: Page.Shorts, index: Int, now: Watch) {
+        while (!player.hasPicture || page.videos.size <= index && page.loading) {
+            if (now.error != null) return
+            delay(100)
+        }
+        val video = page.videos.getOrNull(index) ?: return
+        if (video.id in shorts || downloads.saved(video.id) != null) return
+        val next = Watch(video)
+        val loading = scope.async(Dispatchers.IO) { runCatching { sources.loader.load(video.id) }.onFailure { log("Next Short not ready: $it") }.getOrNull() }
+        next.ahead = loading
+        remember(next)
+        // Goes on when the user is already there.
+        scope.launch {
+            val details = loading.await()
+            if (details == null) shorts.remove(next.id, next) else if (next.details == null) next.details = details
+            // Once it is on screen, showing it has asked for the numbers already.
+            if (details != null && short !== next) loadNumbers(next, visible = false)
+        }
     }
 
     fun leaveShorts() {
         if (short == null) return
         short = null
+        preparing?.cancel()
+        shorts.clear()
         if (watch == null) {
             playJob?.cancel()
             player.clear()

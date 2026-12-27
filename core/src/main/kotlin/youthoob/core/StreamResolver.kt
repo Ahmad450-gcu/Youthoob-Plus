@@ -2,12 +2,15 @@ package youthoob.core
 
 import java.net.URI
 import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 import youthoob.core.net.Web
 import youthoob.core.net.WebRequest
 
 sealed interface PlayableStream {
     val details: VideoDetails
     val quality: Int
+    /** Pictures a second, or 0 when not known. */
+    val fps: Int
 
     data class Direct(
         override val details: VideoDetails,
@@ -15,6 +18,7 @@ sealed interface PlayableStream {
         val videoUrl: String,
         /** Null when sound is part of the video stream. */
         val audioUrl: String?,
+        override val fps: Int = 0,
     ) : PlayableStream
 
     /**
@@ -25,6 +29,7 @@ sealed interface PlayableStream {
         override val details: VideoDetails,
         override val quality: Int,
         val playlist: String,
+        override val fps: Int = 0,
     ) : PlayableStream
 }
 
@@ -100,7 +105,7 @@ class StreamResolver(private val loader: VideoLoader) {
         if (details.isLive) return null
         val video = (details.video.firstOrNull { it.quality <= maxQuality } ?: details.video.lastOrNull()) ?: return null
         val audio = if (video.hasAudio) null else details.audio.firstOrNull { it.isOriginal } ?: return null
-        return PlayableStream.Direct(details, video.quality, video.url, audio?.url)
+        return PlayableStream.Direct(details, video.quality, video.url, audio?.url, video.fps)
     }
 
     /** Refused links still serve the start of the file, so this asks for bytes from the middle. */
@@ -127,7 +132,7 @@ class StreamResolver(private val loader: VideoLoader) {
         // Keep only the original language, so players do not open every dubbed track.
         val audio = audioLines.firstOrNull { "DEFAULT=YES" in it } ?: audioLines.firstOrNull()
         val playlist = listOfNotNull("#EXTM3U", audio, best.second, master.resolve(best.third).toString())
-        return PlayableStream.Hls(details, best.first, playlist.joinToString("\n", postfix = "\n"))
+        return PlayableStream.Hls(details, best.first, playlist.joinToString("\n", postfix = "\n"), Regex("FRAME-RATE=([\\d.]+)").find(best.second)?.groupValues?.get(1)?.toDoubleOrNull()?.roundToInt() ?: 0)
     }
 
     /** Names a size the way YouTube does. Wide films are shorter: 2560x1078 is 1440p, not 1080p. */

@@ -20,6 +20,9 @@ import youthoob.core.Skip
 import youthoob.core.Transcript
 import youthoob.core.VideoPage
 import youthoob.core.VideoSummary
+import youthoob.core.VideoDetails
+import youthoob.shared.Section
+import kotlinx.coroutines.Deferred
 
 /** A list that grows as the user scrolls. [first] loads its beginning. */
 class Listing(val first: () -> SearchPage) {
@@ -79,6 +82,14 @@ class Preview(val video: VideoSummary) {
 class Watch(val video: VideoSummary, val queue: List<VideoSummary> = emptyList()) {
     val id get() = video.id
     var stream by mutableStateOf<PlayableStream?>(null)
+    /** Known a little before [stream]. For a Short that comes next, long before it. */
+    var details by mutableStateOf<VideoDetails?>(null)
+    /** Loads [details] before the Short is shown. */
+    var ahead: Deferred<VideoDetails?>? = null
+    /** Whether everything around the video has been asked for. */
+    var surrounded = false
+    var pageAsked = false
+    val since: Long = System.nanoTime()
     var page by mutableStateOf<VideoPage?>(null)
     var error by mutableStateOf<String?>(null)
     var rating by mutableStateOf(Rating.NONE)
@@ -86,6 +97,8 @@ class Watch(val video: VideoSummary, val queue: List<VideoSummary> = emptyList()
     var dislikes by mutableStateOf<Long?>(null)
     var panel by mutableStateOf<Panel?>(null)
     var skips: List<Skip> = emptyList()
+    /** The part that repeats or gets saved, while one is chosen. */
+    var section by mutableStateOf<Section?>(null)
     var transcript by mutableStateOf<Transcript?>(null)
     val comments = mutableStateListOf<Comment>()
     var moreComments: (() -> CommentPage)? = null

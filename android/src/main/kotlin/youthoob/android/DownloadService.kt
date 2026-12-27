@@ -26,13 +26,17 @@ class DownloadService : Service() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW))
         val kind = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
-        ServiceCompat.startForeground(this, ID, notification("Downloading", 0), kind)
+        ServiceCompat.startForeground(this, ID, notification("Youthoob+", 0, "Working"), kind)
         if (job?.isActive != true) job = scope.launch {
-            val downloads = (application as YouthoobApp).state.downloads
+            val state = (application as YouthoobApp).state
+            val downloads = state.downloads
             while (true) {
                 val waiting = downloads.items.filter { !it.done && it.error == null }
-                val now = waiting.maxByOrNull { it.progress } ?: break
-                manager.notify(ID, notification(now.video.title, (now.progress * 100).toInt()))
+                val now = waiting.maxByOrNull { it.progress }
+                val clip = state.clipProgress
+                if (now != null) manager.notify(ID, notification(now.video.title, (now.progress * 100).toInt()))
+                else if (clip != null) manager.notify(ID, notification("Clip", (clip * 100).toInt(), "Saving"))
+                else break
                 delay(1000)
             }
             stop()
@@ -40,8 +44,8 @@ class DownloadService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun notification(title: String, percent: Int) = NotificationCompat.Builder(this, CHANNEL)
-        .setSmallIcon(R.drawable.icon_one_color).setContentTitle(title).setContentText("Downloading: $percent%").setProgress(100, percent, percent == 0)
+    private fun notification(title: String, percent: Int, what: String = "Downloading") = NotificationCompat.Builder(this, CHANNEL)
+        .setSmallIcon(R.drawable.icon_one_color).setContentTitle(title).setContentText("$what: $percent%").setProgress(100, percent, percent == 0)
         .setOngoing(true).setOnlyAlertOnce(true)
         .setContentIntent(PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)).build()
 
