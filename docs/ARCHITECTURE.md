@@ -128,7 +128,7 @@ YouTube sometimes refuses an internet connection for a while ("Sign in to confir
 - **Broken links during a video** are renewed once before that.
 - **Signing in** only affects the feed, account buttons, and history. Videos are always loaded without the account, to protect it.
 
-**Splash:** something shows before the app has loaded, and `Splash` (shared) goes on from exactly that picture, while the first page loads below it. On Windows, Java shows `splash.png` (about 0.4 s after the click, when the window takes 4 s or more). On Android it is the background of the window, or the system's own splash from Android 12 on. A link opens without it.
+**Splash:** something shows before the app has loaded, and `Splash` (shared) goes on from exactly that picture, while the first page loads below it. On Windows, Java shows `splash.png` (about 0.4 s after the click, when the window takes 4 s or more). On Android it is the background of the window, or the system's own splash from Android 12 on. A link opens without it. The mark stands still until the first pictures of the app come quickly, because movement would stutter before that, and everything that the animation needs is drawn all but invisibly meanwhile. Touches and clicks go through to the page.
 
 `AppUpdates` (shared) looks for a newer version of the app twice a day among the GitHub releases. A release counts only if it has a file for this kind of device (`.exe` or `.apk`), so a release needs that ending and a tag such as `v1.2.0`. The download goes on where it stopped, and is used only if GitHub's checksum fits.
 

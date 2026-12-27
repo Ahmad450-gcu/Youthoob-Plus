@@ -15,7 +15,7 @@ class SplashTest {
         setContent { AppTheme(Settings()) { Splash { done = true } } }
         mainClock.advanceTimeBy(500)
         assertFalse(done)
-        mainClock.advanceTimeBy(450)
+        mainClock.advanceTimeBy(900)
         assertTrue(done)
     }
 }
