@@ -1,5 +1,6 @@
 package youthoob.android.ui
 
+import youthoob.core.Transcript
 import android.view.TextureView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -212,12 +213,13 @@ fun Timeline(player: PhonePlayer, modifier: Modifier = Modifier, active: Boolean
                 down.consume()
                 wanted = (down.position.x / size.width).coerceIn(0f, 1f)
                 touched()
-                horizontalDrag(down.id) {
+                val done = horizontalDrag(down.id) {
                     it.consume()
                     wanted = (it.position.x / size.width).coerceIn(0f, 1f)
                     touched()
                 }
-                player.seekTo((wanted * player.duration).toLong())
+                // Not when the finger scrolled the list instead.
+                if (done) player.seekTo((wanted * player.duration).toLong())
                 wanted = -1f
             }
         }) {
@@ -238,10 +240,14 @@ fun Timeline(player: PhonePlayer, modifier: Modifier = Modifier, active: Boolean
 @Composable
 private fun Subtitles(watch: Watch, state: AppState, bottom: Int) {
     val transcript = watch.transcript?.takeIf { state.settings.current.subtitles } ?: return
-    val now = state.player.position / 1000.0
+    SubtitleLine(transcript, state.player.position / 1000.0, bottom, state.fullscreen)
+}
+
+@Composable
+fun SubtitleLine(transcript: Transcript, now: Double, bottom: Int, large: Boolean = false) {
     val line = transcript.lines.getOrNull(transcript.lineAt(now))?.takeIf { now - it.seconds < 8 } ?: return
     Box(Modifier.fillMaxSize().padding(bottom = bottom.dp, start = 24.dp, end = 24.dp), Alignment.BottomCenter) {
-        Text(line.text, Modifier.clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(alpha = 0.75f)).padding(horizontal = 8.dp, vertical = 3.dp), color = Color.White, fontSize = if (state.fullscreen) 20.sp else 15.sp, lineHeight = if (state.fullscreen) 26.sp else 20.sp, textAlign = TextAlign.Center)
+        Text(line.text, Modifier.clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(alpha = 0.75f)).padding(horizontal = 8.dp, vertical = 3.dp), color = Color.White, fontSize = if (large) 20.sp else 15.sp, lineHeight = if (large) 26.sp else 20.sp, textAlign = TextAlign.Center)
     }
 }
 

@@ -1,5 +1,7 @@
 package youthoob.android
 
+import androidx.compose.runtime.mutableStateMapOf
+import android.net.ConnectivityManager
 import youthoob.shared.AppUpdates
 import youthoob.core.VideoOrder
 import android.media.MediaScannerConnection
@@ -429,18 +431,27 @@ class AppState(private val app: YouthoobApp) {
             return
         }
         open?.let { passed.addLast(it.video) }
-        begin(Watch(video, queue))
+        // A video that already plays in the list goes on from there, and its links are known.
+        val shown = preview?.takeIf { it.video.id == video.id }?.stream
+        val from = if (shown != null) previewer.engine.currentPosition else 0
+        endPreview()
+        begin(Watch(video, queue), shown?.details, from)
         expanded = true
     }
 
-    private fun begin(next: Watch) {
+    fun openComments(video: VideoSummary) {
+        openVideo(video)
+        watch?.panel = Panel.COMMENTS
+    }
+
+    private fun begin(next: Watch, known: VideoDetails? = null, from: Long = 0) {
         watch = next
         player.clear()
-        play(next)
+        play(next, from, known)
         scope.launch { loadAround(next) }
     }
 
-    private fun play(target: Watch, from: Long = 0) {
+    private fun play(target: Watch, from: Long = 0, known: VideoDetails? = null) {
         playJob?.cancel()
         askedAt = System.nanoTime()
         target.error = null
@@ -453,7 +464,7 @@ class AppState(private val app: YouthoobApp) {
                     launch { follow(target) }
                     return@launch
                 }
-                val stream = withContext(Dispatchers.IO) { sources.resolver.start(target.id, maxQuality) }
+                val stream = withContext(Dispatchers.IO) { if (known != null) sources.resolver.begin(known, maxQuality) else sources.resolver.start(target.id, maxQuality) }
                 target.stream = stream
                 player.play(stream, target.video, if (stream.details.isLive) androidx.media3.common.C.TIME_UNSET else from)
                 if (stream.details.subtitles.isNotEmpty() && settings.current.subtitles) loadSubtitles(target)
@@ -470,6 +481,11 @@ class AppState(private val app: YouthoobApp) {
                 target.error = friendlyError(e)
             }
         }
+    }
+
+    private companion object {
+        /** As sharp as a card on a phone can show, without using much data. */
+        const val PREVIEW_QUALITY = 480
     }
 
     private var recovered: Watch? = null
@@ -587,13 +603,16 @@ class AppState(private val app: YouthoobApp) {
 
     private fun loadSubtitles(target: Watch) {
         if (target.transcript != null) return
-        val all = target.stream?.details?.subtitles.orEmpty()
-        val chosen = all.firstOrNull { it.language.startsWith("en") && !it.automatic } ?: all.firstOrNull { it.language.startsWith("en") } ?: all.firstOrNull()
-        if (chosen == null) return say("This video has no subtitles.")
-        scope.launch {
-            withContext(Dispatchers.IO) { runCatching { Transcript.parse(sources.videos.subtitleText(chosen)) } }
-                .onSuccess { target.transcript = it }.onFailure { log("Subtitles failed: $it") }
-        }
+        val details = target.stream?.details
+        if (details == null || details.subtitles.isEmpty()) return say("This video has no subtitles.")
+        scope.launch { target.transcript = transcriptOf(details) }
+    }
+
+    /** The English subtitles, or the first ones. Null when there are none or they cannot be loaded. */
+    private suspend fun transcriptOf(details: VideoDetails): Transcript? {
+        val all = details.subtitles
+        val chosen = all.firstOrNull { it.language.startsWith("en") && !it.automatic } ?: all.firstOrNull { it.language.startsWith("en") } ?: all.firstOrNull() ?: return null
+        return withContext(Dispatchers.IO) { runCatching { Transcript.parse(sources.videos.subtitleText(chosen)) } }.onFailure { log("Subtitles failed: $it") }.getOrNull()
     }
 
     fun loadComments(target: Watch, more: Boolean = false) {
@@ -619,6 +638,95 @@ class AppState(private val app: YouthoobApp) {
     }
 
     suspend fun repliesOf(load: () -> CommentPage): List<Comment> = withContext(Dispatchers.IO) { runCatching { load().comments }.onFailure { log("Replies failed: $it") }.getOrDefault(emptyList()) }
+
+    // ---- Videos that play by themselves in a list ----
+
+    var preview by mutableStateOf<Preview?>(null)
+        private set
+    var previewSound by mutableStateOf(false)
+        private set
+    var previewCaptions by mutableStateOf(true)
+        private set
+    private var previewJob: Job? = null
+    /** Those that ended or failed. They do not start again by themselves. */
+    private val previewed = HashSet<String>()
+
+    /** A player of its own, so that a preview never disturbs the open video. */
+    val previewer by lazy {
+        PhonePlayer(app, app.http, preview = true).also {
+            it.onEnded = ::previewOver
+            it.onFailed = { error ->
+                log("Preview failed: ${error.errorCodeName}")
+                previewOver()
+            }
+        }
+    }
+
+    private fun previewOver() {
+        preview?.let { previewed += it.video.id }
+        endPreview()
+    }
+
+    fun canPreview(video: VideoSummary) = !video.isShort && video.id !in previewed
+
+    /** Asks again each time, because the phone may have left the Wi-Fi. Previews rest while YouTube refuses videos. */
+    fun previewsNow() = !sources.videos.isRefused && when (settings.current.previews) {
+        PreviewChoice.ALWAYS -> true
+        PreviewChoice.WIFI -> !(app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered
+        PreviewChoice.OFF -> false
+    }
+
+    fun startPreview(video: VideoSummary) {
+        endPreview()
+        val next = Preview(video)
+        preview = next
+        val asked = System.nanoTime()
+        previewer.onStarted = { log("Preview after ${(System.nanoTime() - asked) / 1_000_000} ms") }
+        previewer.hear(previewSound)
+        previewJob = scope.launch {
+            try {
+                val stream = withContext(Dispatchers.IO) { sources.resolver.start(video.id, PREVIEW_QUALITY) }
+                next.stream = stream
+                previewer.play(stream, video)
+                launch { loadCaptions(next) }
+                val confirmed = withContext(Dispatchers.IO) { runCatching { sources.resolver.confirm(stream, PREVIEW_QUALITY) }.getOrDefault(stream) }
+                if (confirmed !== stream) {
+                    next.stream = confirmed
+                    previewer.play(confirmed, video, previewer.engine.currentPosition)
+                }
+                while (true) {
+                    delay(250)
+                    previewer.refresh()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log("Preview failed: $e")
+                previewOver()
+            }
+        }
+    }
+
+    fun endPreview() {
+        if (preview == null) return
+        previewJob?.cancel()
+        preview = null
+        previewer.clear()
+    }
+
+    private suspend fun loadCaptions(target: Preview) {
+        if (previewCaptions && target.transcript == null) target.stream?.details?.let { target.transcript = transcriptOf(it) }
+    }
+
+    fun switchPreviewSound() {
+        previewSound = !previewSound
+        previewer.hear(previewSound)
+    }
+
+    fun switchPreviewCaptions() {
+        previewCaptions = !previewCaptions
+        preview?.let { scope.launch { loadCaptions(it) } }
+    }
 
     // ---- Shorts ----
 
@@ -698,6 +806,15 @@ class AppState(private val app: YouthoobApp) {
         target.rating = if (before == rating) Rating.NONE else rating
         val wanted = target.rating
         edit(null, { target.rating = before }) { sources.actions.rate(target.id, wanted) }
+    }
+
+    /** Videos that were liked from a list since the app started. YouTube's lists do not tell about earlier likes. */
+    val liked = mutableStateMapOf<String, Boolean>()
+
+    fun like(video: VideoSummary) {
+        val before = liked[video.id] == true
+        liked[video.id] = !before
+        edit(if (before) null else "Added to Liked videos", { liked[video.id] = before }) { sources.actions.rate(video.id, if (before) Rating.NONE else Rating.LIKE) }
     }
 
     fun subscribe(target: Watch, on: Boolean) {
