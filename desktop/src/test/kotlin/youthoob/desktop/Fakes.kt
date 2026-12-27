@@ -1,5 +1,6 @@
 package youthoob.desktop
 
+import youthoob.core.AccountOwner
 import youthoob.core.CardDetails
 import java.io.File
 import java.io.IOException
@@ -69,6 +70,7 @@ class FakeSource : VideoSource {
         ),
     )
 
+    override fun channelIdOf(handle: String) = "UCfake".takeIf { handle == "@some" }
     override fun playlist(playlistId: String) = SearchPage(listOf(summary("p1"), summary("p2")), next = null)
 
     override fun comments(videoId: String, newestFirst: Boolean) = if (newestFirst) CommentPage(listOf(Comment("n1", "@new", "Newest one")), next = null) else CommentPage(
@@ -115,6 +117,8 @@ fun tempDir(): File = Files.createTempDirectory("youthoob-test").toFile().apply 
 
 class FakeFeeds(private val account: FakeAccount) : FeedSource {
     val loads = mutableListOf<Feed>()
+    override fun owner() = if (account.signedIn) AccountOwner("Some name", "@some", null) else null
+    override fun playlists() = listOf(PlaylistSummary("PLown", "Own list", isOwn = true))
 
     override fun load(feed: Feed): SearchPage {
         synchronized(loads) { loads += feed }

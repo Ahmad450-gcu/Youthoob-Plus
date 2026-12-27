@@ -1,5 +1,6 @@
 package youthoob.core.tv
 
+import youthoob.core.AccountOwner
 import youthoob.core.HomeTopic
 import youthoob.core.PlaylistSummary
 import kotlinx.serialization.json.JsonArray
@@ -74,13 +75,14 @@ class TvFeeds(
         return SearchPage(parseTiles(row), next = if (rest.isEmpty()) null else ({ page(rest.take(1), name) }))
     }
 
-    override fun accountPicture(): String? {
+    override fun owner(): AccountOwner? {
         if (!account.signedIn) return null
         val accounts = account.withToken { client.send("account/accounts_list", it) {} }.json.findAll("accountItem").filterIsInstance<JsonObject>().toList()
-        val own = accounts.firstOrNull { (it["isSelected"] as? JsonPrimitive)?.contentOrNull == "true" } ?: accounts.firstOrNull()
-        val picture = (own?.get("accountPhoto")?.findAll("thumbnails")?.firstOrNull() as? JsonArray)
+        val own = accounts.firstOrNull { (it["isSelected"] as? JsonPrimitive)?.contentOrNull == "true" } ?: accounts.firstOrNull() ?: return null
+        val picture = (own["accountPhoto"]?.findAll("thumbnails")?.firstOrNull() as? JsonArray)
             ?.filterIsInstance<JsonObject>()?.maxByOrNull { it.number("width") ?: 0 }?.text("url")
-        return picture?.let { if (it.startsWith("//")) "https:$it" else it }
+        val handle = listOf("channelHandle", "accountByline").firstNotNullOfOrNull { own[it]?.plainText()?.trim()?.takeIf { text -> text.startsWith("@") } }
+        return AccountOwner(own["accountName"]?.plainText().orEmpty(), handle, picture?.let { if (it.startsWith("//")) "https:$it" else it })
     }
 
     override fun subscribedChannels(): List<ChannelSummary> {

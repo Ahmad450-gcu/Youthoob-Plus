@@ -110,7 +110,7 @@ fun TopBar(state: AppState, onMenu: (() -> Unit)?, onTyping: (Boolean) -> Unit) 
         Row(Modifier.widthIn(min = 225.dp), Arrangement.End, Alignment.CenterVertically) {
             if (state.signedIn) {
                 NotificationBell(state)
-                LaunchedEffect(Unit) { state.loadAccountPicture() }
+                LaunchedEffect(Unit) { state.loadOwner() }
                 Spacer(Modifier.width(8.dp))
                 AccountMenu(state) {
                     Icon(Icons.Default.AccountCircle, "Your account", Modifier.size(32.dp))

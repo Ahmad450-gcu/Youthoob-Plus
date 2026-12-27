@@ -18,14 +18,17 @@ enum class Feed(val title: String, val needsAccount: Boolean = false) {
 /** A subject that YouTube picked for the user, such as "Sitcoms". */
 class HomeTopic(val title: String, val load: () -> SearchPage)
 
+/** The signed-in user, as YouTube shows them. The [handle] starts with an @. */
+data class AccountOwner(val name: String, val handle: String?, val pictureUrl: String?)
+
 fun interface FeedSource {
     fun load(feed: Feed): SearchPage
 
     /** The subjects YouTube suggests to the signed-in user. Known once Home has been loaded. */
     fun homeTopics(): List<HomeTopic> = emptyList()
 
-    /** The address of the signed-in user's own picture. */
-    fun accountPicture(): String? = null
+    /** Who is signed in. */
+    fun owner(): AccountOwner? = null
 
     /** The channels that the signed-in user follows. */
     fun subscribedChannels(): List<ChannelSummary> = emptyList()

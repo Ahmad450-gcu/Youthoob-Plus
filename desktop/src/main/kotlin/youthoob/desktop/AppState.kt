@@ -1,5 +1,6 @@
 package youthoob.desktop
 
+import youthoob.core.AccountOwner
 import youthoob.core.HomeTopic
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.runtime.mutableIntStateOf
@@ -168,6 +169,10 @@ sealed interface Screen {
         var savingClip by mutableStateOf(false)
         /** What is said in the video, while that is open. */
         var transcript by mutableStateOf<TranscriptPage?>(null)
+        /** What is open beside the video. */
+        var panel by mutableStateOf<SidePanel?>(null)
+        /** True when there are words to search in. */
+        val canSearchInside get() = stream?.details?.let { !it.isLive && it.subtitles.isNotEmpty() } == true
         var subtitles by mutableStateOf<Subtitles?>(null)
         var subtitleText by mutableStateOf<String?>(null)
         /** Where to go on when the video is opened again. */
@@ -398,7 +403,7 @@ class AppState(
         book.clear()
         topics.clear()
         topicsWanted = false
-        accountPicture = null
+        owner = null
         actionError = null
         beginWith(Screen.FeedPage(Feed.HOME))
     }
@@ -480,8 +485,19 @@ class AppState(
     fun dislikesOf(watch: Screen.Watch): Long? = watch.dislikes.takeIf { settings.current.showDislikes }
 
     /** Opens what is said in the video, ready to be searched. */
+    /** Opens [panel] beside the video, or closes it when it is open. Null brings the suggestions back. */
+    fun showPanel(watch: Screen.Watch, panel: SidePanel?) {
+        watch.transcript = null
+        watch.panel = panel.takeIf { it != watch.panel }
+    }
+
+    fun toggleTranscript(watch: Screen.Watch) {
+        if (watch.transcript != null) watch.transcript = null else openTranscript(watch)
+    }
+
     fun openTranscript(watch: Screen.Watch, chosen: Subtitles? = null) {
         val stream = watch.stream ?: return
+        watch.panel = null
         val open = watch.transcript
         if (open != null && open.error == null && (chosen == null || chosen == open.track)) {
             open.searchWanted++
@@ -592,6 +608,14 @@ class AppState(
         }
     }
 
+    /** Opens the channel with this name, such as "@name". */
+    fun openHandle(handle: String) {
+        scope.launch {
+            val id = withContext(Dispatchers.IO) { runCatching { source.channelIdOf(handle) } }.onFailure { log("Channel could not be looked up: $it") }.getOrNull()
+            if (id != null) openChannel(id) else openInBrowser("https://www.youtube.com/$handle")
+        }
+    }
+
     fun openChannel(channelId: String) {
         if ((screen as? Screen.ChannelPage)?.channelId == channelId) return
         val page = Screen.ChannelPage(channelId)
@@ -626,8 +650,10 @@ class AppState(
         val videoId = source.videoIdFromLink(url)
         val channelId = Regex("^https://(?:www\\.)?youtube\\.com/channel/(UC[\\w-]+)").find(url)?.groupValues?.get(1)
         val playlistId = Regex("^https://(?:www\\.)?youtube\\.com/playlist\\?(?:.*&)?list=([\\w-]+)").find(url)?.groupValues?.get(1)
+        val handle = Regex("^https://(?:www\\.)?youtube\\.com/(@[^/?#]+)/?$").find(url)?.groupValues?.get(1)
         when {
             url.startsWith("#") -> submit(url)
+            handle != null -> openHandle(handle)
             videoId != null -> openVideo(videoId, null)
             channelId != null -> openChannel(channelId)
             playlistId != null -> openPlaylist(PlaylistSummary(playlistId, ""))
@@ -716,12 +742,13 @@ class AppState(
         if (screen is Screen.TopicPage) history[history.lastIndex] = page else history.add(page)
     }
 
-    /** The address of the user's own picture. */
-    var accountPicture by mutableStateOf<String?>(null)
+    /** Who is signed in, once YouTube has said so. */
+    var owner by mutableStateOf<AccountOwner?>(null)
         private set
+    val accountPicture get() = owner?.pictureUrl
 
-    suspend fun loadAccountPicture() {
-        accountPicture = if (!signedIn) null else withContext(Dispatchers.IO) { runCatching { feeds.accountPicture() } }.onFailure { log("Account picture failed: $it") }.getOrNull()
+    suspend fun loadOwner() {
+        owner = if (!signedIn) null else withContext(Dispatchers.IO) { runCatching { feeds.owner() } }.onFailure { log("Account failed: $it") }.getOrNull()
     }
 
     /** Where the search box is, so that a click anywhere else can close it. */

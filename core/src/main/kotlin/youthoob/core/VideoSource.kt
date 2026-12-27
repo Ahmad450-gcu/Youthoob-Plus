@@ -10,6 +10,9 @@ interface VideoSource : VideoLoader {
     /** Searches with one of the filters that came with earlier results. */
     fun searchFiltered(query: String, filter: String): SearchPage = SearchPage(emptyList(), next = null)
 
+    /** The ID of the channel with this name, such as "@name". */
+    fun channelIdOf(handle: String): String? = null
+
     /** A channel's videos or Shorts in the chosen order. */
     fun channelVideos(channelId: String, order: VideoOrder, tab: ChannelTab = ChannelTab.VIDEOS): SearchPage = SearchPage(emptyList(), next = null)
 

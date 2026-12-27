@@ -362,6 +362,13 @@ internal fun handleKey(event: KeyEvent, state: AppState, player: PlayerControlle
         KeyEvent.VK_S -> watch?.let { state.saveScreenshot(it, player) }
         KeyEvent.VK_T -> if (!fullscreen) state.theater = !state.theater
         KeyEvent.VK_N -> if (event.isShiftDown) watch?.let(state::playNext) else return false
+        // As on youtube.com, where the same keys open the panels.
+        in KeyEvent.VK_1..KeyEvent.VK_4 if event.isShiftDown && watch != null && !state.isMini -> when (event.keyCode) {
+            KeyEvent.VK_1 -> state.showPanel(watch, null)
+            KeyEvent.VK_2 -> state.showPanel(watch, SidePanel.DESCRIPTION)
+            KeyEvent.VK_3 -> state.showPanel(watch, SidePanel.COMMENTS)
+            else -> state.toggleTranscript(watch)
+        }
         in KeyEvent.VK_0..KeyEvent.VK_9 -> player.seekTo(player.playback.duration * (event.keyCode - KeyEvent.VK_0) / 10)
         KeyEvent.VK_PERIOD -> if (event.isShiftDown) player.changeSpeed(0.25) else return false
         KeyEvent.VK_COMMA -> if (event.isShiftDown) player.changeSpeed(-0.25) else return false
