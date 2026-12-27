@@ -631,7 +631,8 @@ class AppState(private val app: YouthoobApp) {
         target.section = Section.around(player.position / 1000.0, duration)
     }
 
-    private val clips = ClipSaver(app, app.http)
+    /** Made when it is first needed, so that the app opens as fast as before. */
+    private val clips by lazy { ClipSaver(app, app.http) }
     /** How much of a clip is saved, or null when none is on its way. */
     var clipProgress by mutableStateOf<Float?>(null)
         private set
