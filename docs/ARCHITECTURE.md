@@ -107,7 +107,9 @@ YouTube sometimes refuses an internet connection for a while ("Sign in to confir
 - **Broken links during a video** are renewed once before that.
 - **Signing in** only affects the feed, account buttons, and history. Videos are always loaded without the account, to protect it.
 
-`BackupUpdater` looks for a new yt-dlp on PyPI once a day, and goes back to the old one if the new one does not start.
+`BackupUpdater` looks for a new yt-dlp on GitHub once a day. It puts it next to the app's data, and uses it only if its checksum is right and it starts.
+
+The installer contains mpv, yt-dlp and Deno (`packTools` in `desktop/build.gradle.kts`), so nobody has to install them. It installs for one user, without an administrator.
 
 To see all this without a real refusal, start the app with the environment variable `YOUTHOOB_TEST_REFUSAL` set.
 
@@ -121,6 +123,7 @@ Everything is in `%APPDATA%\Youthoob`:
 - `uploads.json`: videos already seen in Subscriptions, and the notifications. Deleted when signing out.
 - `player-version.txt`: the version number of YouTube's player script
 - `backup-check.txt`: its date is the last look for a new yt-dlp
+- `yt-dlp/`: a newer yt-dlp than the one in the app, if there is one
 - `official-player`: the cookies and cache of YouTube's own player
 - `app.log`: start times and errors, without links, titles, or searches
 - `player.log`, `current.m3u8`, and `current.vtt`: details of the last video played, **including its links**. Each is replaced by a later video.
@@ -153,7 +156,6 @@ Measured on the development laptop (Ryzen 5 PRO 2500U), December 2026.
 - "Not interested" on a real account: tested only against stand-ins
 - Posting a comment: tested against a stand-in for Google's service, not yet with a real comment
 - Kids' videos on Android: `KidsLoader` should work there, but has not been tried
-- An installer. The app currently expects mpv and yt-dlp at the paths in `local.properties`.
 - Automatic updates of the app itself. Only yt-dlp is updated.
 
 ## Sizes of the Home page
@@ -166,7 +168,7 @@ Measured on youtube.com in the dark theme, signed out, in a window 1216 wide.
 | Narrow menu | 72 wide, entries 48 x 40 |
 | Topic buttons | 32 high, 12 apart, radius 8 |
 | Video cards | 16 apart, 24 at the sides, 36 below, picture radius 12 |
-| Card under the mouse | Lit in the picture's main color at 17%, 12 beyond its edges, radius 16 |
+| Card under the mouse | Lit in the picture's main color at 17%, with the lines below the title in the same hue. Fitted to YouTube's own choice for 181 videos (`PictureColor`), 12 beyond its edges, radius 16 |
 | Shorts | 2:3, radius 8 |
 | Account menu | 300 wide, `#282828`, radius 12, entries 40 high, 10% white under the mouse |
 | Search list | `#212121`, radius 12, 10% white under the mouse |

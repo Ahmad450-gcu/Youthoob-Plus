@@ -10,29 +10,27 @@ A YouTube app for Windows without ads. It looks and works like YouTube from the 
 - **Sound:** volume boost, equalizer, skipping of silence
 - **Extras:** sponsor skipping, dislike counts, transcript search, looping a section, clips and screenshots, downloads
 - **Look:** YouTube's design by default, or a true black theme and accent colors
+- **Hover previews:** play in the list, with sound, subtitles and a timeline
 - **Mini player:** keeps playing while you browse, and can be dragged anywhere in the window
+
+## Install it
+
+Download the `.exe` from [Releases](https://github.com/Ahmad450-gcu/Youthoob-Plus/releases) and open it. Everything the app needs is inside. It works on 64-bit Windows 10 and 11, and needs no administrator.
+
+Windows may say "Windows protected your PC", because the app has no paid certificate. Click **More info**, then **Run anyway**.
 
 ## Build it
 
-You need Windows 10 or 11, JDK 22, and [mpv](https://mpv.io). [yt-dlp](https://github.com/yt-dlp/yt-dlp) is optional and helps when the main source fails.
+You need Windows 10 or 11, JDK 22, and mpv, which goes into the app: `winget install shinchiro.mpv`. The build downloads the other programs itself and checks that they are the expected files.
 
-1. Create `local.properties` in this folder:
-
-   ```properties
-   youthoob.mpv=C:/Program Files/MPV Player/mpv.exe
-   youthoob.ytdlp=C:/path/to/python.exe;-m;yt_dlp
-   ```
-
-2. Start the app:
-
-   ```
-   gradlew :desktop:run
-   ```
+```
+gradlew :desktop:run
+```
 
 | Task | Command |
 |---|---|
 | Run all tests | `gradlew test` |
-| Package the app | `gradlew :desktop:createReleaseDistributable` |
+| Make the installer | `gradlew :desktop:packageReleaseExe` |
 
 ## Modules
 
@@ -54,5 +52,9 @@ More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/PRD.md](docs/PRD.
 ## Built with
 
 [NewPipe Extractor](https://github.com/TeamNewPipe/NewPipeExtractor), [mpv](https://mpv.io), [yt-dlp](https://github.com/yt-dlp/yt-dlp), [Compose Multiplatform](https://github.com/JetBrains/compose-multiplatform), [SponsorBlock](https://sponsor.ajay.app), [Return YouTube Dislike](https://returnyoutubedislike.com)
+
+## License
+
+[GNU General Public License, version 3](LICENSE). The programs and libraries inside have their own, listed in [THIRD-PARTY.md](THIRD-PARTY.md).
 
 Not connected to YouTube or Google.
