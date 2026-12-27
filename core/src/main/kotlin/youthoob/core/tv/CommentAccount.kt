@@ -9,15 +9,12 @@ import youthoob.core.Commenting
 import youthoob.core.SecretStore
 import youthoob.core.SignInException
 import java.io.IOException
-import java.net.URI
 import java.net.URLEncoder
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
 import java.security.MessageDigest
 import java.security.SecureRandom
-import java.time.Duration
 import java.util.Base64
+import youthoob.core.net.Web
+import youthoob.core.net.WebRequest
 
 /** Waits for the browser to come back from Google's page. */
 fun interface BrowserReturn {
@@ -36,7 +33,7 @@ class CommentAccount internal constructor(
 
     private class Saved(val id: String, val secret: String, val refresh: String?, val name: String?)
 
-    private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()
+    private val http = Web.client()
     private var saved: Saved? = store.read()?.let { text ->
         runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull()?.let {
             Saved(it.text("id").orEmpty(), it.text("secret").orEmpty(), it.text("refresh"), it.text("name"))
@@ -116,9 +113,8 @@ class CommentAccount internal constructor(
     @Synchronized
     private fun token(key: Saved, vararg fields: Pair<String, String>): JsonObject {
         val body = form("client_id" to key.id, "client_secret" to key.secret, *fields)
-        val request = HttpRequest.newBuilder(URI.create(tokenAddress)).timeout(Duration.ofSeconds(20))
-            .header("Content-Type", "application/x-www-form-urlencoded").POST(HttpRequest.BodyPublishers.ofString(body)).build()
-        val reply = runCatching { Json.parseToJsonElement(http.send(request, HttpResponse.BodyHandlers.ofString()).body()).jsonObject }
+        val request = WebRequest(tokenAddress, listOf("Content-Type" to "application/x-www-form-urlencoded"), body.toByteArray(), timeoutSeconds = 20)
+        val reply = runCatching { Json.parseToJsonElement(http.send(request).text).jsonObject }
             .getOrElse { throw IOException("Google could not be reached. Try again.", it) }
         when (val error = reply.text("error")) {
             null -> Unit
@@ -149,7 +145,7 @@ class CommentAccount internal constructor(
 
     private fun random() = ByteArray(32).also(SecureRandom()::nextBytes).let { Base64.getUrlEncoder().withoutPadding().encodeToString(it) }
 
-    private fun form(vararg fields: Pair<String, String>) = fields.joinToString("&") { (name, value) -> "$name=${URLEncoder.encode(value, Charsets.UTF_8)}" }
+    private fun form(vararg fields: Pair<String, String>) = fields.joinToString("&") { (name, value) -> "$name=${URLEncoder.encode(value, "UTF-8")}" }
 
     private companion object {
         /** The only permission with which Google lets an app write comments. */

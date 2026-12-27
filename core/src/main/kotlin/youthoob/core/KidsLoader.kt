@@ -11,18 +11,15 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import java.io.IOException
-import java.net.URI
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
-import java.time.Duration
+import youthoob.core.net.Web
+import youthoob.core.net.WebRequest
 
 /**
  * Opens videos the way YouTube's app for creators does. That one also gets videos made for children, which the main
  * source cannot open.
  */
 class KidsLoader(private val address: String = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false") : VideoLoader {
-    private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()
+    private val http = Web.client()
 
     override fun load(videoId: String): VideoDetails {
         val body = buildJsonObject {
@@ -42,15 +39,15 @@ class KidsLoader(private val address: String = "https://www.youtube.com/youtubei
             put("contentCheckOk", true)
             put("racyCheckOk", true)
         }
-        val request = HttpRequest.newBuilder(URI.create(address)).timeout(Duration.ofSeconds(15))
-            .header("Content-Type", "application/json")
-            .header("User-Agent", "com.google.ios.youtubeproducer/$VERSION (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)")
-            .header("X-YouTube-Client-Name", "92").header("X-YouTube-Client-Version", VERSION)
-            .POST(HttpRequest.BodyPublishers.ofString(body.toString())).build()
-        val response = http.send(request, HttpResponse.BodyHandlers.ofString())
-        if (response.statusCode() == 429) throw RefusedException()
-        if (response.statusCode() != 200) throw IOException("YouTube refused this video (error ${response.statusCode()}).")
-        return parse(videoId, Json.parseToJsonElement(response.body()).jsonObject)
+        val headers = listOf(
+            "Content-Type" to "application/json",
+            "User-Agent" to "com.google.ios.youtubeproducer/$VERSION (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+            "X-YouTube-Client-Name" to "92", "X-YouTube-Client-Version" to VERSION,
+        )
+        val response = http.send(WebRequest(address, headers, body.toString().toByteArray(), timeoutSeconds = 15))
+        if (response.status == 429) throw RefusedException()
+        if (response.status != 200) throw IOException("YouTube refused this video (error ${response.status}).")
+        return parse(videoId, Json.parseToJsonElement(response.text).jsonObject)
     }
 
     private fun parse(videoId: String, json: JsonObject): VideoDetails {
