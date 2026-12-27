@@ -105,6 +105,8 @@ Every 15 minutes while signed in, the app loads the Subscriptions feed and compa
 | The app handles all keys and mouse input, not mpv | Works the same in and out of full screen, whichever part has the focus |
 | Full screen removes the window's frame through Windows itself | Compose's own full-screen mode ends when the controls open their window |
 | Menus open in their own windows | The video is a native window that would cover them |
+| The player's settings are part of the window with the controls, which covers the whole video | A window of its own took 190 to 280 ms to open, and its opening animation changed the size of that window for every picture |
+| All other menus only fade in (`DropdownMenu`) | The same: Material's menu grows, and each step changed the size of its window |
 | Those windows get a background that is almost, but not fully, see-through (`PopupMouse`) | Windows lets the mouse through fully see-through windows, so the page below reacted instead of the menu |
 | Rows and cards use `hovers` and `clickableRow` (`HoverLight.kt`) instead of Compose's own hovering | Compose sometimes sends no "enter" or "exit" when the mouse goes straight to a neighbour. Over the video, which another program draws, no events come at all, so `HoverWatch` also looks where the mouse is. |
 | `-XX:TieredStopAtLevel=1` | Java gets fast sooner, so the first scroll after opening has fewer long stalls |
@@ -125,6 +127,11 @@ YouTube sometimes refuses an internet connection for a while ("Sign in to confir
 - **Not allowed there:** some owners only allow youtube.com. The app then offers to open the video in the browser.
 - **Broken links during a video** are renewed once before that.
 - **Signing in** only affects the feed, account buttons, and history. Videos are always loaded without the account, to protect it.
+
+`AppUpdates` (shared) looks for a newer version of the app twice a day among the GitHub releases. A release counts only if it has a file for this kind of device (`.exe` or `.apk`), so a release needs that ending and a tag such as `v1.2.0`. The download goes on where it stopped, and is used only if GitHub's checksum fits.
+
+- **Windows:** `update.cmd` waits until the app has closed, runs the installer, and opens the new version.
+- **Android:** Android's own installer asks the user. It refuses a file that is signed with another key, so every release must use the same one, and a higher version.
 
 `BackupUpdater` looks for a new yt-dlp on GitHub once a day. It puts it next to the app's data, and uses it only if its checksum is right and it starts.
 
@@ -174,7 +181,6 @@ Measured on the development laptop (Ryzen 5 PRO 2500U), December 2026.
 - Creating playlists on a real account: YouTube refused it through the TV sign-in (error 400, "Precondition check failed"; five other client types gave "invalid argument"). It now goes through Google's official service (`CommentAccount`), which needs the user's one-time setup. Tested only against stand-ins
 - "Not interested" on a real account: tested only against stand-ins
 - Posting a comment: tested against a stand-in for Google's service, not yet with a real comment
-- Automatic updates of the app itself. Only yt-dlp is updated.
 
 ## Sizes of the Home page
 

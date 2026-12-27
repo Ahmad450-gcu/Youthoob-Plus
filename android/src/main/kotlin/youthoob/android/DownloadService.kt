@@ -41,7 +41,7 @@ class DownloadService : Service() {
     }
 
     private fun notification(title: String, percent: Int) = NotificationCompat.Builder(this, CHANNEL)
-        .setSmallIcon(R.drawable.icon_front).setContentTitle(title).setContentText("Downloading: $percent%").setProgress(100, percent, percent == 0)
+        .setSmallIcon(R.drawable.icon_one_color).setContentTitle(title).setContentText("Downloading: $percent%").setProgress(100, percent, percent == 0)
         .setOngoing(true).setOnlyAlertOnce(true)
         .setContentIntent(PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)).build()
 

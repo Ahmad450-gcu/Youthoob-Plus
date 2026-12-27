@@ -1,5 +1,6 @@
 package youthoob.android.ui
 
+import youthoob.shared.AppMark
 import youthoob.core.ChannelTab
 import youthoob.core.VideoOrder
 import androidx.compose.material.icons.outlined.Download
@@ -12,7 +13,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
 import youthoob.shared.SearchIcon
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -65,11 +65,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -94,24 +90,10 @@ import youthoob.core.Feed
 import youthoob.core.formatSubscribers
 
 @Composable
-fun Logo(size: Dp = 24.dp, modifier: Modifier = Modifier) = Canvas(modifier.size(size)) {
-    val unit = this.size.width
-    drawRoundRect(Color(0xFFFF0033), cornerRadius = CornerRadius(unit * 0.26f))
-    drawPath(Path().apply {
-        moveTo(unit * 0.24f, unit * 0.27f)
-        lineTo(unit * 0.66f, unit * 0.54f)
-        lineTo(unit * 0.24f, unit * 0.81f)
-        close()
-    }, Color.White)
-    drawRect(Color.White, Offset(unit * 0.60f, unit * 0.24f), Size(unit * 0.26f, unit * 0.08f))
-    drawRect(Color.White, Offset(unit * 0.69f, unit * 0.15f), Size(unit * 0.08f, unit * 0.26f))
-}
-
-@Composable
 private fun MainBar(state: AppState, title: String? = null, settings: Boolean = false) {
     Row(Modifier.fillMaxWidth().height(48.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         if (title == null) {
-            Logo(22.dp)
+            AppMark(29.dp, MaterialTheme.colorScheme.primary)
             Text(buildAnnotatedString {
                 append("Youthoob")
                 withStyle(SpanStyle(MaterialTheme.colorScheme.primary)) { append("+") }
@@ -444,7 +426,10 @@ fun SettingsScreen(state: AppState) = Column(Modifier.fillMaxSize()) {
         }
         Part("Playing")
         Option("Autoplay the next video", null, now.autoplay) { on -> state.settings.update { it.copy(autoplay = on) } }
-        Option("Play in the background", "Goes on while the screen is off or you use another app", now.playInBackground) { on -> state.settings.update { it.copy(playInBackground = on) } }
+        Option("Keep playing outside the app", "Goes on while the screen is off or you use another app", now.playInBackground) { on -> state.settings.update { it.copy(playInBackground = on) } }
+        if (now.playInBackground) Option("Play in background (sound only)", "The Home button keeps the sound playing without the small window. Pause it from your notifications.", now.soundOnlyOutside) { on ->
+            state.settings.update { it.copy(soundOnlyOutside = on) }
+        }
         Option("Skip sponsors", "Uses times that viewers sent to SponsorBlock", now.skipSponsors) { on -> state.settings.update { it.copy(skipSponsors = on) } }
         Option("Show dislikes", "Estimates by Return YouTube Dislike", now.showDislikes) { on -> state.settings.update { it.copy(showDislikes = on) } }
         Option("Hide Shorts", null, now.hideShorts) { on -> state.settings.update { it.copy(hideShorts = on) } }

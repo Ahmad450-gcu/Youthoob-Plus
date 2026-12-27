@@ -1,5 +1,7 @@
 package youthoob.desktop
 
+import youthoob.shared.MARK_SHAPE
+import youthoob.shared.drawAppMark
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -8,7 +10,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.Painter
@@ -35,22 +36,13 @@ fun FrameWindowScope.MatchWindowTo(background: Color) {
 
 private const val DARK_TITLE_BAR = 20
 
-/** A play button with a small plus. */
+/** The mark on white, for the taskbar and the title bar. */
 class AppIcon(private val accent: Color) : Painter() {
     override val intrinsicSize = Size(256f, 256f)
 
     override fun DrawScope.onDraw() {
-        val mark = if (accent.luminance() > 0.6f) Color.Black else Color.White
         val unit = size.width
-        drawRoundRect(accent, cornerRadius = CornerRadius(unit * 0.26f))
-        val play = Path().apply {
-            moveTo(unit * 0.24f, unit * 0.27f)
-            lineTo(unit * 0.66f, unit * 0.54f)
-            lineTo(unit * 0.24f, unit * 0.81f)
-            close()
-        }
-        drawPath(play, mark)
-        drawRect(mark, Offset(unit * 0.60f, unit * 0.24f), Size(unit * 0.26f, unit * 0.08f))
-        drawRect(mark, Offset(unit * 0.69f, unit * 0.15f), Size(unit * 0.08f, unit * 0.26f))
+        drawRoundRect(Color.White, cornerRadius = CornerRadius(unit * 0.22f))
+        drawAppMark(accent, Offset(unit * 0.1f, unit * (1 - 0.8f * MARK_SHAPE) / 2), unit * 0.8f)
     }
 }
