@@ -81,7 +81,6 @@ import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.ui.text.font.FontWeight
 import youthoob.core.ChannelTab
 import youthoob.core.VideoOrder

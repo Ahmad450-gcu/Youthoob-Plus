@@ -232,6 +232,10 @@ fun main(args: Array<String>) {
                         closeMenu()
                         return@KeyEventDispatcher true
                     }
+                    if (player.menu != null && event.id == KeyEvent.KEY_PRESSED && event.keyCode == KeyEvent.VK_ESCAPE) {
+                        player.menu = null
+                        return@KeyEventDispatcher true
+                    }
                     !state.typing && !player.menuOpen && handleKey(event, state, player.takeIf { state.playing != null }, fullscreen)
                 }
                 val keyboard = KeyboardFocusManager.getCurrentKeyboardFocusManager()
@@ -240,6 +244,8 @@ fun main(args: Array<String>) {
                 val mouse = AWTEventListener {
                     if (it is MouseEvent && it.id == MouseEvent.MOUSE_PRESSED) {
                         if (it.button == 4 && !fullscreen) state.back()
+                        // The controls over the video are in a window of their own, so this is a click beside them.
+                        if (SwingUtilities.getWindowAncestor(it.component) == window) player.menu = null
                         // The video is a native part of the window, so the page does not see clicks on it.
                         if (SwingUtilities.isDescendingFrom(it.component, player.frame)) state.leaveSearch()
                     }

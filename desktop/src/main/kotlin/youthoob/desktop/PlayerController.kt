@@ -449,6 +449,9 @@ class PlayerController(
     /** True while a list such as the speeds is open. It then gets the keys. */
     var menuOpen by mutableStateOf(false)
 
+    /** The part of the settings that is open over the video. Unlike other menus it has no window of its own. */
+    var menu by mutableStateOf<PlayerSetting?>(null)
+
     fun showControls() {
         controlsWanted++
     }
