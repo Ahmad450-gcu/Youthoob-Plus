@@ -120,7 +120,7 @@ class YouTubeWebTest {
         "attribution":{"attributionViewModel":{"text":{"content":" ffm.bio/x","commandRuns":[{"urlEndpoint":{"url":"https://www.youtube.com/redirect?event=a&q=https%3A%2F%2Fffm.bio%2Fx%3Fa%3D1&v=2"}}]},
           "suffix":{"content":"and 6 more links","command":{"continuationCommand":{"token":"ABOUT"}}}}}}}}},
         "contents":{"tabs":[${tab("Home", selected = true, content = """{"sectionListRenderer":{"contents":[{"itemSectionRenderer":{"contents":[
-          {"shelfRenderer":{"title":{"runs":[{"text":"Releases"}]},"endpoint":{"commandMetadata":{"webCommandMetadata":{"url":"/@singer/releases"}},"browseEndpoint":{"browseId":"UCx"}},"content":{"items":[${card("L1", "ALBUM", "9 songs")}]}}},
+          {"shelfRenderer":{"title":{"runs":[{"text":"Releases"}]},"endpoint":{"commandMetadata":{"webCommandMetadata":{"url":"/@singer/releases"}},"browseEndpoint":{"browseId":"UCx"},"panel":{"continuationItemRenderer":{"token":"ALL"}}},"content":{"items":[${card("L1", "ALBUM", "9 songs")}]}}},
           {"adSlotRenderer":{"x":${card("advert")}}},
           {"shelfRenderer":{"title":{"simpleText":"Together"},"playAllButton":{},"content":{"items":[${card("v1")}]}}}]}}]}}""")},${tab("Videos")},${tab("Store")},
           {"expandableTabRenderer":{"title":"Search","endpoint":{"browseEndpoint":{"params":"PSearch"}}}}]}}"""
@@ -140,7 +140,9 @@ class YouTubeWebTest {
         assertEquals("and 6 more links", channel.moreLinks)
         assertEquals(listOf(ChannelTab.HOME, ChannelTab.VIDEOS), channel.tabs.keys.toList())
 
-        val home = channel.tabs.getValue(ChannelTab.HOME)().entries.map { it as Shelf }
+        val homePage = channel.tabs.getValue(ChannelTab.HOME)()
+        assertEquals(null, homePage.next, "the rest of one row is not the rest of the page")
+        val home = homePage.entries.map { it as Shelf }
         assertEquals(1, asked.size, "Home came with the channel")
         assertEquals(listOf("Releases" to ChannelTab.RELEASES, "Together" to null), home.map { it.title to it.tab })
         val album = home[0].entries.single() as PlaylistSummary

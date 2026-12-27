@@ -26,6 +26,19 @@ internal object WebRows {
     /** Everything on a page from top to bottom. */
     fun entries(page: JsonElement): List<Entry> = buildList { collect(page) }.distinctBy { it.key }
 
+    /** What to ask for to get the rest of a page. Rows and links can have one of their own, which is about something else. */
+    fun nextKey(page: JsonElement): String? = when (page) {
+        is JsonArray -> page.firstNotNullOfOrNull(::nextKey)
+        is JsonObject -> page.entries.firstNotNullOfOrNull { (name, value) ->
+            when {
+                name == "continuationItemRenderer" || name == "continuationItemViewModel" -> value.firstText("token")
+                name in READERS || name in SKIPPED || name.endsWith("ndpoint") -> null
+                else -> nextKey(value)
+            }
+        }
+        else -> null
+    }
+
     private fun MutableList<Entry>.collect(element: JsonElement) {
         when (element) {
             is JsonArray -> element.forEach { collect(it) }

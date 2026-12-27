@@ -115,22 +115,20 @@ class YouTubeWeb internal constructor(private val base: String) {
 
     private fun mixedPage(reply: JsonElement, what: String, filters: List<FilterGroup> = emptyList()): SearchPage {
         val entries = WebRows.entries(reply)
-        val next = nextKey(reply)
+        val next = WebRows.nextKey(reply)
         return SearchPage(entries.filterIsInstance<VideoSummary>(), next?.let { { mixedPage(ask(what) { put("continuation", it) }, what) } }, entries = entries, filters = filters)
     }
 
     /** Pages that hold only one kind of thing, which the app shows as a grid. */
     private fun gridPage(reply: JsonElement, channel: ChannelSummary?): SearchPage {
         val entries = WebRows.entries(reply)
-        val next = nextKey(reply)
+        val next = WebRows.nextKey(reply)
         return SearchPage(
             // YouTube leaves the channel out on its own page, and the app shows no more either.
             entries.filterIsInstance<VideoSummary>().map { it.copy(channelId = it.channelId ?: channel?.id) }, next?.let { { gridPage(ask("browse") { put("continuation", it) }, channel) } },
             playlists = entries.filterIsInstance<PlaylistSummary>(),
         )
     }
-
-    private fun nextKey(reply: JsonElement) = (reply.findAll("continuationItemRenderer") + reply.findAll("continuationItemViewModel")).flatMap { it.findAll("token") }.firstText()
 
     fun channel(channelId: String): Channel {
         val reply = ask("browse") { put("browseId", channelId) }
