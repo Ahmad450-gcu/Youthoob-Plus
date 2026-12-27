@@ -136,7 +136,8 @@ fun WatchLayer(state: AppState) {
                 layout(w, h) { if (whole) picture.place(0, 0) else picture.place((from.x * (1 - part)).toInt(), (from.y * (1 - part)).toInt()) }
             }.graphicsLayer {
                 shape = RoundedCornerShape(12.dp * (1 - if (whole) 1f else open.value))
-                clip = true
+                // The dot of the timeline hangs below the open video.
+                clip = whole || open.value < 1
             }.background(Color.Black).pointerInput(state.expanded, whole, high) {
                 when {
                     state.inPictureInPicture -> Unit

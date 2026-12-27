@@ -1,6 +1,11 @@
 package youthoob.desktop
 
 import youthoob.core.Storyboard
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.mutableIntStateOf
@@ -94,7 +99,8 @@ fun PreviewSession(preview: Preview, state: AppState, player: PlayerController) 
     Popup(remember(corner) { At(corner) }, properties = PopupProperties(focusable = false)) {
         PreviewControls(
             player.playback, stream.details.storyboard, state.previewSound, state.previewCaptions.takeIf { stream.details.subtitles.isNotEmpty() },
-            Modifier.size(place.width, place.height).clip(RoundedCornerShape(place.corner)),
+            // The room below is for the half of the dot that hangs out of the picture.
+            Modifier.padding(bottom = 8.dp).size(place.width, place.height), corner = place.corner,
             onSound = {
                 state.previewSound = !state.previewSound
                 player.hearPreview(state.previewSound)
@@ -113,7 +119,7 @@ private class At(private val corner: IntOffset) : PopupPositionProvider {
 @Composable
 fun PreviewControls(
     playback: Playback, storyboard: Storyboard?, sound: Boolean, captions: Boolean?, modifier: Modifier,
-    onSound: () -> Unit, onCaptions: () -> Unit, onSeek: (Double) -> Unit, onWheel: () -> Unit, onOpen: () -> Unit,
+    onSound: () -> Unit, onCaptions: () -> Unit, onSeek: (Double) -> Unit, onWheel: () -> Unit, onOpen: () -> Unit, corner: Dp = 0.dp,
 ) {
     Box(
         modifier.clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = "Open the video", onClick = onOpen)
@@ -129,7 +135,7 @@ fun PreviewControls(
                 )
             }
         }
-        if (playback.duration > 0) PreviewLine(playback, storyboard, Modifier.align(Alignment.BottomStart), onSeek)
+        if (playback.duration > 0) PreviewLine(playback, storyboard, corner, Modifier.align(Alignment.BottomStart), onSeek)
     }
 }
 
@@ -145,7 +151,7 @@ private fun PreviewButton(icon: ImageVector, name: String, onClick: () -> Unit) 
 /** Pointing at it shows that moment, and pressing jumps there. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun PreviewLine(playback: Playback, storyboard: Storyboard?, modifier: Modifier, onSeek: (Double) -> Unit) {
+private fun PreviewLine(playback: Playback, storyboard: Storyboard?, corner: Dp, modifier: Modifier, onSeek: (Double) -> Unit) {
     val pointer = remember { MutableInteractionSource() }
     val inside by pointer.collectIsHoveredAsState()
     var width by remember { mutableIntStateOf(1) }
@@ -154,10 +160,11 @@ private fun PreviewLine(playback: Playback, storyboard: Storyboard?, modifier: M
     val active = inside || dragging
     val color = MaterialTheme.colorScheme.primary
     val duration = playback.duration
+    val density = LocalDensity.current
     fun time() = (pointed / width).coerceIn(0f, 1f) * duration
-    Box(modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-        Box(Modifier.align(Alignment.BottomStart).padding(bottom = 22.dp).fillMaxWidth()) {
-            if (active) MomentPreview(time(), pointed, width, emptyList(), storyboard, pictureWidth = 164.dp)
+    Box(modifier.fillMaxWidth()) {
+        Box(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 16.dp).fillMaxWidth()) {
+            if (active) MomentPreview(time(), pointed - 12 * density.density, width - (24 * density.density).toInt(), emptyList(), storyboard, pictureWidth = 164.dp)
         }
         Canvas(
             Modifier.align(Alignment.BottomStart).fillMaxWidth().height(24.dp).onSizeChanged { width = it.width.coerceAtLeast(1) }.hovers(pointer)
@@ -174,15 +181,19 @@ private fun PreviewLine(playback: Playback, storyboard: Storyboard?, modifier: M
                 }
                 .semantics { contentDescription = "Preview timeline" },
         ) {
-            val middle = size.height - 12.dp.toPx()
             val thick = (if (active) 5.dp else 3.dp).toPx()
+            val middle = size.height - thick / 2
+            // The line runs along the edge of the picture, so its ends follow the round corners.
+            val picture = Path().apply { addRoundRect(RoundRect(0f, size.height - 200.dp.toPx(), size.width, size.height, CornerRadius(corner.toPx()))) }
             fun bar(seconds: Double, color: Color) {
                 drawRect(color, Offset(0f, middle - thick / 2), Size((seconds / duration).toFloat().coerceIn(0f, 1f) * size.width, thick))
             }
             val now = if (dragging) time() else playback.position
-            bar(duration, Color.White.copy(alpha = 0.4f))
-            bar(playback.buffered, Color.White.copy(alpha = 0.6f))
-            bar(now, color)
+            clipPath(picture) {
+                bar(duration, Color.White.copy(alpha = 0.4f))
+                bar(playback.buffered, Color.White.copy(alpha = 0.6f))
+                bar(now, color)
+            }
             if (active) drawCircle(color, 6.dp.toPx(), Offset((now / duration).toFloat().coerceIn(0f, 1f) * size.width, middle))
         }
     }
