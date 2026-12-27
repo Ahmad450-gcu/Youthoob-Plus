@@ -94,7 +94,7 @@ fun ClipPanel(
         MomentPicker("Start", section.from, { onChange(section.startingAt(it, duration)) }, button = 44.dp, label = 36.dp, now = now)
         MomentPicker("End", section.to, { onChange(section.endingAt(it, duration)) }, button = 44.dp, label = 36.dp, now = now)
         val seconds = section.to - section.from
-        fun size(speed: Int) = "about ${(clipSize(quality, speed, seconds) / 1_000_000.0).let { if (it < 9.95) "%.1f".format(it) else it.roundToInt().toString() }} MB"
+        fun size(speed: Int) = "~${(clipSize(quality, speed, seconds) / 1_000_000.0).let { if (it < 9.95) "%.1f".format(it) else it.roundToInt().toString() }} MB"
         val speeds = clipSpeeds(fps)
         if (speeds.size > 1 && quality > 0) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (speed in speeds) FilterChip(speed == chosen, { onChoose(speed) }, { Text("$speed fps, ${size(speed)}", maxLines = 1) }, enabled = progress == null)
