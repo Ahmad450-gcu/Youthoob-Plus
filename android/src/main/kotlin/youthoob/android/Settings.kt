@@ -5,6 +5,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
+import youthoob.shared.SoundPreset
+import youthoob.shared.bandsFrom
 
 enum class ThemeChoice(val title: String) { SYSTEM("Same as the phone"), LIGHT("Light"), DARK("Dark"), BLACK("True black") }
 
@@ -26,6 +28,8 @@ data class Settings(
     /** Leaving the app keeps only the sound, without the small window. */
     val soundOnlyOutside: Boolean = false,
     val reportWatching: Boolean = true,
+    /** The equalizer, in decibels for each of [youthoob.shared.Bands]. */
+    val bands: List<Int> = SoundPreset.FLAT.bands,
 )
 
 class SettingsStore(context: Context) {
@@ -46,6 +50,7 @@ class SettingsStore(context: Context) {
                 playInBackground = saved.getBoolean("playInBackground", it.playInBackground),
                 soundOnlyOutside = saved.getBoolean("soundOnlyOutside", it.soundOnlyOutside),
                 reportWatching = saved.getBoolean("reportWatching", it.reportWatching),
+                bands = bandsFrom(saved.getString("equalizer", null)),
             )
         },
     )
@@ -67,6 +72,7 @@ class SettingsStore(context: Context) {
             putBoolean("playInBackground", new.playInBackground)
             putBoolean("soundOnlyOutside", new.soundOnlyOutside)
             putBoolean("reportWatching", new.reportWatching)
+            putString("equalizer", new.bands.joinToString(","))
         }
     }
 }

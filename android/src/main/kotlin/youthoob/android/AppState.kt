@@ -14,6 +14,9 @@ import youthoob.core.VideoDownloader
 import youthoob.core.VideoTrack
 import youthoob.shared.Download
 import youthoob.shared.Downloads
+import youthoob.shared.Section
+import youthoob.shared.clipFile
+import youthoob.android.player.ClipSaver
 import youthoob.core.Channel
 import youthoob.core.ChannelAbout
 import android.content.ClipData
@@ -413,6 +416,7 @@ class AppState(private val app: YouthoobApp) {
 
     init {
         player.onEnded = ::ended
+        player.bands = settings.current.bands
         player.onStarted = { log("Playing after ${(System.nanoTime() - askedAt) / 1_000_000} ms") }
         player.onFailed = { error ->
             log("Player failed: ${error.errorCodeName}")
@@ -490,6 +494,7 @@ class AppState(private val app: YouthoobApp) {
     private companion object {
         /** As sharp as a card on a phone can show, without using much data. */
         const val PREVIEW_QUALITY = 480
+        const val CLIP_QUALITY = 1080
         /** YouTube's links work for some hours. */
         const val LINKS_LAST = 3_600_000_000_000
     }
@@ -518,10 +523,13 @@ class AppState(private val app: YouthoobApp) {
         val tracker = WatchTracker(target.id, sources.reporter, reports, log)
         try {
             var seconds = 0
+            var before = 0.0
             while (scope.isActive) {
                 delay(250)
                 player.refresh()
                 val now = player.position / 1000.0
+                target.section?.let { if (it.isOver(before, now, player.duration / 1000.0)) player.seekTo((it.from * 1000).toLong()) }
+                before = now
                 if (settings.current.skipSponsors) target.skips.firstOrNull { now >= it.from && now < it.to - 0.5 }?.let {
                     player.seekTo((it.to * 1000).toLong())
                     say("Sponsor skipped")
@@ -612,6 +620,55 @@ class AppState(private val app: YouthoobApp) {
                 player.play(it, target.video, player.engine.currentPosition)
             }.onFailure { say(friendlyError(it)) }
         }
+    }
+
+    /** Starts choosing a part of the video, from the moment that is playing. */
+    fun chooseSection(target: Watch) {
+        fullscreen = false
+        target.panel = null
+        val duration = player.duration / 1000.0
+        if (target.stream?.details?.isLive != false || duration < 2) return say("This video cannot be cut.")
+        target.section = Section.around(player.position / 1000.0, duration)
+    }
+
+    private val clips = ClipSaver(app, app.http)
+    /** How much of a clip is saved, or null when none is on its way. */
+    var clipProgress by mutableStateOf<Float?>(null)
+        private set
+
+    fun saveClip(target: Watch) {
+        val section = target.section ?: return
+        val open = target.stream ?: return
+        if (clipProgress != null) return
+        if (section.to - section.from > Section.LONGEST_CLIP) return say("A clip can be up to 5 minutes long.")
+        clipProgress = 0f
+        ContextCompat.startForegroundService(app, Intent(app, DownloadService::class.java))
+        scope.launch {
+            try {
+                // Sharper clips are too big to send, and take a phone too long.
+                val stream = if (open.quality <= CLIP_QUALITY) open else withContext(Dispatchers.IO) { sources.resolver.select(open.details, CLIP_QUALITY) }
+                val sound = stream.quality == 0
+                val type = if (sound) "m4a" else "mp4"
+                val file = withContext(Dispatchers.IO) { clipFile(File(folder(if (sound) Environment.DIRECTORY_MUSIC else Environment.DIRECTORY_MOVIES), "Clips"), target.title, section.from, type) }
+                val began = System.nanoTime()
+                clips.save(stream, section, File(app.cacheDir, "clips/clip.$type"), file) { clipProgress = it }
+                log("Clip of ${(section.to - section.from).toInt()} s in ${stream.quality}p saved in ${(System.nanoTime() - began) / 1_000_000} ms, ${file.length() / 1024} KB")
+                MediaScannerConnection.scanFile(app, arrayOf(file.absolutePath), null, null)
+                say("Clip saved in ${if (sound) "Music" else "Movies"}/Youthoob+/Clips")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log("Clip failed: $e, ${e.cause}")
+                say("The clip could not be saved.")
+            } finally {
+                clipProgress = null
+            }
+        }
+    }
+
+    fun changeBands(bands: List<Int>) {
+        settings.update { it.copy(bands = bands) }
+        player.bands = bands
     }
 
     fun switchSubtitles(on: Boolean) {

@@ -21,6 +21,7 @@ import youthoob.core.Transcript
 import youthoob.core.VideoPage
 import youthoob.core.VideoSummary
 import youthoob.core.VideoDetails
+import youthoob.shared.Section
 import kotlinx.coroutines.Deferred
 
 /** A list that grows as the user scrolls. [first] loads its beginning. */
@@ -96,6 +97,8 @@ class Watch(val video: VideoSummary, val queue: List<VideoSummary> = emptyList()
     var dislikes by mutableStateOf<Long?>(null)
     var panel by mutableStateOf<Panel?>(null)
     var skips: List<Skip> = emptyList()
+    /** The part that repeats or gets saved, while one is chosen. */
+    var section by mutableStateOf<Section?>(null)
     var transcript by mutableStateOf<Transcript?>(null)
     val comments = mutableStateListOf<Comment>()
     var moreComments: (() -> CommentPage)? = null

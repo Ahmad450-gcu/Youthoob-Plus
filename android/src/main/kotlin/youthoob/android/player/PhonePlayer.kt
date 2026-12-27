@@ -23,7 +23,10 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
@@ -42,8 +45,15 @@ import youthoob.core.VideoSummary
 class PhonePlayer(private val context: Context, http: OkHttpClient, private val preview: Boolean = false) {
     private val pieces = PiecesDataSource.Factory(OkHttpDataSource.Factory(http))
 
+    private val equalizer = EqualizerProcessor()
+    /** How much each band of the sound goes up or down, in decibels. */
+    var bands: List<Int> by equalizer::bands
+
     /** Starts as soon as half a second is there, and stays two minutes ahead at most. */
-    val engine: ExoPlayer = ExoPlayer.Builder(context)
+    val engine: ExoPlayer = ExoPlayer.Builder(context, if (preview) DefaultRenderersFactory(context) else object : DefaultRenderersFactory(context) {
+        override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean): AudioSink =
+            DefaultAudioSink.Builder(context).setAudioProcessors(arrayOf(equalizer)).setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams).build()
+    })
         .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(if (preview) 8_000 else 20_000, if (preview) 12_000 else 60_000, 500, 1_500).setPrioritizeTimeOverSizeThresholds(true).build())
         .setAudioAttributes(VIDEO_SOUND, !preview)
         .setHandleAudioBecomingNoisy(true)

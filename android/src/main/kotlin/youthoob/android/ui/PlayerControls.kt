@@ -81,6 +81,7 @@ import youthoob.android.AppState
 import youthoob.android.Watch
 import youthoob.android.player.PhonePlayer
 import youthoob.core.formatDuration
+import youthoob.shared.EqualizerPanel
 
 /** Where the video is drawn. */
 @Composable
@@ -296,6 +297,12 @@ private fun PlayerSheet(watch: Watch, state: AppState, onClose: () -> Unit) {
             }
             Text("Louder", style = MaterialTheme.typography.titleMedium)
             Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { for (more in listOf(0, 25, 50, 100, 200)) Chip("${100 + more}%", player.boost == more) { player.boost(more) } }
+            Text("Equalizer", style = MaterialTheme.typography.titleMedium)
+            EqualizerPanel(state.settings.current.bands, state::changeBands)
+            if (watch.stream?.details?.isLive == false) Row(Modifier.fillMaxWidth().clickable {
+                onClose()
+                state.chooseSection(watch)
+            }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) { Text("Repeat a part or save a clip", style = MaterialTheme.typography.titleMedium) }
             Switched("Skip silence", player.skipsSilence, player::skipSilence)
             Switched("Play in background (sound only)", state.settings.current.soundOnlyOutside) { on -> state.settings.update { it.copy(soundOnlyOutside = on, playInBackground = it.playInBackground || on) } }
             Switched("Repeat this video", loops) {

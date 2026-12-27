@@ -93,6 +93,8 @@ import youthoob.core.formatCount
 import youthoob.core.formatPublished
 import youthoob.core.formatViews
 import youthoob.core.shortAge
+import youthoob.shared.ClipPanel
+import androidx.compose.material.icons.outlined.ContentCut
 
 /** The open video, above every page. It fills the screen, or plays on in a small window that can be dragged anywhere. */
 @Composable
@@ -190,7 +192,11 @@ private fun SmallControls(state: AppState) {
 @Composable
 private fun WatchPage(watch: Watch, state: AppState) {
     val scroll = remember(watch) { androidx.compose.foundation.lazy.LazyListState() }
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize()) { Column {
+        watch.section?.let { part ->
+            val player = state.player
+            ClipPanel(part, player.duration / 1000.0, { player.position / 1000.0 }, state.clipProgress, { watch.section = it }, { state.saveClip(watch) }, { watch.section = null }, Modifier.padding(12.dp))
+        }
         LazyColumn(Modifier.fillMaxSize(), scroll, contentPadding = PaddingValues(bottom = 24.dp)) {
             if (watch.title.isNotEmpty() || watch.error == null) item("about") { About(watch, state) }
             val related = watch.page?.related.orEmpty()
@@ -204,6 +210,7 @@ private fun WatchPage(watch: Watch, state: AppState) {
             if (shorts.isNotEmpty() && !state.settings.current.hideShorts) item("shorts") { ShortsShelf(shorts, state) }
             items(related.filter { !it.isShort }.distinctBy { it.id }, key = { it.id }) { VideoCard(it, state) }
             if (watch.page == null && watch.error == null) item("loading") { Box(Modifier.fillMaxWidth().height(160.dp), Alignment.Center) { Spinner() } }
+        }
         }
         AnimatedVisibility(watch.panel != null, enter = slideInVertically(tween(240)) { it }, exit = slideOutVertically(tween(200)) { it }) {
             // Keeps what it shows while it slides away.
@@ -289,6 +296,10 @@ private fun About(watch: Watch, state: AppState) {
         if (watch.stream?.details?.isLive != true) SheetRow(Icons.Outlined.Download, "Download") {
             menu = false
             state.choosingDownload = watch.video
+        }
+        if (watch.stream?.details?.isLive == false) SheetRow(Icons.Outlined.ContentCut, "Repeat a part or save a clip") {
+            menu = false
+            state.chooseSection(watch)
         }
         SheetRow(Icons.Outlined.Description, "Description") {
             menu = false
