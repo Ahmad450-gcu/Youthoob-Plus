@@ -1,4 +1,4 @@
-package youthoob.desktop
+package youthoob.shared
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch

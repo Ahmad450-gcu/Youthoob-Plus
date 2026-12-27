@@ -34,6 +34,7 @@ import youthoob.core.Trailer
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import youthoob.core.formatSubscribers
 
 /** The pages that mix videos with other things, as on youtube.com. */
 @OptIn(ExperimentalTestApi::class)

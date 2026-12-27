@@ -93,6 +93,13 @@ import kotlinx.coroutines.withContext
 import youthoob.core.ChannelSummary
 import youthoob.core.PlaylistSummary
 import youthoob.core.VideoSummary
+import youthoob.core.ageOf
+import youthoob.core.formatCount
+import youthoob.core.formatDuration
+import youthoob.core.formatSubscribers
+import youthoob.core.formatViews
+import youthoob.core.shortAge
+import youthoob.core.statsLine
 
 @Composable
 fun VideoCard(listed: VideoSummary, state: AppState, onRemove: (() -> Unit)? = null) {

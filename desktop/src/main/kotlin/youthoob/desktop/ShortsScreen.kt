@@ -81,6 +81,7 @@ import kotlin.math.abs
 import kotlinx.coroutines.delay
 import youthoob.core.Comment
 import youthoob.core.Rating
+import youthoob.core.formatCount
 
 /** Vertical videos, one at a time. The wheel, the arrow keys, and the round buttons go to the next one. */
 @OptIn(ExperimentalComposeUiApi::class)

@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import java.awt.Desktop
 import java.io.File
 import youthoob.core.VideoDownloader
+import youthoob.core.formatSize
 
 @Composable
 fun DownloadsScreen(state: AppState) {

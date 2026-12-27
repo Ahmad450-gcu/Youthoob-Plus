@@ -85,6 +85,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.ui.text.font.FontWeight
 import youthoob.core.ChannelTab
 import youthoob.core.VideoOrder
+import youthoob.core.formatSubscribers
 
 @Composable
 fun ChannelScreen(page: Screen.ChannelPage, state: AppState) {

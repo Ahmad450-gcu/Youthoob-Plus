@@ -35,6 +35,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import youthoob.core.ageOf
+import youthoob.core.shortAge
 
 /** The parts that make the app work like youtube.com. */
 @OptIn(ExperimentalTestApi::class)

@@ -54,6 +54,8 @@ import androidx.compose.ui.unit.sp
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import youthoob.core.formatCount
+import youthoob.core.shortAge
 
 /** What can be open beside a video in place of the suggestions, which then move below it. */
 enum class SidePanel { DESCRIPTION, COMMENTS }

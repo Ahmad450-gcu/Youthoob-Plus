@@ -55,6 +55,7 @@ import coil3.request.ImageRequest
 import youthoob.core.Chapter
 import youthoob.core.Skip
 import youthoob.core.Storyboard
+import youthoob.core.formatDuration
 
 /** Room above the line for the picture, the chapter, and the time. */
 val PreviewRoom = 176.dp

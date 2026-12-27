@@ -35,6 +35,10 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import youthoob.core.Feed
 import youthoob.core.Rating
+import youthoob.core.formatDuration
+import youthoob.core.formatPublished
+import youthoob.core.formatViews
+import youthoob.core.friendlyError
 
 @OptIn(ExperimentalTestApi::class)
 class AppTest {
