@@ -5,13 +5,9 @@ import org.schabi.newpipe.extractor.downloader.Request
 import org.schabi.newpipe.extractor.downloader.Response
 import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
 import java.io.IOException
-import java.net.URI
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
-import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
-import java.util.zip.GZIPInputStream
+import youthoob.core.net.Web
+import youthoob.core.net.WebRequest
 
 internal const val USER_AGENT =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0"
@@ -22,16 +18,12 @@ private val TRACE = System.getenv("YOUTHOOB_TRACE") != null
 private const val EMPTY_PAGE = """{"contents": {}, "note": "left out so that playback can start sooner"}"""
 
 internal class HttpDownloader : Downloader() {
-    private val client = HttpClient.newBuilder()
-        .connectTimeout(Duration.ofSeconds(10))
-        .followRedirects(HttpClient.Redirect.NORMAL)
-        .build()
+    private val client = Web.client(followRedirects = true)
 
     /** Opens connections early so the first search or video does not wait for them. */
     fun warmUp() {
         for (host in listOf("www.youtube.com", "youtubei.googleapis.com")) {
-            val request = HttpRequest.newBuilder(URI.create("https://$host/generate_204")).build()
-            client.sendAsync(request, HttpResponse.BodyHandlers.discarding())
+            client.sendLater(WebRequest("https://$host/generate_204", keepBody = false))
         }
     }
 
@@ -92,38 +84,16 @@ internal class HttpDownloader : Downloader() {
     }
 
     private fun download(request: Request): Response {
-        val body = request.dataToSend()
-            ?.let(HttpRequest.BodyPublishers::ofByteArray)
-            ?: HttpRequest.BodyPublishers.noBody()
-        val builder = HttpRequest.newBuilder(URI.create(request.url()))
-            .timeout(Duration.ofSeconds(20))
-            .method(request.httpMethod(), body)
-            .setHeader("User-Agent", USER_AGENT)
-            .setHeader("Accept-Encoding", "gzip")
-        request.headers().forEach { (name, values) ->
-            values.forEachIndexed { index, value ->
-                if (index == 0) builder.setHeader(name, value) else builder.header(name, value)
-            }
-        }
-
+        val own = request.headers().flatMap { (name, values) -> values.map { name to it } }
+        val usual = listOf("User-Agent" to USER_AGENT, "Accept-Encoding" to "gzip").filter { (name, _) -> own.none { it.first.equals(name, ignoreCase = true) } }
         val started = System.nanoTime()
-        val response = client.send(builder.build(), HttpResponse.BodyHandlers.ofByteArray())
-        val isGzip = response.headers().firstValue("Content-Encoding").orElse("") == "gzip"
-        val text = (if (isGzip) GZIPInputStream(response.body().inputStream()).readBytes() else response.body()).decodeToString()
+        val reply = client.send(WebRequest(request.url(), usual + own, request.dataToSend(), request.httpMethod(), timeoutSeconds = 20))
         if (TRACE) {
             val millis = (System.nanoTime() - started) / 1_000_000
-            System.err.println("$millis ms ${request.httpMethod()} ${request.url().substringBefore('?')} ${response.body().size / 1024} KB")
+            System.err.println("$millis ms ${request.httpMethod()} ${request.url().substringBefore('?')} ${reply.bytes.size / 1024} KB")
         }
-        if (response.statusCode() == 429) {
-            throw ReCaptchaException("YouTube is rate-limiting requests", request.url())
-        }
-        return Response(
-            response.statusCode(),
-            "",
-            response.headers().map(),
-            text,
-            response.uri().toString(),
-        )
+        if (reply.status == 429) throw ReCaptchaException("YouTube is rate-limiting requests", request.url())
+        return Response(reply.status, "", reply.headers, reply.text, reply.url)
     }
 }
 

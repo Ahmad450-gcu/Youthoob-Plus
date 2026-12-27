@@ -35,6 +35,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import youthoob.core.ageOf
+import youthoob.core.shortAge
 
 /** The parts that make the app work like youtube.com. */
 @OptIn(ExperimentalTestApi::class)
@@ -82,6 +84,15 @@ class YouTubeFeaturesTest {
         assertNull(state.nextAfter(state.playing!!))
         runOnUiThread { state.back() }
         assertTrue(state.isMini) // PlaybackSession closes it, because Shorts have no mini player.
+    }
+
+    @Test
+    fun `a Short can be downloaded`() = runComposeUiTest {
+        runOnUiThread { state.openShorts(summary("x", isShort = true), listOf(summary("x", isShort = true))) }
+        val page = assertIs<Screen.Shorts>(state.screen)
+        waitUntil { page.watch?.stream != null }
+        runOnUiThread { state.downloadShort(page.watch!!) }
+        assertTrue(state.downloads.of("x")!!.video.isShort)
     }
 
     @Test

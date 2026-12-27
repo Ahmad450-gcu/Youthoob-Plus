@@ -33,7 +33,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -93,6 +92,19 @@ import kotlinx.coroutines.withContext
 import youthoob.core.ChannelSummary
 import youthoob.core.PlaylistSummary
 import youthoob.core.VideoSummary
+import youthoob.core.ageOf
+import youthoob.core.formatCount
+import youthoob.core.formatDuration
+import youthoob.core.formatSubscribers
+import youthoob.core.formatViews
+import youthoob.core.shortAge
+import youthoob.core.statsLine
+import youthoob.shared.MarkIcon
+import youthoob.shared.markIcon
+import youthoob.shared.ViewsIcon
+import youthoob.shared.NoteIcon
+import youthoob.shared.PlaylistIcon
+import youthoob.shared.ShortsMark
 
 @Composable
 fun VideoCard(listed: VideoSummary, state: AppState, onRemove: (() -> Unit)? = null) {

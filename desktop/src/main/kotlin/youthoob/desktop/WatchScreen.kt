@@ -1,5 +1,15 @@
 package youthoob.desktop
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.runtime.State
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -87,7 +97,6 @@ import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -154,6 +163,13 @@ import youthoob.core.Rating
 import youthoob.core.Subtitles
 import youthoob.core.VideoPage
 import youthoob.core.VideoSummary
+import youthoob.core.ageOf
+import youthoob.core.formatCount
+import youthoob.core.formatDuration
+import youthoob.core.formatPublished
+import youthoob.core.formatSubscribers
+import youthoob.core.formatViews
+import youthoob.shared.MarkIcon
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -235,8 +251,9 @@ fun WatchScreen(watch: Screen.Watch, state: AppState, player: PlayerController, 
                     } else if (!fullscreen && !controlsBelow && !watch.official) {
                         // Their window would lie above the menu.
                         if (controlsInReach && !player.menuOver) {
-                            OverlayControls(player, if (theater) null else videoColumn, onWheel = wheel::turn, aside = { player.carried || scroll.isScrollInProgress }) {
-                                OverVideoControls(watch, state, player, next, pointer = it)
+                            val inView = { videoHeight - with(density) { (scroll.value.toDp() - above).coerceAtLeast(0.dp) } }
+                            OverlayControls(watch, state, player, if (theater) null else videoColumn, inView, onWheel = wheel::turn, aside = { player.carried || scroll.isScrollInProgress }) { pointer, drawn ->
+                                OverVideoControls(watch, state, player, next, pointer = pointer, drawn = drawn)
                             }
                         }
                     }
@@ -282,7 +299,7 @@ fun WatchScreen(watch: Screen.Watch, state: AppState, player: PlayerController, 
         if (!fullscreen) {
             CarriedScrollbar(scroll, player, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
         } else if (watch.error == null && !watch.official) {
-            FullscreenControls(watch, state, player, next, upNext)
+            FullscreenControls(watch, state, player, next, maxHeight, upNext)
         }
     }
 }
@@ -454,10 +471,10 @@ internal fun UpNext(watch: Screen.Watch, state: AppState, next: VideoSummary?) {
 }
 
 @Composable
-private fun FullscreenControls(watch: Screen.Watch, state: AppState, player: PlayerController, next: VideoSummary?, upNext: @Composable () -> Unit) {
-    OverlayControls(player, null, hidePointer = true, onWheel = { player.changeVolume((-5 * it).toInt()) }) {
+private fun FullscreenControls(watch: Screen.Watch, state: AppState, player: PlayerController, next: VideoSummary?, height: Dp, upNext: @Composable () -> Unit) {
+    OverlayControls(watch, state, player, null, { height }, hidePointer = true, onWheel = { player.changeVolume((-5 * it).toInt()) }) { pointer, drawn ->
         upNext()
-        OverVideoControls(watch, state, player, next, fullscreen = true, pointer = it)
+        OverVideoControls(watch, state, player, next, fullscreen = true, pointer = pointer, drawn = drawn)
     }
 }
 
@@ -479,14 +496,21 @@ private fun SkipNotice(player: PlayerController) {
     }
 }
 
-/** Shows [content] over the bottom of the video when the mouse moves, and takes it away after a while. Null [width] fills the window. */
+/**
+ * Shows [content] over the bottom of the video when the mouse moves, and takes it away after a while. Null [width] fills the window.
+ * It covers all of the video that is [inView], so that the settings can open in it.
+ */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun OverlayControls(player: PlayerController, width: Dp?, hidePointer: Boolean = false, onWheel: (Float) -> Unit, aside: () -> Boolean = { false }, content: @Composable (MutableInteractionSource) -> Unit) {
+private fun OverlayControls(
+    watch: Screen.Watch, state: AppState, player: PlayerController, width: Dp?, inView: () -> Dp, hidePointer: Boolean = false, onWheel: (Float) -> Unit, aside: () -> Boolean = { false },
+    content: @Composable (pointer: MutableInteractionSource, drawn: () -> Boolean) -> Unit,
+) {
     val pointer = remember { MutableInteractionSource() }
     val hovered by pointer.collectIsHoveredAsState()
     var shown by remember { mutableStateOf(true) }
-    val stay = hovered || player.menuOpen || player.playback.paused || player.playback.ended
+    val still by remember { derivedStateOf { player.playback.paused || player.playback.ended } }
+    val stay = hovered || player.menuOpen || player.menu != null || still
     LaunchedEffect(player.controlsWanted, stay) {
         shown = true
         if (!stay) {
@@ -516,39 +540,96 @@ private fun OverlayControls(player: PlayerController, width: Dp?, hidePointer: B
     // Its window arrives a moment after the page has stopped. Until then the controls would show in their old place.
     var arrived by remember { mutableStateOf(false) }
     LaunchedEffect(away) {
+        if (away) player.menu = null
         arrived = false
         if (!away) {
             repeat(3) { withFrameNanos { } }
             arrived = true
         }
     }
+    DisposableEffect(watch) { onDispose { player.menu = null } }
     val drawn = { shown && arrived && !away }
+    // Like the place, the height changes only when the page has stopped.
+    val view = rememberUpdatedState(inView)
+    val lastHeight = remember { arrayOfNulls<Dp>(1) }
+    val height = Snapshot.withoutReadObservation { lastHeight[0].takeIf { away } ?: view.value() }.also { lastHeight[0] = it }
+    var lastMouse by remember { mutableStateOf(Offset.Unspecified) }
     Popup(places, properties = PopupProperties(focusable = false)) {
-        MaterialTheme(MaterialTheme.colorScheme.copy(onSurface = Color.White, onSurfaceVariant = Color(0xFFDDDDDD), outlineVariant = Color.White.copy(alpha = 0.3f))) {
+        // The settings are dark in every theme, as on YouTube.
+        MaterialTheme(
+            MaterialTheme.colorScheme.copy(
+                onSurface = Color.White, onSurfaceVariant = Color(0xFFDDDDDD), outlineVariant = Color.White.copy(alpha = 0.3f), surfaceContainer = PanelColor,
+            ),
+        ) {
             CompositionLocalProvider(LocalContentColor provides Color.White) {
-                Column(
-                    (if (width != null) Modifier.width(width) else Modifier.fillMaxWidth())
+                Box(
+                    (if (width != null) Modifier.width(width) else Modifier.fillMaxWidth()).height(height).clipToBounds()
                         .drawWithContent { if (drawn()) drawContent() }
                         .then(if (hidePointer && !shown) Modifier.pointerHoverIcon(PointerIcon(player.noPointer), overrideDescendants = true) else Modifier)
                         // Nobody means to press a button that is not there.
                         .onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) { event ->
-                            if (!drawn()) {
+                            state.leaveSearch()
+                            if (!drawn() && event.buttons.isPrimaryPressed) {
                                 event.changes.forEach { it.consume() }
                                 player.togglePause()
+                                if (event.awtEventOrNull?.clickCount == 2) player.toggleFullscreen()
                             }
                         }
-                        .background(
-                            Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.7f)),
-                            if (width != null) RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp) else RectangleShape,
-                        )
-                        .onPointerEvent(PointerEventType.Press) { if (it.awtEventOrNull?.clickCount == 2) player.toggleFullscreen() }
-                        .onPointerEvent(PointerEventType.Move) { player.showControls() }
-                        .onPointerEvent(PointerEventType.Scroll) { event -> onWheel(event.changes.first().scrollDelta.y) }
-                        .clickable(remember { MutableInteractionSource() }, indication = null, onClick = player::togglePause)
-                        .padding(horizontal = 12.dp),
-                ) { content(pointer) }
+                        .onPointerEvent(PointerEventType.Press) { event ->
+                            // The buttons have used their clicks already.
+                            if (!event.buttons.isPrimaryPressed || event.changes.any { it.isConsumed }) return@onPointerEvent
+                            if (player.menu != null) {
+                                player.menu = null
+                                return@onPointerEvent
+                            }
+                            // As on YouTube, the second click of a double click undoes the pause of the first.
+                            player.togglePause()
+                            if (event.awtEventOrNull?.clickCount == 2) player.toggleFullscreen()
+                        }
+                        .onPointerEvent(PointerEventType.Move) { event ->
+                            // Compose also reports a move when something changes under a still pointer.
+                            val now = event.changes.first().position
+                            if (now != lastMouse) player.showControls()
+                            lastMouse = now
+                        }
+                        .onPointerEvent(PointerEventType.Scroll) { event -> if (event.changes.none { it.isConsumed }) onWheel(event.changes.first().scrollDelta.y) },
+                    Alignment.BottomCenter,
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().wrapContentHeight(Alignment.Bottom, unbounded = true)
+                            .background(
+                                Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.7f)),
+                                if (width != null) RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp) else RectangleShape,
+                            )
+                            .padding(horizontal = 12.dp),
+                    ) { content(pointer, drawn) }
+                    SettingsPanel(watch, state, player, (height - BarHeight - 12.dp).coerceAtLeast(120.dp), Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = BarHeight))
+                }
             }
         }
+    }
+}
+
+private val PanelColor = Color(0xFF212121)
+
+/** The row of buttons with the space around it, and the line above them. */
+private val BarHeight = 72.dp
+
+/** The settings of the player, above its buttons. Opening a menu in a window of its own took a quarter of a second. */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun SettingsPanel(watch: Screen.Watch, state: AppState, player: PlayerController, maxHeight: Dp, modifier: Modifier) {
+    val part = player.menu
+    // What it shows while it fades out.
+    val last = remember { arrayOf(PlayerSetting.ALL) }
+    if (part != null) last[0] = part
+    AnimatedVisibility(part != null, modifier, enter = fadeIn(tween(90)), exit = fadeOut(tween(70))) {
+        Column(
+            Modifier.clip(RoundedCornerShape(12.dp)).background(PanelColor)
+                .onPointerEvent(PointerEventType.Press) { event -> event.changes.forEach { it.consume() } }
+                .onPointerEvent(PointerEventType.Scroll) { event -> event.changes.forEach { it.consume() } }
+                .animateContentSize(tween(140)).heightIn(max = maxHeight).verticalScroll(rememberScrollState()).padding(vertical = 8.dp).width(IntrinsicSize.Max),
+        ) { PlayerSettingsList(part ?: last[0], { player.menu = it }, watch, state, player) }
     }
 }
 
@@ -565,33 +646,38 @@ private val Dark = Color.Black.copy(alpha = 0.45f)
 /** YouTube's controls: the timeline, round buttons on the left, and one group on the right. Our speed and quality are part of it. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun OverVideoControls(watch: Screen.Watch, state: AppState, player: PlayerController, next: VideoSummary?, fullscreen: Boolean = false, pointer: MutableInteractionSource) {
-    val playback = player.playback
+private fun OverVideoControls(watch: Screen.Watch, state: AppState, player: PlayerController, next: VideoSummary?, fullscreen: Boolean = false, pointer: MutableInteractionSource, drawn: () -> Boolean) {
+    // The time changes many times a second. Only what shows it is drawn again then, and nothing while the controls are away.
+    val seen = remember { arrayOf(player.playback) }
+    val now = remember { derivedStateOf { if (drawn()) player.playback.also { seen[0] = it } else seen[0] } }
+    val paused by remember { derivedStateOf { now.value.paused } }
+    val ended by remember { derivedStateOf { now.value.ended } }
     val stream = watch.stream
     val isLive = stream?.details?.isLive == true
     val chapters = watch.page.chapters
     if (isLive) {
         Spacer(Modifier.height(24.dp))
     } else {
-        Timeline(playback.position, playback.duration, playback.buffered, chapters, player.skips, stream?.details?.storyboard, player::showControls, player::seekTo, watch.section) { watch.section = it }
+        WithTime(now) { Timeline(it.position, it.duration, it.buffered, chapters, player.skips, stream?.details?.storyboard, player::showControls, player::seekTo, watch.section) { part -> watch.section = part } }
     }
     Row(Modifier.fillMaxWidth().hovers(pointer).padding(top = 2.dp, bottom = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         ControlButton(
-            if (playback.ended) Icons.Default.Replay else if (playback.paused) Icons.Default.PlayArrow else Icons.Default.Pause,
-            if (playback.ended) "Play again" else if (playback.paused) "Play" else "Pause", Modifier.background(Dark, CircleShape), onClick = player::togglePause,
+            if (ended) Icons.Default.Replay else if (paused) Icons.Default.PlayArrow else Icons.Default.Pause,
+            if (ended) "Play again" else if (paused) "Play" else "Pause", Modifier.background(Dark, CircleShape), onClick = player::togglePause,
         )
         if (next != null) ControlButton(Icons.Default.SkipNext, "Next", Modifier.background(Dark, CircleShape)) { state.playNext(watch) }
         VolumeControl(state, player)
         Row(Modifier.height(40.dp).clip(CircleShape).background(Dark).padding(horizontal = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             if (isLive) Box(Modifier.size(8.dp).background(Color(0xFFFF0033), CircleShape))
+            val time by remember { derivedStateOf { "${formatDuration(now.value.position.toLong())} / ${formatDuration(now.value.duration.toLong())}" } }
             Text(
-                if (isLive) "Live" else "${formatDuration(playback.position.toLong())} / ${formatDuration(playback.duration.toLong())}",
+                if (isLive) "Live" else time,
                 style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false,
             )
         }
-        val chapter = chapterAt(chapters, playback.position)
+        val chapter by remember(chapters) { derivedStateOf { chapterAt(chapters, now.value.position)?.title } }
         Box(Modifier.weight(1f)) {
-            if (chapter != null) Text(chapter.title, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            chapter?.let { Text(it, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         Row(Modifier.height(40.dp).clip(CircleShape).background(Dark).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Switch(
@@ -602,13 +688,15 @@ private fun OverVideoControls(watch: Screen.Watch, state: AppState, player: Play
             if (tracks.isNotEmpty()) {
                 ControlButton(if (watch.subtitles != null) Icons.Filled.ClosedCaption else Icons.Outlined.ClosedCaption, if (watch.subtitles != null) "Subtitles on" else "Subtitles off") { state.toggleSubtitles(watch) }
             }
-            if (!isLive) SpeedPicker(player)
-            if (stream != null) {
-                Picker(
-                    player, if (stream.quality == 0) "Audio" else "${stream.quality}p", qualitiesOf(stream), { it == stream.quality }, ::qualityLabel,
-                ) { state.changeQuality(watch, it) }
+            fun toggle(part: PlayerSetting) {
+                player.menu = if (player.menu == part) null else part
             }
-            PlayerSettings(watch, state, player)
+            val speed by remember { derivedStateOf { now.value.speed } }
+            if (!isLive) WordButton(speedLabel(speed)) { toggle(PlayerSetting.SPEED) }
+            if (stream != null) {
+                WordButton(if (stream.quality == 0) "Audio" else "${stream.quality}p") { toggle(PlayerSetting.QUALITY) }
+                ControlButton(Icons.Default.Settings, "Player settings") { player.menu = if (player.menu == null) PlayerSetting.ALL else null }
+            }
             if (!fullscreen) {
                 ControlButton(Icons.Outlined.PictureInPictureAlt, "Mini player", onClick = state::minimize)
                 ControlButton(Icons.Outlined.Crop169, if (state.theater) "Default view" else "Theater mode") { state.theater = !state.theater }
@@ -617,6 +705,14 @@ private fun OverVideoControls(watch: Screen.Watch, state: AppState, player: Play
         }
     }
 }
+
+/** Draws only [content] again when the time changes. */
+@Composable
+private fun WithTime(now: State<Playback>, content: @Composable (Playback) -> Unit) = content(now.value)
+
+@Composable
+private fun WordButton(text: String, onClick: () -> Unit) =
+    TextButton(onClick, contentPadding = PaddingValues(horizontal = 10.dp)) { Text(text, color = MaterialTheme.colorScheme.onSurface) }
 
 @Composable
 private fun ControlButton(icon: ImageVector, name: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
@@ -627,7 +723,8 @@ private fun ControlButton(icon: ImageVector, name: String, modifier: Modifier = 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun VolumeControl(state: AppState, player: PlayerController) {
-    val playback = player.playback
+    val level by remember { derivedStateOf { player.playback.volume } }
+    val silent by remember { derivedStateOf { player.playback.muted || player.playback.volume == 0 } }
     val pointer = remember { MutableInteractionSource() }
     val hovered by pointer.collectIsHoveredAsState()
     var volume by remember { mutableStateOf<Float?>(null) }
@@ -639,11 +736,10 @@ private fun VolumeControl(state: AppState, player: PlayerController) {
             },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val silent = playback.muted || playback.volume == 0
         ControlButton(if (silent) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp, if (silent) "Unmute" else "Mute", onClick = player::toggleMute)
         if (hovered || volume != null) {
             ThinSlider(
-                value = volume ?: playback.volume.toFloat(),
+                value = volume ?: level.toFloat(),
                 onValueChange = {
                     volume = it
                     player.setVolume(it.toInt())
@@ -658,74 +754,79 @@ private fun VolumeControl(state: AppState, player: PlayerController) {
     }
 }
 
-private enum class PlayerSetting { SUBTITLES, SPEED, QUALITY, SOUND }
+enum class PlayerSetting { ALL, SUBTITLES, SPEED, QUALITY, SOUND }
 
 /** The gear, where people who know YouTube look for speed, quality, and subtitles. */
 @Composable
 private fun PlayerSettings(watch: Screen.Watch, state: AppState, player: PlayerController) {
-    var open by remember { mutableStateOf(false) }
-    var part by remember(open) { mutableStateOf<PlayerSetting?>(null) }
-    val stream = watch.stream ?: return
-    val live = stream.details.isLive
-    DisposableEffect(open) {
-        player.menuOpen = open
+    var part by remember { mutableStateOf<PlayerSetting?>(null) }
+    if (watch.stream == null) return
+    DisposableEffect(part != null) {
+        player.menuOpen = part != null
         onDispose { player.menuOpen = false }
     }
     Box {
-        ControlButton(Icons.Default.Settings, "Player settings") { open = true }
-        DropdownMenu(open, { open = false }, shape = RoundedCornerShape(12.dp)) {
-            @Composable
-            fun row(name: String, value: String, icon: ImageVector, target: PlayerSetting) = DropdownMenuItem(
-                { Text(name, Modifier.widthIn(min = 130.dp), style = MaterialTheme.typography.bodyMedium) }, { part = target }, leadingIcon = { Icon(icon, null) },
-                trailingIcon = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(value, style = MaterialTheme.typography.bodySmall)
-                        Icon(Icons.Default.ChevronRight, null)
-                    }
-                },
-            )
-            @Composable
-            fun <T> choices(title: String, options: List<T>, current: T, label: (T) -> String, onPick: (T) -> Unit) {
-                DropdownMenuItem({ Text(title, style = MaterialTheme.typography.titleSmall) }, { part = null }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") })
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                options.forEach { option ->
-                    DropdownMenuItem({ Text(label(option), style = MaterialTheme.typography.bodyMedium) }, {
-                        open = false
-                        onPick(option)
-                    }, leadingIcon = { if (option == current) Icon(Icons.Default.Check, "Chosen") })
-                }
+        ControlButton(Icons.Default.Settings, "Player settings") { part = PlayerSetting.ALL }
+        DropdownMenu(part != null, { part = null }, shape = RoundedCornerShape(12.dp)) { part?.let { PlayerSettingsList(it, { next -> part = next }, watch, state, player) } }
+    }
+}
+
+/** One [part] of the settings. [onPart] opens another, or closes them with null. */
+@Composable
+private fun PlayerSettingsList(part: PlayerSetting, onPart: (PlayerSetting?) -> Unit, watch: Screen.Watch, state: AppState, player: PlayerController) {
+    val stream = watch.stream ?: return
+    val live = stream.details.isLive
+    val speed by remember { derivedStateOf { player.playback.speed } }
+    @Composable
+    fun row(name: String, value: String, icon: ImageVector, target: PlayerSetting) = DropdownMenuItem(
+        { Text(name, Modifier.widthIn(min = 130.dp), style = MaterialTheme.typography.bodyMedium) }, { onPart(target) }, leadingIcon = { Icon(icon, null) },
+        trailingIcon = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(value, style = MaterialTheme.typography.bodySmall)
+                Icon(Icons.Default.ChevronRight, null)
             }
-            val tracks = stream.details.subtitles
-            when (part) {
-                null -> {
-                    if (tracks.isNotEmpty()) row("Subtitles/CC", watch.subtitles?.name ?: "Off", Icons.Outlined.ClosedCaption, PlayerSetting.SUBTITLES)
-                    if (!live) row("Playback speed", if (player.playback.speed == 1.0) "Normal" else speedLabel(player.playback.speed), Icons.Outlined.Speed, PlayerSetting.SPEED)
-                    row("Audio tools", if (state.settings.current.sound.isPlain) "Off" else "On", Icons.Outlined.GraphicEq, PlayerSetting.SOUND)
-                    row("Quality", if (stream.quality == 0) "Audio" else qualityLabel(stream.quality), Icons.Outlined.Tune, PlayerSetting.QUALITY)
-                    @Composable
-                    fun action(name: String, icon: ImageVector, act: () -> Unit) = DropdownMenuItem({ Text(name, style = MaterialTheme.typography.bodyMedium) }, {
-                        open = false
-                        act()
-                    }, leadingIcon = { Icon(icon, null) })
-                    if (!live) action("Repeat or save a part", Icons.Outlined.ContentCut) { state.toggleSection(watch, player.playback.position, player.playback.duration) }
-                    if (stream.quality > 0) action("Save a screenshot", Icons.Outlined.PhotoCamera) { state.saveScreenshot(watch, player) }
-                }
-                PlayerSetting.SOUND -> {
-                    DropdownMenuItem({ Text("Audio tools", style = MaterialTheme.typography.titleSmall) }, { part = null }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") })
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    SoundTools(state.settings, live, player.playback.saved)
-                }
-                PlayerSetting.SUBTITLES -> choices<Subtitles?>(
-                    "Subtitles/CC", listOf(null) + tracks, watch.subtitles, { track -> track?.let { it.name + if (it.automatic) " (automatic)" else "" } ?: "Off" },
-                ) { state.pickSubtitles(watch, it) }
-                PlayerSetting.SPEED -> {
-                    DropdownMenuItem({ Text("Playback speed", style = MaterialTheme.typography.titleSmall) }, { part = null }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") })
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    SpeedPanel(player.playback.speed, player::setSpeed, fastest = if (player.isOfficial) 2.0 else 4.0)
-                }
-                PlayerSetting.QUALITY -> choices("Quality", qualitiesOf(stream), stream.quality, ::qualityLabel) { state.changeQuality(watch, it) }
-            }
+        },
+    )
+    @Composable
+    fun <T> choices(title: String, options: List<T>, current: T, label: (T) -> String, onPick: (T) -> Unit) {
+        DropdownMenuItem({ Text(title, style = MaterialTheme.typography.titleSmall) }, { onPart(PlayerSetting.ALL) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") })
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        options.forEach { option ->
+            DropdownMenuItem({ Text(label(option), style = MaterialTheme.typography.bodyMedium) }, {
+                onPart(null)
+                onPick(option)
+            }, leadingIcon = { if (option == current) Icon(Icons.Default.Check, "Chosen") })
         }
+    }
+    val tracks = stream.details.subtitles
+    when (part) {
+        PlayerSetting.ALL -> {
+            if (tracks.isNotEmpty()) row("Subtitles/CC", watch.subtitles?.name ?: "Off", Icons.Outlined.ClosedCaption, PlayerSetting.SUBTITLES)
+            if (!live) row("Playback speed", if (speed == 1.0) "Normal" else speedLabel(speed), Icons.Outlined.Speed, PlayerSetting.SPEED)
+            row("Audio tools", if (state.settings.current.sound.isPlain) "Off" else "On", Icons.Outlined.GraphicEq, PlayerSetting.SOUND)
+            row("Quality", if (stream.quality == 0) "Audio" else qualityLabel(stream.quality), Icons.Outlined.Tune, PlayerSetting.QUALITY)
+            @Composable
+            fun action(name: String, icon: ImageVector, act: () -> Unit) = DropdownMenuItem({ Text(name, style = MaterialTheme.typography.bodyMedium) }, {
+                onPart(null)
+                act()
+            }, leadingIcon = { Icon(icon, null) })
+            if (!live) action("Repeat or save a part", Icons.Outlined.ContentCut) { state.toggleSection(watch, player.playback.position, player.playback.duration) }
+            if (stream.quality > 0) action("Save a screenshot", Icons.Outlined.PhotoCamera) { state.saveScreenshot(watch, player) }
+        }
+        PlayerSetting.SOUND -> {
+            DropdownMenuItem({ Text("Audio tools", style = MaterialTheme.typography.titleSmall) }, { onPart(PlayerSetting.ALL) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") })
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            SoundTools(state.settings, live, player.playback.saved)
+        }
+        PlayerSetting.SUBTITLES -> choices<Subtitles?>(
+            "Subtitles/CC", listOf(null) + tracks, watch.subtitles, { track -> track?.let { it.name + if (it.automatic) " (automatic)" else "" } ?: "Off" },
+        ) { state.pickSubtitles(watch, it) }
+        PlayerSetting.SPEED -> {
+            DropdownMenuItem({ Text("Playback speed", style = MaterialTheme.typography.titleSmall) }, { onPart(PlayerSetting.ALL) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") })
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            SpeedPanel(speed, player::setSpeed, fastest = if (player.isOfficial) 2.0 else 4.0)
+        }
+        PlayerSetting.QUALITY -> choices("Quality", qualitiesOf(stream), stream.quality, ::qualityLabel) { state.changeQuality(watch, it) }
     }
 }
 

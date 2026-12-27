@@ -9,6 +9,9 @@ plugins {
     id("org.jetbrains.compose")
 }
 
+// Also part of the Android app.
+kotlin.sourceSets.main { kotlin.srcDir(rootProject.file("shared/kotlin")) }
+
 dependencies {
     implementation(project(":windows"))
     implementation(compose.desktop.currentOs)
@@ -77,6 +80,7 @@ val packTools by tasks.registering(Sync::class) {
         into("mpv")
     }
     from(rootProject.files("LICENSE", "THIRD-PARTY.md"))
+    from("splash")
 }
 tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(packTools) }
 
@@ -85,6 +89,8 @@ compose.desktop {
         mainClass = "youthoob.desktop.MainKt"
         // The simpler compiler gets the code fast much sooner, which matters more here than the last bit of speed.
         jvmArgs("-Xmx512m", "-XX:TieredStopAtLevel=1")
+        // Java shows this picture before it loads anything else, and takes it away when the window opens.
+        jvmArgs("-splash:\$APPDIR/resources/splash.png")
         buildTypes.release {
             proguard.isEnabled = false
             // Runs the app once while packaging and saves its loaded Java classes, so that it opens faster.

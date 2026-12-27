@@ -1,5 +1,7 @@
 package youthoob.desktop
 
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.DownloadDone
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.animation.core.Animatable
@@ -81,6 +83,7 @@ import kotlin.math.abs
 import kotlinx.coroutines.delay
 import youthoob.core.Comment
 import youthoob.core.Rating
+import youthoob.core.formatCount
 
 /** Vertical videos, one at a time. The wheel, the arrow keys, and the round buttons go to the next one. */
 @OptIn(ExperimentalComposeUiApi::class)
@@ -223,6 +226,12 @@ private fun Actions(page: Screen.Shorts, watch: Screen.Watch, state: AppState, m
             if (page.showsComments) state.loadComments(watch)
         }
         action(Icons.Outlined.BookmarkBorder, "Save", "Save") { state.chooseSaving(watch.videoId) }
+        val saved = state.downloads.of(watch.videoId)
+        action(if (saved?.done == true) Icons.Outlined.DownloadDone else Icons.Outlined.Download, "Download", when {
+            saved == null || saved.error != null -> "Download"
+            saved.done -> "Saved"
+            else -> "${(saved.progress * 100).toInt()}%"
+        }) { if (saved == null || saved.error != null) state.downloadShort(watch) else state.openDownloads() }
         action(Icons.AutoMirrored.Outlined.Reply, "Share", "Share") { state.copyLink(watch.videoId) }
     }
 }

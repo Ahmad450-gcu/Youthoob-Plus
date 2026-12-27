@@ -1,5 +1,8 @@
 package youthoob.desktop
 
+import youthoob.shared.DownloadPlaylist
+import youthoob.shared.Download
+import youthoob.shared.Downloads
 import youthoob.core.AccountOwner
 import youthoob.core.HomeTopic
 import androidx.compose.ui.geometry.Rect
@@ -70,6 +73,10 @@ import youthoob.core.VideoSource
 import youthoob.core.VideoSummary
 import youthoob.core.VideoTrack
 import youthoob.core.WatchReporter
+import youthoob.core.formatDuration
+import youthoob.core.friendlyError
+import youthoob.shared.ChannelBook
+import youthoob.shared.WatchTracker
 
 sealed interface Screen {
     data object SettingsPage : Screen
@@ -417,6 +424,9 @@ class AppState(
     fun openSettings() {
         if (screen != Screen.SettingsPage) history.add(Screen.SettingsPage)
     }
+
+    /** The playlist that Downloads shows, or null for everything. */
+    var downloadPlaylist by mutableStateOf<DownloadPlaylist?>(null)
 
     fun openDownloads() {
         if (screen != Screen.DownloadsPage) history.add(Screen.DownloadsPage)
@@ -833,6 +843,12 @@ class AppState(
 
     fun saveForLater(video: VideoSummary) = edit("Saved to Watch later") { actions.setSavedForLater(video.id, true) }
 
+    fun downloadShort(watch: Screen.Watch) {
+        if (watch.stream == null) return
+        download(watch, settings.current.quality)
+        toast = "Downloading. See Downloads in the menu."
+    }
+
     fun downloadLater(video: VideoSummary) {
         downloads.start(video, settings.current.quality)
         toast = "Downloading. See Downloads in the menu."
@@ -1006,6 +1022,7 @@ class AppState(
         val watch = watch(videoId, summary, when (val from = screen) {
             is Screen.PlaylistPage -> from.videos.toList()
             is Screen.FeedPage -> if (from.feed.isPlaylist) from.videos.toList() else playing?.queue.orEmpty()
+            is Screen.DownloadsPage -> downloadPlaylist?.let { list -> downloads.videosOf(list).map { it.video } } ?: playing?.queue.orEmpty()
             is Screen.Watch -> from.queue
             else -> playing?.queue.orEmpty()
         })
@@ -1020,6 +1037,7 @@ class AppState(
     private fun listTitle(screen: Screen) = when (screen) {
         is Screen.PlaylistPage -> (screen.playlist?.title ?: screen.opened.title)
         is Screen.FeedPage -> screen.feed.title.takeIf { screen.feed.isPlaylist }
+        is Screen.DownloadsPage -> downloadPlaylist?.name
         else -> null
     }
 

@@ -1,5 +1,6 @@
 package youthoob.desktop
 
+import youthoob.shared.AppUpdates
 import androidx.compose.ui.layout.layout
 import youthoob.core.ChannelTab
 import youthoob.core.HomeTopic
@@ -329,7 +330,7 @@ fun Centered(content: @Composable () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(state: AppState) {
+fun SettingsScreen(state: AppState, updates: AppUpdates? = null) {
     val store = state.settings
     val settings = store.current
     Column(
@@ -432,6 +433,11 @@ fun SettingsScreen(state: AppState) {
         SectionTitle("Browsing")
         SwitchRow("Hide Shorts", "Removes Shorts from feeds, search results, and related videos.", settings.hideShorts) { on ->
             store.update { it.copy(hideShorts = on) }
+        }
+
+        if (updates != null) {
+            SectionTitle("Version")
+            VersionRow(updates)
         }
     }
 }

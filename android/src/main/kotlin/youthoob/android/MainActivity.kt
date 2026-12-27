@@ -1,0 +1,224 @@
+package youthoob.android
+
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import youthoob.shared.Splash
+import youthoob.android.ui.UpdateNotice
+import youthoob.android.ui.DownloadSheet
+import youthoob.android.ui.DownloadsScreen
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.AccountCircle
+import youthoob.shared.ShortsIcon
+import youthoob.shared.ShortsMark
+import youthoob.shared.SubscriptionsIcon
+import android.app.PictureInPictureParams
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.graphics.Color.TRANSPARENT
+import android.os.Bundle
+import android.util.Rational
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Subscriptions
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import youthoob.android.ui.AppTheme
+import youthoob.android.ui.ChannelPicture
+import youthoob.android.ui.ChannelScreen
+import youthoob.android.ui.FeedScreen
+import youthoob.android.ui.HomeScreen
+import youthoob.android.ui.NAVIGATION
+import youthoob.android.ui.PlaylistScreen
+import youthoob.android.ui.ResultsScreen
+import youthoob.android.ui.SearchScreen
+import youthoob.android.ui.SettingsScreen
+import youthoob.android.ui.ShortsScreen
+import youthoob.android.ui.SignInScreen
+import youthoob.android.ui.SubscriptionsScreen
+import youthoob.android.ui.WatchLayer
+import youthoob.android.ui.YouScreen
+import youthoob.android.ui.isDark
+
+class MainActivity : ComponentActivity() {
+    private val state get() = (application as YouthoobApp).state
+    private var splash by mutableStateOf(false)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Only when the app is really starting, and not for someone who opens a link.
+        splash = savedInstanceState == null && intent.action == Intent.ACTION_MAIN && !shown
+        shown = true
+        if (!splash) window.setBackgroundDrawableResource(R.color.splash)
+        if (savedInstanceState == null) openFrom(intent)
+        setContent {
+            val dark = isDark(state.settings.current)
+            LaunchedEffect(dark, splash) {
+                val style = if (dark || splash) SystemBarStyle.dark(TRANSPARENT) else SystemBarStyle.light(TRANSPARENT, TRANSPARENT)
+                enableEdgeToEdge(style, style)
+            }
+            ScreenRules()
+            AppTheme(state.settings.current) { CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+                App(state)
+                if (splash) Splash {
+                    splash = false
+                    window.setBackgroundDrawableResource(R.color.splash)
+                }
+            } }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openFrom(intent)
+    }
+
+    private companion object {
+        /** False until the app has opened once since it was started. */
+        var shown = false
+    }
+
+    /** Opens a link that another app gave to this one. */
+    private fun openFrom(intent: Intent) {
+        val text = if (intent.action == Intent.ACTION_SEND) intent.getStringExtra(Intent.EXTRA_TEXT) else intent.dataString.takeIf { intent.action == Intent.ACTION_VIEW }
+        text?.let(state::openLink)
+    }
+
+    /** Turns the screen for full screen, hides the bars there, and keeps the screen on while a video plays. */
+    @Composable
+    private fun ScreenRules() {
+        val full = state.fullscreen
+        val sideways = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val upright = state.player.shape < 1
+        LaunchedEffect(full, state.expanded, upright) {
+            requestedOrientation = when {
+                state.inPictureInPicture -> return@LaunchedEffect
+                full && !upright -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            }
+        }
+        LaunchedEffect(full, sideways) {
+            val bars = WindowCompat.getInsetsController(window, window.decorView)
+            bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (full) bars.hide(WindowInsetsCompat.Type.systemBars()) else bars.show(WindowInsetsCompat.Type.systemBars())
+        }
+        LaunchedEffect(state.player.playing) {
+            if (state.player.playing) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    /** Leaving the app while a video plays puts it in a small window over the other apps. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (state.watch == null || !state.player.playing || !state.settings.current.playInBackground || state.settings.current.soundOnlyOutside) return
+        val shape = state.player.shape.coerceIn(0.45f, 2.3f)
+        runCatching { enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational((shape * 1000).toInt(), 1000)).build()) }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        state.inPictureInPicture = isInPictureInPictureMode
+        if (isInPictureInPictureMode) return
+        // The user closed the small window, rather than coming back to the app.
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) state.player.engine.pause() else state.expanded = state.watch != null
+    }
+
+    override fun onStart() {
+        super.onStart()
+        state.player.wantPicture(true)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (state.watch != null && state.settings.current.playInBackground) state.player.wantPicture(false) else state.player.engine.pause()
+    }
+}
+
+@Composable
+private fun App(state: AppState) {
+    val whole = state.watch != null && (state.fullscreen || state.inPictureInPicture)
+    BackHandler(state.searching || state.fullscreen || !state.atStart || state.expanded) { if (state.searching) state.searching = false else state.back() }
+    Box(Modifier.fillMaxSize().background(if (whole) androidx.compose.ui.graphics.Color.Black else MaterialTheme.colorScheme.background).then(if (whole) Modifier else Modifier.systemBarsPadding())) {
+        if (!whole) Column(Modifier.fillMaxSize()) {
+            if (state.page !is Page.Shorts) UpdateNotice(state)
+            Box(Modifier.weight(1f)) { key(state.page) { PageContent(state.page, state) } }
+            Navigation(state)
+        }
+        WatchLayer(state)
+        if (state.searching) SearchScreen(state)
+        state.choosingDownload?.let { DownloadSheet(it, state) }
+    }
+}
+
+@Composable
+private fun PageContent(page: Page, state: AppState) = when (page) {
+    is Page.Home -> HomeScreen(page, state)
+    is Page.Shorts -> ShortsScreen(page, state)
+    is Page.Subscriptions -> SubscriptionsScreen(page, state)
+    is Page.You -> YouScreen(page, state)
+    is Page.Feed -> FeedScreen(page, state)
+    is Page.Search -> ResultsScreen(page, state)
+    is Page.ChannelPage -> ChannelScreen(page, state)
+    is Page.Playlist -> PlaylistScreen(page, state)
+    Page.Settings -> SettingsScreen(state)
+    Page.Downloads -> DownloadsScreen(state)
+    Page.SignIn -> SignInScreen(state)
+}
+
+@Composable
+private fun Navigation(state: AppState) = Column {
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    Row(Modifier.fillMaxWidth().height(NAVIGATION).background(MaterialTheme.colorScheme.background)) {
+        for (tab in Tab.entries) {
+            if (tab == Tab.SHORTS && state.settings.current.hideShorts) continue
+            val on = state.tab == tab
+            Column(Modifier.weight(1f).fillMaxSize().clickable { state.open(tab) }, Arrangement.Center, Alignment.CenterHorizontally) {
+                val size = Modifier.size(24.dp)
+                when (tab) {
+                    Tab.HOME -> Icon(if (on) Icons.Filled.Home else Icons.Outlined.Home, null, size)
+                    Tab.SHORTS -> Icon(if (on) ShortsMark else ShortsIcon, null, size)
+                    Tab.SUBSCRIPTIONS -> Icon(if (on) Icons.Filled.Subscriptions else SubscriptionsIcon, null, size)
+                    Tab.YOU -> if (state.owner?.pictureUrl != null) ChannelPicture(state.owner?.pictureUrl, "", 24.dp, if (on) Modifier.border(1.dp, MaterialTheme.colorScheme.onBackground, CircleShape) else Modifier) else Icon(if (on) Icons.Filled.AccountCircle else Icons.Outlined.AccountCircle, null, size)
+                }
+                Text(tab.title, style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+}

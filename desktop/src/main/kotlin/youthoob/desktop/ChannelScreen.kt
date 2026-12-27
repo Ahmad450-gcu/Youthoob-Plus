@@ -81,10 +81,14 @@ import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.ui.text.font.FontWeight
 import youthoob.core.ChannelTab
 import youthoob.core.VideoOrder
+import youthoob.core.formatSubscribers
+import youthoob.shared.MarkIcon
+import youthoob.shared.VideosIcon
+import youthoob.shared.PeopleIcon
+import youthoob.shared.SearchIcon
 
 @Composable
 fun ChannelScreen(page: Screen.ChannelPage, state: AppState) {

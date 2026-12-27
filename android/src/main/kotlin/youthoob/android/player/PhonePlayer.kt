@@ -1,0 +1,213 @@
+package youthoob.android.player
+
+import androidx.media3.datasource.DefaultDataSource
+import java.io.File
+import android.content.ComponentName
+import android.content.Context
+import android.media.audiofx.LoudnessEnhancer
+import android.net.Uri
+import android.view.TextureView
+import androidx.annotation.OptIn
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.MergingMediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import okhttp3.OkHttpClient
+import youthoob.core.PlayableStream
+import youthoob.core.VideoSummary
+
+/** The one player of the app. Its values can be read by the screens, which then follow them. */
+@OptIn(UnstableApi::class)
+class PhonePlayer(private val context: Context, http: OkHttpClient) {
+    private val pieces = PiecesDataSource.Factory(OkHttpDataSource.Factory(http))
+
+    /** Starts as soon as half a second is there, and stays two minutes ahead at most. */
+    val engine: ExoPlayer = ExoPlayer.Builder(context)
+        .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(20_000, 60_000, 500, 1_500).setPrioritizeTimeOverSizeThresholds(true).build())
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+        .setHandleAudioBecomingNoisy(true)
+        .setWakeMode(C.WAKE_MODE_NETWORK)
+        .setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000)
+        .build()
+
+    var playing by mutableStateOf(false)
+        private set
+    var waiting by mutableStateOf(false)
+        private set
+    var ended by mutableStateOf(false)
+        private set
+    var hasPicture by mutableStateOf(false)
+        private set
+    /** Width divided by height. */
+    var shape by mutableFloatStateOf(16f / 9)
+        private set
+    var speed by mutableFloatStateOf(1f)
+        private set
+    var position by mutableLongStateOf(0)
+        private set
+    var duration by mutableLongStateOf(0)
+        private set
+    var buffered by mutableLongStateOf(0)
+        private set
+    var skipsSilence by mutableStateOf(false)
+        private set
+    /** Extra loudness in percent. */
+    var boost by mutableStateOf(0)
+        private set
+
+    var onStarted: () -> Unit = {}
+    var onEnded: () -> Unit = {}
+    var onFailed: (PlaybackException) -> Unit = {}
+
+    private var louder: LoudnessEnhancer? = null
+    private var controller: Any? = null
+
+    init {
+        engine.addListener(object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) {
+                playing = player.playWhenReady && player.playbackState != Player.STATE_ENDED
+                waiting = player.playbackState == Player.STATE_BUFFERING
+                speed = player.playbackParameters.speed
+                refresh()
+                val over = player.playbackState == Player.STATE_ENDED
+                if (over && !ended) {
+                    ended = true
+                    onEnded()
+                } else {
+                    ended = over
+                }
+            }
+
+            override fun onRenderedFirstFrame() {
+                if (!hasPicture) onStarted()
+                hasPicture = true
+            }
+
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (videoSize.height > 0) shape = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+            }
+
+            override fun onPlayerError(error: PlaybackException) = onFailed(error)
+
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                louder?.release()
+                louder = null
+                applyBoost()
+            }
+        })
+    }
+
+    /** Reads the time. Called often while it is on screen. */
+    fun refresh() {
+        position = engine.currentPosition.coerceAtLeast(0)
+        duration = engine.duration.takeIf { it != C.TIME_UNSET } ?: 0
+        buffered = engine.bufferedPosition
+    }
+
+    fun play(stream: PlayableStream, video: VideoSummary, from: Long = C.TIME_UNSET) {
+        ended = false
+        engine.setMediaSource(sourceOf(stream, video), from)
+        engine.prepare()
+        engine.play()
+        startService()
+    }
+
+    /** Clears the last video at once, so that it cannot be seen or heard while the next one is found. */
+    fun clear() {
+        engine.stop()
+        engine.clearMediaItems()
+        hasPicture = false
+        position = 0
+        duration = 0
+        buffered = 0
+    }
+
+    private fun sourceOf(stream: PlayableStream, video: VideoSummary): MediaSource {
+        val about = MediaMetadata.Builder().setTitle(video.title.ifEmpty { stream.details.title }).setArtist(video.channel.ifEmpty { stream.details.channel })
+            .setArtworkUri(Uri.parse("https://i.ytimg.com/vi/${stream.details.id}/hqdefault.jpg")).build()
+        fun item(url: String) = MediaItem.Builder().setUri(url).setMediaId(stream.details.id).setMediaMetadata(about).build()
+        return when (stream) {
+            is PlayableStream.Direct -> if (stream.videoUrl.startsWith("/")) {
+                ProgressiveMediaSource.Factory(DefaultDataSource.Factory(context)).createMediaSource(item(Uri.fromFile(File(stream.videoUrl)).toString()))
+            } else {
+                val picture = ProgressiveMediaSource.Factory(pieces).createMediaSource(item(stream.videoUrl))
+                val sound = stream.audioUrl?.let { ProgressiveMediaSource.Factory(pieces).createMediaSource(item(it)) }
+                if (sound == null) picture else MergingMediaSource(picture, sound)
+            }
+            is PlayableStream.Hls -> {
+                engine.trackSelectionParameters = engine.trackSelectionParameters.buildUpon().setMaxVideoSize(Int.MAX_VALUE, stream.quality.coerceAtLeast(144)).build()
+                HlsMediaSource.Factory(pieces).setAllowChunklessPreparation(true).createMediaSource(item(stream.details.hlsUrl!!))
+            }
+        }
+    }
+
+    /** The system then keeps the app alive, and shows the controls. */
+    private fun startService() {
+        if (controller == null) controller = MediaController.Builder(context, SessionToken(context, ComponentName(context, PlaybackService::class.java))).buildAsync()
+    }
+
+    fun toggle() = if (ended) replay() else if (engine.playWhenReady) engine.pause() else engine.play()
+
+    fun replay() {
+        engine.seekTo(0)
+        engine.play()
+    }
+
+    fun seekTo(millis: Long) {
+        engine.seekTo(millis.coerceIn(0, duration.takeIf { it > 0 } ?: Long.MAX_VALUE))
+        refresh()
+    }
+
+    fun changeSpeed(value: Float) = engine.setPlaybackSpeed(value)
+
+    fun repeats(on: Boolean) {
+        engine.repeatMode = if (on) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+    }
+
+    fun skipSilence(on: Boolean) {
+        skipsSilence = on
+        engine.skipSilenceEnabled = on
+    }
+
+    fun boost(percent: Int) {
+        boost = percent
+        applyBoost()
+    }
+
+    private fun applyBoost() {
+        val id = engine.audioSessionId
+        if (id == C.AUDIO_SESSION_ID_UNSET || boost == 0 && louder == null) return
+        runCatching {
+            val tool = louder ?: LoudnessEnhancer(id).also { louder = it }
+            // Twice as loud is about 6 decibels.
+            tool.setTargetGain((2000 * kotlin.math.log10(1 + boost / 100f)).toInt())
+            tool.enabled = boost > 0
+        }
+    }
+
+    fun showOn(view: TextureView) = engine.setVideoTextureView(view)
+    fun hideFrom(view: TextureView) = engine.clearVideoTextureView(view)
+
+    /** Without a screen to show it on, downloading the picture would waste mobile data. */
+    fun wantPicture(on: Boolean) {
+        engine.trackSelectionParameters = engine.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !on).build()
+    }
+}

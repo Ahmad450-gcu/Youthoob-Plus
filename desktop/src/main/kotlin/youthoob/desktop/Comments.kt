@@ -32,7 +32,6 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +55,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import youthoob.core.Comment
+import youthoob.core.formatCount
+import youthoob.core.shortAge
 
 @Composable
 fun Comments(list: CommentList, state: AppState, watch: Screen.Watch, onTime: (Long) -> Unit) {

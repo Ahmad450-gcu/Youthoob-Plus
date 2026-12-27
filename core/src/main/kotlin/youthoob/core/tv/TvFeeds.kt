@@ -165,7 +165,7 @@ private fun channelIdIn(tab: JsonObject): String? {
     val places = listOf("browseId", "params").flatMap { link.findAll(it) }.filterIsInstance<JsonPrimitive>().map { it.content } + listOfNotNull(tab.text("tabIdentifier"))
     return places.firstNotNullOfOrNull { CHANNEL_ID.find(it)?.value }
         ?: places.firstNotNullOfOrNull { place ->
-            val plain = runCatching { Base64.getUrlDecoder().decode(URLDecoder.decode(place, Charsets.UTF_8).trimEnd('=')) }.getOrNull()
+            val plain = runCatching { Base64.getUrlDecoder().decode(URLDecoder.decode(place, "UTF-8").trimEnd('=')) }.getOrNull()
             plain?.let { CHANNEL_ID.find(it.toString(Charsets.ISO_8859_1))?.value }
         }
 }

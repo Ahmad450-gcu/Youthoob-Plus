@@ -3,24 +3,22 @@ package youthoob.core
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
-import java.net.URI
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
-import java.time.Duration
 import kotlin.coroutines.cancellation.CancellationException
+import youthoob.core.net.Web
+import youthoob.core.net.WebRequest
 
 /** Saves videos as ordinary MP4 files, or only their sound as M4A. */
 class VideoDownloader(private val loader: VideoLoader) {
-    private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()
+    private val http = Web.client()
 
     /**
      * Writes the video to [target] and returns its quality, or 0 for sound only. [quality] 0 asks for sound only.
+     * Unfinished files stay in [work].
      * [onProgress] gets a number from 0 to 1, and stops the download by returning false.
      */
-    fun download(videoId: String, quality: Int, target: File, onProgress: (Float) -> Boolean): Int {
+    fun download(videoId: String, quality: Int, target: File, work: File? = target.parentFile, onProgress: (Float) -> Boolean): Int {
         var links = links(videoId, quality)
-        val parts = links.urls.indices.map { File(target.parentFile, "${target.name}.part$it") }
+        val parts = links.urls.indices.map { File(work, "${target.name}.part$it") }
         try {
             val sizes = links.urls.map(::sizeOf)
             val total = sizes.sum().coerceAtLeast(1)
@@ -49,7 +47,8 @@ class VideoDownloader(private val loader: VideoLoader) {
             }
             if (parts.size == 2) Mp4Joiner.join(parts[0], parts[1], target) else {
                 target.delete()
-                if (!parts[0].renameTo(target)) throw IOException("The file could not be saved.")
+                // Renaming works only inside one drive.
+                if (!parts[0].renameTo(target)) parts[0].copyTo(target, overwrite = true)
             }
             onProgress(1f)
             return links.quality
@@ -76,21 +75,21 @@ class VideoDownloader(private val loader: VideoLoader) {
 
     private fun sizeOf(url: String): Long {
         Regex("[?&]clen=(\\d+)").find(url)?.let { return it.groupValues[1].toLong() }
-        val response = http.send(request(url, 0, 1), HttpResponse.BodyHandlers.discarding())
-        return response.headers().firstValue("Content-Range").orElse("").substringAfter('/', "").toLongOrNull()
-            ?: throw IOException("YouTube refused the download (error ${response.statusCode()}).")
+        val response = http.send(request(url, 0, 1, keepBody = false))
+        return response.header("Content-Range").orEmpty().substringAfter('/', "").toLongOrNull()
+            ?: throw IOException("YouTube refused the download (error ${response.status}).")
     }
 
     /** Asking for a few megabytes at a time matters: YouTube slows down anyone who asks for a whole file. */
     private fun piece(url: String, from: Long, to: Long): ByteArray {
-        val response = http.send(request(url, from, to), HttpResponse.BodyHandlers.ofByteArray())
-        val bytes = response.body()
-        if (response.statusCode() != 206 || bytes.size.toLong() != to - from + 1) throw IOException("YouTube refused the download (error ${response.statusCode()}).")
+        val response = http.send(request(url, from, to))
+        val bytes = response.bytes
+        if (response.status != 206 || bytes.size.toLong() != to - from + 1) throw IOException("YouTube refused the download (error ${response.status}).")
         return bytes
     }
 
-    private fun request(url: String, from: Long, to: Long) =
-        HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(60)).header("Range", "bytes=$from-$to").build()
+    private fun request(url: String, from: Long, to: Long, keepBody: Boolean = true) =
+        WebRequest(url, listOf("Range" to "bytes=$from-$to"), timeoutSeconds = 60, keepBody = keepBody)
 
     companion object {
         private const val PIECE = 4L * 1024 * 1024

@@ -25,7 +25,7 @@ The previous full run passed 18 of 20. Both failures were at the seek step, befo
 2. **About one load in five gives refused links.** In 42 loads, 9 returned HTTP 403 past the start of the stream. It varies by load, not by video. Waiting 12 seconds or changing quality did not help. HLS from the same load worked 9 of 9 times; reloading worked 8 of 9. `StreamResolver` checks for this and switches to HLS.
 3. **Give the player a one-quality HLS playlist.** Separate audio and video playlists stopped livestreams from starting. YouTube's full playlist took about twice as long to open.
 4. **HLS starts slower.** It took 7 to 9 seconds in three of the four HLS cases in the final run.
-5. **Kids' videos need a fallback.** NewPipe Extractor 0.27.2 failed on both kids' videos tried. yt-dlp works on Windows but takes about 9 seconds to start. **Android needs its own answer.**
+5. **Kids' videos need a fallback.** NewPipe Extractor 0.27.2 failed on both kids' videos tried. yt-dlp works on Windows but takes about 9 seconds to start. On Android, `KidsLoader` in `core` does it.
 6. **Use YouTube's quality label, not pixel height.** They differ for vertical and ultra-wide videos.
 
 ## Not tested
@@ -45,7 +45,13 @@ Build with `gradlew :prototype:installDist`, then:
 
 Set `YOUADS_MPV` to the mpv program, and `YOUADS_YTDLP` to the yt-dlp command with parts separated by `;`.
 
-## Remaining for M0
+## On an Android phone
 
-- Play the 20 videos on an Android phone
-- Solve kids' videos on Android
+Tested on 27 December 2026 with the release build on an OPPO CPH2239 (Android 11, 4 GB of memory). Each video was opened once and watched for about 2 seconds, without seeking.
+
+| Measure | Result |
+|---|---|
+| Videos playing | 19 of 20. The other, a news livestream, has been made private |
+| Tap to first picture, median | 1.7 s |
+| Tap to first picture, range | 0.9 to 5.0 s |
+| Home while scrolling, 95 of 100 frames within | 15 to 20 ms |

@@ -6,6 +6,7 @@ import youthoob.core.WatchReport
 import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import youthoob.shared.WatchTracker
 
 class WatchTrackerTest {
     private val sent = mutableListOf<String>()

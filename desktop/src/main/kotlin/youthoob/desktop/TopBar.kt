@@ -1,5 +1,6 @@
 package youthoob.desktop
 
+import youthoob.shared.AppMark
 import coil3.compose.AsyncImage
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.layout.ContentScale
@@ -12,7 +13,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.input.key.key
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -44,7 +44,6 @@ import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -89,6 +88,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import kotlinx.coroutines.delay
 import youthoob.core.Feed
+import youthoob.shared.SearchIcon
 
 /** The bar at the top, with the search box in the middle, as on youtube.com. */
 @Composable
@@ -141,8 +141,7 @@ fun MenuAndLogo(state: AppState, onMenu: (() -> Unit)?) {
         Modifier.clip(RoundedCornerShape(8.dp)).clickable { state.openFeed(Feed.HOME) }.padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val accent = accentColor(state.settings.current.accent)
-        Image(remember(accent) { AppIcon(accent) }, null, Modifier.size(26.dp))
+        AppMark(31.dp, accentColor(state.settings.current.accent))
         Spacer(Modifier.width(6.dp))
         Text("Youthoob", style = MaterialTheme.typography.titleLarge, letterSpacing = (-0.6).sp)
         Text("+", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge)

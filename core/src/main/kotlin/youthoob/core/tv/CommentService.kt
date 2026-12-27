@@ -8,22 +8,19 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import java.io.IOException
-import java.net.URI
 import java.net.URLEncoder
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
-import java.time.Duration
+import youthoob.core.net.Web
+import youthoob.core.net.WebRequest
 
 /** Google's official service for comments and playlists. See https://developers.google.com/youtube/v3/docs/commentThreads/insert. */
 class CommentService internal constructor(private val base: String) {
     constructor() : this("https://www.googleapis.com/youtube/v3")
 
-    private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()
+    private val http = Web.client()
 
     /** The name of the user's own channel. Asking also shows whether the service accepts [token]. */
     fun channelName(token: String): String? {
-        val channel = (send(request("/channels?part=snippet&mine=true", token).GET().build())["items"] as? JsonArray)?.firstOrNull() as? JsonObject
+        val channel = (send("/channels?part=snippet&mine=true", token)["items"] as? JsonArray)?.firstOrNull() as? JsonObject
         return (channel?.get("snippet") as? JsonObject)?.text("title")
     }
 
@@ -41,7 +38,7 @@ class CommentService internal constructor(private val base: String) {
             }
         }
         val path = if (replyTo != null) "/comments?part=snippet" else "/commentThreads?part=snippet"
-        return send(request(path, token).POST(HttpRequest.BodyPublishers.ofString(body.toString())).build()).text("id")
+        return send(path, token, body).text("id")
     }
 
     /** Returns the new playlist's ID. See https://developers.google.com/youtube/v3/docs/playlists/insert. */
@@ -50,7 +47,7 @@ class CommentService internal constructor(private val base: String) {
             putJsonObject("snippet") { put("title", title) }
             putJsonObject("status") { put("privacyStatus", if (isPrivate) "private" else "public") }
         }
-        val reply = send(request("/playlists?part=snippet,status", token).POST(HttpRequest.BodyPublishers.ofString(body.toString())).build())
+        val reply = send("/playlists?part=snippet,status", token, body)
         return reply.text("id") ?: throw IOException("Google sent an incomplete answer.")
     }
 
@@ -64,20 +61,18 @@ class CommentService internal constructor(private val base: String) {
                 }
             }
         }
-        send(request("/playlistItems?part=snippet", token).POST(HttpRequest.BodyPublishers.ofString(body.toString())).build())
+        send("/playlistItems?part=snippet", token, body)
     }
 
     fun deletePlaylist(token: String, playlistId: String) {
-        send(request("/playlists?id=${URLEncoder.encode(playlistId, Charsets.UTF_8)}", token).DELETE().build())
+        send("/playlists?id=${URLEncoder.encode(playlistId, "UTF-8")}", token, method = "DELETE")
     }
 
-    private fun request(path: String, token: String) = HttpRequest.newBuilder(URI.create(base + path))
-        .timeout(Duration.ofSeconds(20)).header("Authorization", "Bearer $token").header("Content-Type", "application/json")
-
-    private fun send(request: HttpRequest): JsonObject {
-        val reply = http.send(request, HttpResponse.BodyHandlers.ofString())
-        val json = runCatching { Json.parseToJsonElement(reply.body()).jsonObject }.getOrDefault(JsonObject(emptyMap()))
-        if (reply.statusCode() in 200..299) return json
+    private fun send(path: String, token: String, body: JsonObject? = null, method: String = if (body == null) "GET" else "POST"): JsonObject {
+        val headers = listOf("Authorization" to "Bearer $token", "Content-Type" to "application/json")
+        val reply = http.send(WebRequest(base + path, headers, body?.toString()?.toByteArray(), method, timeoutSeconds = 20))
+        val json = runCatching { Json.parseToJsonElement(reply.text).jsonObject }.getOrDefault(JsonObject(emptyMap()))
+        if (reply.status in 200..299) return json
         val error = json["error"] as? JsonObject
         val reason = ((error?.get("errors") as? JsonArray)?.firstOrNull() as? JsonObject)?.text("reason")
         val message = when (reason) {
@@ -86,7 +81,7 @@ class CommentService internal constructor(private val base: String) {
             "commentsDisabled" -> "Comments are turned off for this video."
             else -> error?.text("message").orEmpty().replace(Regex("<[^>]*>"), "").ifEmpty { "YouTube did not accept this." }
         }
-        throw CommentRefused(reply.statusCode(), reason.orEmpty(), message)
+        throw CommentRefused(reply.status, reason.orEmpty(), message)
     }
 }
 

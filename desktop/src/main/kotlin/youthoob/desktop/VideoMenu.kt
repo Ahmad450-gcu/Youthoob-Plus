@@ -45,7 +45,6 @@ import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.WatchLater
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -165,7 +164,7 @@ private val TopLeft = object : PopupPositionProvider {
 }
 
 @Composable
-private fun Card(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Dialog(onDismissRequest = onClose, properties = DialogProperties()) {
+internal fun Card(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Dialog(onDismissRequest = onClose, properties = DialogProperties()) {
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
         Column(Modifier.background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(12.dp)).padding(24.dp)) {
             Text(title, Modifier.padding(bottom = 16.dp), style = MaterialTheme.typography.titleLarge)

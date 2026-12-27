@@ -1,14 +1,16 @@
 # Youthoob+ architecture
 
-How the Windows app is built today, and what the Android app will reuse. The features and targets are in [PRD.md](PRD.md).
+How the Windows and Android apps are built. The features and targets are in [PRD.md](PRD.md).
 
 ## Parts
 
 | Module | What it does | Used on Android? |
 |---|---|---|
-| `core` | Finds videos and gets playable links from YouTube | Meant to be. Not tried there yet. |
+| `core` | Finds videos and gets playable links from YouTube | Yes |
 | `windows` | Controls the mpv player, passes on livestream lists, and runs yt-dlp as a backup and keeps it up to date, and shows YouTube's own player | No |
-| `desktop` | The Windows app: screens, settings, player controls | Partly. The screens use Compose, which also runs on Android. |
+| `desktop` | The Windows app: screens, settings, player controls | No. Android has its own screens. |
+| `shared` | Source files that both apps compile: channel pictures, watch reports, icons | Yes |
+| `android` | The Android app: screens for a phone, and playback with Media3 | Yes |
 | `prototype` | Command-line tools for checking that YouTube still works | No |
 
 There is no server. The app talks directly to YouTube.
@@ -57,6 +59,18 @@ Resting the mouse on a video for a quarter of a second starts the search for lin
 - Subtitles are downloaded when chosen, saved as `current.vtt`, and handed to mpv.
 - When a video ends, the next one starts after 5 seconds unless autoplay is off. In a playlist, that is the playlist's next video.
 
+## The Android app
+
+- **One player:** `PhonePlayer` holds the only ExoPlayer. `PlaybackService` lends it to the system, which shows the controls in the notification and on the lock screen, and keeps the video playing in the background. The picture is not downloaded there.
+- **Pieces:** `PiecesDataSource` asks for 2 MB at a time, because YouTube slows down open-ended requests.
+- **Quality:** `PhoneTracks` offers only what the phone's hardware can decode. "Auto" picks the short side of the screen, up to 1080p.
+- **Web requests** go through `Web`. Windows uses Java's own client and Android OkHttp, since Android lacks Java's.
+- **Backup:** `KidsLoader` works on Android. yt-dlp does not run there, so it is left out.
+- **Sign-in** is the same as on Windows. It is stored encrypted, with a key that never leaves the phone's key store.
+- **Video page:** `WatchLayer` lies above every page and moves one video between the full page and the small window.
+- **Layout:** sizes were measured on m.youtube.com, signed out, at 360 dp. The phone's own font size still applies.
+- **Speed:** measure only the release build. On the test phone, the debug build needs 14 seconds to open and the release build 1.1 to 1.2.
+
 ## Feeds and Google sign-in
 
 - `TvFeeds` asks YouTube for feeds the way its TV website does, because only that version accepts a sign-in by code. Signed-out viewers get no home feed from YouTube, so the app mixes public topics.
@@ -71,6 +85,8 @@ Resting the mouse on a video for a quarter of a second starts the search for lin
 
 ## Downloads
 
+- `Downloads` in `shared` keeps the list for both apps. Android saves to `Movies/Youthoob+` and `Music/Youthoob+`, and `DownloadService` keeps the app alive meanwhile.
+- Playlists of saved videos are in `downloads.json` too. They hold video IDs only, so deleting a playlist keeps its videos.
 - `VideoDownloader` saves the picture and the sound in pieces of 4 MB, one download at a time. After a refusal it gets new links and goes on from the same place.
 - `Mp4Joiner` puts both into one MP4 file without changing their quality. Windows' own player can open it.
 - Files go to `Videos\Youthoob+`. Livestreams cannot be saved, and only formats that fit in an MP4 file are offered.
@@ -89,6 +105,8 @@ Every 15 minutes while signed in, the app loads the Subscriptions feed and compa
 | The app handles all keys and mouse input, not mpv | Works the same in and out of full screen, whichever part has the focus |
 | Full screen removes the window's frame through Windows itself | Compose's own full-screen mode ends when the controls open their window |
 | Menus open in their own windows | The video is a native window that would cover them |
+| The player's settings are part of the window with the controls, which covers the whole video | A window of its own took 190 to 280 ms to open, and its opening animation changed the size of that window for every picture |
+| All other menus only fade in (`DropdownMenu`) | The same: Material's menu grows, and each step changed the size of its window |
 | Those windows get a background that is almost, but not fully, see-through (`PopupMouse`) | Windows lets the mouse through fully see-through windows, so the page below reacted instead of the menu |
 | Rows and cards use `hovers` and `clickableRow` (`HoverLight.kt`) instead of Compose's own hovering | Compose sometimes sends no "enter" or "exit" when the mouse goes straight to a neighbour. Over the video, which another program draws, no events come at all, so `HoverWatch` also looks where the mouse is. |
 | `-XX:TieredStopAtLevel=1` | Java gets fast sooner, so the first scroll after opening has fewer long stalls |
@@ -109,6 +127,13 @@ YouTube sometimes refuses an internet connection for a while ("Sign in to confir
 - **Not allowed there:** some owners only allow youtube.com. The app then offers to open the video in the browser.
 - **Broken links during a video** are renewed once before that.
 - **Signing in** only affects the feed, account buttons, and history. Videos are always loaded without the account, to protect it.
+
+**Splash:** something shows before the app has loaded, and `Splash` (shared) goes on from exactly that picture, while the first page loads below it. On Windows, Java shows `splash.png` (about 0.4 s after the click, when the window takes 4 s or more). On Android it is the background of the window, or the system's own splash from Android 12 on. A link opens without it. The mark stands still until the first pictures of the app come quickly, because movement would stutter before that, and everything that the animation needs is drawn all but invisibly meanwhile. Touches and clicks go through to the page.
+
+`AppUpdates` (shared) looks for a newer version of the app twice a day among the GitHub releases. A release counts only if it has a file for this kind of device (`.exe` or `.apk`), so a release needs that ending and a tag such as `v1.2.0`. The download goes on where it stopped, and is used only if GitHub's checksum fits.
+
+- **Windows:** `update.cmd` waits until the app has closed, runs the installer, and opens the new version.
+- **Android:** Android's own installer asks the user. It refuses a file that is signed with another key, so every release must use the same one, and a higher version.
 
 `BackupUpdater` looks for a new yt-dlp on GitHub once a day. It puts it next to the app's data, and uses it only if its checksum is right and it starts.
 
@@ -158,8 +183,6 @@ Measured on the development laptop (Ryzen 5 PRO 2500U), December 2026.
 - Creating playlists on a real account: YouTube refused it through the TV sign-in (error 400, "Precondition check failed"; five other client types gave "invalid argument"). It now goes through Google's official service (`CommentAccount`), which needs the user's one-time setup. Tested only against stand-ins
 - "Not interested" on a real account: tested only against stand-ins
 - Posting a comment: tested against a stand-in for Google's service, not yet with a real comment
-- Kids' videos on Android: `KidsLoader` should work there, but has not been tried
-- Automatic updates of the app itself. Only yt-dlp is updated.
 
 ## Sizes of the Home page
 

@@ -1,0 +1,499 @@
+package youthoob.android.ui
+
+import youthoob.shared.AppMark
+import youthoob.core.ChannelTab
+import youthoob.core.VideoOrder
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
+import youthoob.shared.SearchIcon
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.NorthWest
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import kotlinx.coroutines.delay
+import youthoob.android.AppState
+import youthoob.android.Page
+import youthoob.android.ThemeChoice
+import youthoob.core.ChannelMark
+import youthoob.core.Feed
+import youthoob.core.formatSubscribers
+
+@Composable
+private fun MainBar(state: AppState, title: String? = null, settings: Boolean = false) {
+    Row(Modifier.fillMaxWidth().height(48.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (title == null) {
+            AppMark(29.dp, MaterialTheme.colorScheme.primary)
+            Text(buildAnnotatedString {
+                append("Youthoob")
+                withStyle(SpanStyle(MaterialTheme.colorScheme.primary)) { append("+") }
+            }, Modifier.padding(start = 4.dp), style = MaterialTheme.typography.headlineSmall)
+        } else Text(title, style = MaterialTheme.typography.headlineSmall)
+        Spacer(Modifier.weight(1f))
+        IconButton({ state.searching = true }) { Icon(SearchIcon, "Search", Modifier.size(24.dp)) }
+        if (settings) IconButton({ state.go(Page.Settings) }) { Icon(Icons.Outlined.Settings, "Settings") }
+    }
+}
+
+@Composable
+fun Chip(text: String, chosen: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        Modifier.height(32.dp).clip(RoundedCornerShape(8.dp)).background(if (chosen) colors.onBackground else colors.surfaceVariant).clickable(onClick = onClick).padding(horizontal = 12.dp),
+        Alignment.Center,
+    ) { Text(text, color = if (chosen) colors.background else colors.onBackground, style = MaterialTheme.typography.labelLarge) }
+}
+
+@Composable
+fun HomeScreen(page: Page.Home, state: AppState) {
+    LaunchedEffect(page) { state.startHome() }
+    Column(Modifier.fillMaxSize()) {
+        MainBar(state)
+        LazyRow(Modifier.height(48.dp), contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            item { Chip("All", state.topic == null) { state.choose(null) } }
+            items(state.topics, key = { it.title }) { Chip(it.title, state.topic == it) { state.choose(it) } }
+        }
+        val topic = state.topic
+        if (topic != null) EndlessList(state.listOf(topic), state)
+        else EndlessList(page.list, state, insertAt = 1, insert = { if (state.shelf.isNotEmpty() && !state.settings.current.hideShorts) ShortsShelf(state.shelf, state) })
+    }
+}
+
+@Composable
+fun SubscriptionsScreen(page: Page.Subscriptions, state: AppState) {
+    LaunchedEffect(page) { state.loadOwnLists() }
+    Column(Modifier.fillMaxSize()) {
+        MainBar(state)
+        EndlessList(page.list, state) {
+            if (state.subscriptions.isNotEmpty()) item("channels") {
+                LazyRow(contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)) {
+                    items(state.subscriptions, key = { it.id }) {
+                        Column(Modifier.width(72.dp).clip(RoundedCornerShape(8.dp)).clickable { state.openChannel(it.id, it.name) }.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            ChannelPicture(it.avatarUrl, it.name, 56.dp)
+                            Text(it.name, Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun YouScreen(page: Page.You, state: AppState) {
+    LaunchedEffect(page) { state.loadOwnLists() }
+    Column(Modifier.fillMaxSize()) {
+        MainBar(state, "", settings = true)
+        if (!state.signedIn) {
+            DownloadsLink(state)
+            SignInPrompt(state)
+            return
+        }
+        LaunchedEffect(page.history) { state.start(page.history) }
+        val muted = MaterialTheme.colorScheme.onSurfaceVariant
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+            item {
+                Row(Modifier.fillMaxWidth().clickable { state.openOwnChannel() }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ChannelPicture(state.owner?.pictureUrl, state.owner?.name.orEmpty(), 72.dp)
+                    Column(Modifier.padding(start = 16.dp)) {
+                        Text(state.owner?.name.orEmpty(), style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(listOfNotNull(state.owner?.handle, "View channel").joinToString(" • "), color = muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            item {
+                Heading("History") { state.openFeed(Feed.HISTORY) }
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(state.videosIn(page.history.entries).take(20), key = { it.id }) {
+                        Column(Modifier.width(150.dp).clickable { state.openVideo(it) }) {
+                            Thumbnail(it, Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)))
+                            Text(it.title, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(it.channel, color = muted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+            item {
+                Heading("Playlists", null)
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(state.playlists, key = { it.id }) {
+                        Column(Modifier.width(150.dp).clickable { state.openPlaylist(it) }) {
+                            PlaylistPicture(it, Modifier.fillMaxWidth())
+                            Text(it.title, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+            item {
+                Spacer(Modifier.height(16.dp))
+                DownloadsLink(state)
+                for (feed in listOf(Feed.WATCH_LATER, Feed.LIKED)) Text(feed.title, Modifier.fillMaxWidth().clickable { state.openFeed(feed) }.padding(16.dp), style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DownloadsLink(state: AppState) = Row(Modifier.fillMaxWidth().clickable { state.go(Page.Downloads) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Icon(Icons.Outlined.Download, null, Modifier.size(24.dp))
+    Text("Downloads", Modifier.padding(start = 16.dp), style = MaterialTheme.typography.bodyLarge)
+}
+
+@Composable
+private fun Heading(text: String, viewAll: (() -> Unit)?) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+        if (viewAll != null) Text("View all", Modifier.clip(CircleShape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape).clickable(onClick = viewAll).padding(horizontal = 12.dp, vertical = 7.dp), style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable
+fun FeedScreen(page: Page.Feed, state: AppState) = Column(Modifier.fillMaxSize()) {
+    BackBar(page.title, state)
+    EndlessList(page.list, state, small = true)
+}
+
+@Composable
+fun PlaylistScreen(page: Page.Playlist, state: AppState) = Column(Modifier.fillMaxSize()) {
+    val about = page.list.details ?: page.summary
+    val context = LocalContext.current
+    val dark = isDark(state.settings.current)
+    val tint = about.color?.let(::colorOf)?.let { if (dark) lerp(it, Color.Black, 0.35f) else lerp(it, Color.White, 0.6f) } ?: MaterialTheme.colorScheme.surfaceVariant
+    fun play(shuffled: Boolean) {
+        val videos = state.videosIn(page.list.entries).let { if (shuffled) it.shuffled() else it }
+        videos.firstOrNull()?.let { state.openVideo(it, videos) }
+    }
+    Column(Modifier.background(tint)) { BackBar("", state) { IconButton({ state.searching = true }) { Icon(SearchIcon, "Search", Modifier.size(24.dp)) } } }
+    EndlessList(page.list, state, small = true, onOpen = { state.openVideo(it, state.videosIn(page.list.entries)) }) {
+        item("about") {
+            val muted = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
+            Column(Modifier.background(Brush.verticalGradient(listOf(tint, MaterialTheme.colorScheme.background))).padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 8.dp)) {
+                AsyncImage(about.thumbnailUrl, null, Modifier.fillMaxWidth().aspectRatio(16f / 9).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentScale = ContentScale.Crop)
+                Text(about.title, Modifier.padding(top = 16.dp), style = MaterialTheme.typography.headlineMedium)
+                if (about.channel.isNotBlank()) Row(Modifier.padding(top = 5.dp).clickable { state.openChannel(about.channelId, about.channel) }, verticalAlignment = Alignment.CenterVertically) {
+                    ChannelPicture(about.channelAvatarUrl, about.channel, 24.dp)
+                    Text(about.channel, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodySmall)
+                }
+                val facts = listOfNotNull("Playlist", about.videoCount?.let { "$it videos" }, about.views?.let { "%,d views".format(java.util.Locale.US, it) }).joinToString(" • ")
+                Text(facts, Modifier.padding(top = 6.dp), color = muted, style = MaterialTheme.typography.bodySmall)
+                Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp)) {
+                    PillButton("Play all", { play(false) }, Modifier.weight(1f), strong = true, height = 40.dp) { Icon(Icons.Default.PlayArrow, null, Modifier.size(24.dp)) }
+                    for ((icon, name, action) in listOf(Triple(Icons.Default.Shuffle, "Shuffle") { play(true) }, Triple(ShareIcon, "Share") { state.shareLink(context, "https://www.youtube.com/playlist?list=${about.id}") })) {
+                        Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.1f)).clickable(onClick = action), Alignment.Center) { Icon(icon, name, Modifier.size(24.dp)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ResultsScreen(page: Page.Search, state: AppState) = Column(Modifier.fillMaxSize()) {
+    var filters by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton({ state.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+        Row(Modifier.weight(1f).padding(end = 12.dp).height(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).clickable { state.searching = true }.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(page.query, Modifier.weight(1f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (page.list.filters.isNotEmpty()) IconButton({ filters = true }, Modifier.size(48.dp, 32.dp)) { Icon(FilterIcon, "Filters", Modifier.size(24.dp)) }
+        }
+    }
+    EndlessList(page.list, state)
+    if (filters) Sheet({ filters = false }) {
+        Text("Search filters", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.headlineSmall)
+        for (group in page.list.filters) {
+            Text(group.title, Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp), style = MaterialTheme.typography.titleSmall)
+            FlowRow(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+                for (filter in group.filters) if (filter.code != null || filter.chosen) Chip(filter.title, filter.chosen) {
+                    filters = false
+                    filter.code?.let { state.filter(page, it) }
+                }
+            }
+        }
+    }
+}
+
+/** Typing a search, with suggestions. */
+@Composable
+fun SearchScreen(state: AppState) {
+    val start = (state.page as? Page.Search)?.query.orEmpty()
+    var text by remember { mutableStateOf(TextFieldValue(start, TextRange(start.length))) }
+    var suggestions by remember { mutableStateOf(emptyList<String>()) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(text.text) {
+        if (text.text.isBlank()) suggestions = emptyList() else {
+            delay(150)
+            suggestions = state.suggestions(text.text)
+        }
+    }
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton({ state.searching = false }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            Row(Modifier.weight(1f).padding(end = 12.dp).height(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    if (text.text.isEmpty()) Text("Search or paste a link", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    BasicTextField(
+                        text, { text = it }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true, cursorBrush = SolidColor(MaterialTheme.colorScheme.onBackground),
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onBackground),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { state.search(text.text) }),
+                    )
+                }
+                if (text.text.isNotEmpty()) IconButton({ text = TextFieldValue() }) { Icon(Icons.Default.Close, "Clear", Modifier.size(18.dp)) }
+            }
+        }
+        LazyColumn {
+            items(suggestions) { words ->
+                Row(Modifier.fillMaxWidth().clickable { state.search(words) }.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(SearchIcon, null, Modifier.size(20.dp))
+                    Text(words, Modifier.weight(1f).padding(start = 20.dp), style = MaterialTheme.typography.bodyLarge)
+                    IconButton({ text = TextFieldValue("$words ", TextRange(words.length + 1)) }) { Icon(Icons.Outlined.NorthWest, "Edit", Modifier.size(18.dp)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ChannelScreen(page: Page.ChannelPage, state: AppState) = Column(Modifier.fillMaxSize()) {
+    val channel = page.channel
+    BackBar(channel?.summary?.name ?: page.name, state) { IconButton({ state.searching = true }) { Icon(SearchIcon, "Search", Modifier.size(24.dp)) } }
+    if (channel == null) {
+        page.error?.let { Problem(it) { state.loadChannel(page) } } ?: Box(Modifier.fillMaxSize(), Alignment.Center) { Spinner() }
+        return@Column
+    }
+    val list = page.lists[page.tab] ?: return@Column Message("This channel has nothing to show.")
+    val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    var about by remember { mutableStateOf(false) }
+    val row = remember { LazyListState() }
+    EndlessList(list, state, small = true) {
+        item("header") {
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                channel.bannerUrl?.let { AsyncImage(it, null, Modifier.fillMaxWidth().aspectRatio(6.2f).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop) }
+                Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ChannelPicture(channel.summary.avatarUrl, channel.summary.name, 72.dp)
+                    Column(Modifier.padding(start = 16.dp)) {
+                        ChannelName(channel.summary.name, if (channel.verified && channel.summary.mark == ChannelMark.NONE) ChannelMark.VERIFIED else channel.summary.mark, MaterialTheme.typography.headlineMedium, large = true)
+                        channel.summary.handle?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
+                        Text(listOfNotNull(channel.summary.subscribers?.let { "${formatSubscribers(it)} subscribers" }, channel.videoCount?.let { "${formatSubscribers(it)} videos" }).joinToString(" • "), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp).clickable { about = true }) {
+                    val words = channel.summary.description.lineSequence().firstOrNull { it.isNotBlank() } ?: "More about this channel"
+                    Text(words, Modifier.weight(1f, fill = false), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Clip)
+                    Text(" ...more", style = MaterialTheme.typography.labelMedium)
+                }
+                channel.link?.let { link ->
+                    Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Link, null, Modifier.size(16.dp), tint = LINK)
+                        Text(link.address, Modifier.weight(1f, fill = false).padding(start = 4.dp).clickable { state.openOutside(context, link.url) }, color = LINK, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        channel.moreLinks?.let { Text(" $it", Modifier.clickable { about = true }, style = MaterialTheme.typography.labelMedium) }
+                    }
+                }
+                SubscribeButton(page.subscribed, { state.subscribe(page, it) }, Modifier.padding(top = 12.dp, bottom = 12.dp).fillMaxWidth(), height = 40.dp)
+            }
+        }
+        stickyHeader("tabs") {
+            Column(Modifier.background(colors.background)) {
+                LazyRow(state = row, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                    items(page.lists.keys.sortedBy { channel.tabs.keys.indexOf(it) }) { tab ->
+                        val chosen = tab == page.tab
+                        Column(Modifier.width(IntrinsicSize.Max).clickable { page.tab = tab }.padding(horizontal = 12.dp)) {
+                            Text(tab.title, Modifier.padding(top = 14.dp, bottom = 10.dp), color = if (chosen) colors.onBackground else colors.onSurfaceVariant, style = MaterialTheme.typography.titleMedium)
+                            Box(Modifier.fillMaxWidth().height(2.dp).clip(CircleShape).background(if (chosen) colors.onBackground else Color.Transparent))
+                        }
+                    }
+                }
+                HorizontalDivider(color = colors.outlineVariant)
+            }
+        }
+        val orders = list.filters.firstOrNull()?.filters.orEmpty()
+        if (orders.isNotEmpty()) item("orders") {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
+                for (order in orders) Chip(order.title, order.chosen) { order.code?.let { state.sort(page, it) } }
+            }
+        } else if (page.tab == ChannelTab.VIDEOS || page.tab == ChannelTab.SHORTS) item("orders") {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
+                for (order in VideoOrder.entries) Chip(order.title, order == (page.orders[page.tab] ?: VideoOrder.LATEST)) { state.sort(page, order) }
+            }
+        } else item("gap") { Spacer(Modifier.height(8.dp)) }
+    }
+    if (about) Sheet({ about = false }) {
+        var facts by remember { mutableStateOf<youthoob.core.ChannelAbout?>(null) }
+        LaunchedEffect(Unit) { facts = state.aboutOf(channel) }
+        Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(14.dp)) {
+            Text(channel.summary.name, style = MaterialTheme.typography.headlineSmall)
+            val text = (facts?.description ?: channel.summary.description).trim()
+            if (text.isNotEmpty()) Text(text, style = MaterialTheme.typography.bodyMedium)
+            val now = facts
+            if (now == null) Spinner() else {
+                for (link in now.links) Column(Modifier.fillMaxWidth().clickable { state.openOutside(context, link.url) }) {
+                    Text(link.title, style = MaterialTheme.typography.bodyMedium)
+                    Text(link.address, color = LINK, style = MaterialTheme.typography.bodyMedium)
+                }
+                Text("More info", style = MaterialTheme.typography.titleLarge)
+                for (fact in listOfNotNull(now.address, now.country, now.joined, now.subscribers, now.videos, now.views)) Text(fact, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}
+
+private val LINK = Color(0xFF3EA6FF)
+
+@Composable
+fun SettingsScreen(state: AppState) = Column(Modifier.fillMaxSize()) {
+    BackBar("Settings", state)
+    val now = state.settings.current
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
+        Part("Theme")
+        for (theme in ThemeChoice.entries) Choice(theme.title, now.theme == theme) { state.settings.update { it.copy(theme = theme) } }
+        Part("Color")
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp)) {
+            for ((name, rgb) in AccentColors) Box(
+                Modifier.size(34.dp).clip(CircleShape).background(colorOf(rgb)).border(if (now.accent == rgb) 3.dp else 0.dp, if (now.accent == rgb) MaterialTheme.colorScheme.onBackground else Color.Transparent, CircleShape)
+                    .clickable(onClickLabel = name) { state.settings.update { it.copy(accent = rgb) } },
+            )
+        }
+        Part("Playing")
+        Option("Autoplay the next video", null, now.autoplay) { on -> state.settings.update { it.copy(autoplay = on) } }
+        Option("Keep playing outside the app", "Goes on while the screen is off or you use another app", now.playInBackground) { on -> state.settings.update { it.copy(playInBackground = on) } }
+        if (now.playInBackground) Option("Play in background (sound only)", "The Home button keeps the sound playing without the small window. Pause it from your notifications.", now.soundOnlyOutside) { on ->
+            state.settings.update { it.copy(soundOnlyOutside = on) }
+        }
+        Option("Skip sponsors", "Uses times that viewers sent to SponsorBlock", now.skipSponsors) { on -> state.settings.update { it.copy(skipSponsors = on) } }
+        Option("Show dislikes", "Estimates by Return YouTube Dislike", now.showDislikes) { on -> state.settings.update { it.copy(showDislikes = on) } }
+        Option("Hide Shorts", null, now.hideShorts) { on -> state.settings.update { it.copy(hideShorts = on) } }
+        Part("Account")
+        if (state.signedIn) {
+            Option("Tell YouTube what you watch", "Lets your Home feed learn, and fills your history", now.reportWatching) { on -> state.settings.update { it.copy(reportWatching = on) } }
+            Text("Sign out", Modifier.fillMaxWidth().clickable { state.signOut() }.padding(16.dp), style = MaterialTheme.typography.bodyLarge)
+        } else Text("Sign in with Google", Modifier.fillMaxWidth().clickable { state.go(Page.SignIn) }.padding(16.dp), style = MaterialTheme.typography.bodyLarge)
+        Part("Version")
+        VersionRow(state)
+    }
+}
+
+@Composable
+private fun Part(text: String) = Text(text, Modifier.padding(start = 16.dp, top = 20.dp, bottom = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleSmall)
+
+@Composable
+private fun Choice(text: String, chosen: Boolean, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    RadioButton(chosen, onClick)
+    Text(text, style = MaterialTheme.typography.bodyLarge)
+}
+
+@Composable
+private fun Option(text: String, about: String?, on: Boolean, onChange: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().clickable { onChange(!on) }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+        Text(text, style = MaterialTheme.typography.bodyLarge)
+        if (about != null) Text(about, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+    }
+    Switch(on, onChange)
+}
+
+@Composable
+fun SignInScreen(state: AppState) = Column(Modifier.fillMaxSize()) {
+    BackBar("Sign in", state)
+    var attempt by remember { mutableIntStateOf(0) }
+    // Stops asking Google as soon as the user leaves this screen.
+    LaunchedEffect(attempt) { state.signIn() }
+    val context = LocalContext.current
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
+        val code = state.signInCode
+        val error = state.signInError
+        when {
+            error != null -> Problem(error) { attempt++ }
+            code == null -> CircularProgressIndicator(Modifier.padding(40.dp))
+            else -> {
+                Text("Enter this code on Google's page:", style = MaterialTheme.typography.bodyLarge)
+                Text(code.userCode, Modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 24.dp, vertical = 14.dp), fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                PillButton("Copy code and open Google", {
+                    state.copy(code.userCode)
+                    state.openOutside(context, code.pageUrl)
+                }, strong = true, height = 44.dp)
+                Text("After you approve it there, come back here.", color = muted)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Text("Waiting for you to approve it", Modifier.padding(start = 10.dp), color = muted)
+                }
+            }
+        }
+        for (note in listOf(
+            "Your password stays on Google's page. This app never sees it.",
+            "Google does not approve of other apps signing in this way and could restrict the account.",
+            "While you are signed in, YouTube is told what you watch here. You can switch that off in Settings.",
+            "Google's page will say you are signing in to YouTube on a TV.",
+        )) Text(note, Modifier.fillMaxWidth(), color = muted, style = MaterialTheme.typography.bodySmall)
+    }
+}

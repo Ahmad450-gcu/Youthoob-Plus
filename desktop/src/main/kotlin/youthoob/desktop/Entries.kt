@@ -63,6 +63,9 @@ import youthoob.core.Post
 import youthoob.core.Shelf
 import youthoob.core.Trailer
 import youthoob.core.VideoSummary
+import youthoob.core.formatSubscribers
+import youthoob.core.statsLine
+import youthoob.shared.MarkIcon
 
 /** One thing in a list that YouTube mixes: a search, or the Home and Posts of a channel. */
 @Composable

@@ -1,4 +1,4 @@
-package youthoob.desktop
+package youthoob.shared
 
 import androidx.compose.runtime.mutableStateMapOf
 import java.io.File
