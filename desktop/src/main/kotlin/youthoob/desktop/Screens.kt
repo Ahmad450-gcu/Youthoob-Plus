@@ -1,5 +1,7 @@
 package youthoob.desktop
 
+import androidx.compose.ui.layout.layout
+import youthoob.core.ChannelTab
 import youthoob.core.HomeTopic
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.IconButton
@@ -95,7 +97,7 @@ fun VideoListScreen(list: Screen.VideoList, state: AppState) {
     if (list is Screen.Playlists && !state.signedIn) return SignInPrompt("Playlists", state)
     LaunchedEffect(list) { if (list.isEmpty && list.error == null) state.loadMore(list) }
 
-    if (list is Screen.PlaylistPage) return PlaylistScreen(list, list.playlist, state)
+    if (list is Screen.PlaylistPage) return PlaylistScreen(list, list.playlist?.let { it.copy(isOwn = list.opened.isOwn, title = it.title.ifEmpty { list.opened.title }) } ?: list.opened, state)
     if (feed != null && feed.isPlaylist) return PlaylistScreen(list, PlaylistSummary(if (feed == Feed.LIKED) "LL" else "WL", feed.title), state)
     val simple = state.settings.current.layout == LayoutChoice.SIMPLE
     Column(Modifier.fillMaxSize()) {
@@ -104,7 +106,7 @@ fun VideoListScreen(list: Screen.VideoList, state: AppState) {
             simple && feed != null -> TopicChips(Feed.entries, feed, state)
             feed in Topics || list is Screen.TopicPage -> HomeChips(feed, (list as? Screen.TopicPage)?.topic, state)
         }
-        if (list is Screen.Results) Chips(SearchKind.entries, list.kind, { it.title }) { state.changeKind(list, it) }
+        if (list is Screen.Results) SearchBarBelow(list, state)
         val notice = list.notice
         if (notice != null && list.videos.isNotEmpty()) {
             Text(
@@ -133,57 +135,16 @@ fun VideoListScreen(list: Screen.VideoList, state: AppState) {
     }
 }
 
-/** A playlist as YouTube shows it: what it is on the left, its videos on the right. */
-@Composable
-private fun PlaylistScreen(list: Screen.VideoList, playlist: PlaylistSummary, state: AppState) {
-    val first = list.videos.firstOrNull()
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    @Composable
-    fun about(modifier: Modifier, picture: Boolean) = Column(
-        modifier.clip(RoundedCornerShape(16.dp))
-            .background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.22f), MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f)))).padding(24.dp),
-        Arrangement.spacedBy(12.dp),
-    ) {
-        if (picture) {
-            AsyncImage(
-                first?.thumbnailUrl ?: playlist.thumbnailUrl, null,
-                Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentScale = ContentScale.Crop,
-            )
-        }
-        Text(playlist.title, style = MaterialTheme.typography.headlineMedium, fontSize = 28.sp, lineHeight = 38.sp)
-        if (playlist.channel.isNotEmpty()) Text(playlist.channel, style = MaterialTheme.typography.titleSmall)
-        val count = playlist.videoCount ?: list.videos.size.toLong().takeIf { list.next == null && list.started }
-        count?.let { Text(if (it == 1L) "1 video" else "$it videos", color = muted, style = MaterialTheme.typography.bodySmall) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val colors = MaterialTheme.colorScheme
-            PillButton("Play all", { if (first != null) state.openVideo(first.id, first) }, colors.onBackground, colors.background) { Icon(Icons.Default.PlayArrow, null, tint = colors.background) }
-            PillButton("Shuffle", { state.shuffle(list) }, colors.onBackground.copy(alpha = 0.12f)) { Icon(Icons.Default.Shuffle, null) }
-        }
-        if (playlist.isOwn && playlist.id !in listOf("WL", "LL")) DeletePlaylistButton(playlist, state)
-    }
-    // Liked videos are liked ones, so they leave the list by taking the like back.
-    fun remove(video: VideoSummary): (() -> Unit)? = if (list is Screen.PlaylistPage && playlist.isOwn && playlist.id != "LL") ({ state.removeFromPlaylist(list, video) }) else null
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth > 900.dp
-        Row(Modifier.fillMaxSize().padding(start = 24.dp, top = 16.dp)) {
-            if (wide) about(Modifier.width(360.dp).fillMaxHeight().padding(bottom = 16.dp), picture = true)
-            VideoGrid(list, state, asRows = true, header = { if (!wide) about(Modifier.fillMaxWidth(), picture = false) }, row = { index, video ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("${index + 1}", Modifier.width(32.dp), muted, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
-                    VideoRow(video, state, 160.dp, remove(video))
-                }
-            })
-        }
-    }
-}
-
 /** History, playlists, and saved videos in rows, like YouTube's "You" page. */
 @Composable
 fun YouScreen(page: Screen.You, state: AppState) {
     if (!state.signedIn) return SignInPrompt("You", state)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp), Arrangement.spacedBy(8.dp)) {
         Row(Modifier.padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.AccountCircle, null, Modifier.size(100.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Box(Modifier.size(120.dp), Alignment.Center) {
+                Icon(Icons.Default.AccountCircle, null, Modifier.fillMaxSize(), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                state.accountPicture?.let { AsyncImage(it, null, Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop) }
+            }
             Spacer(Modifier.width(16.dp))
             Text(state.commentName ?: "Your lists", style = MaterialTheme.typography.headlineLarge)
         }
@@ -202,12 +163,12 @@ private fun YouRow(title: String, list: Screen.VideoList, state: AppState, onOpe
         PillButton("View all", onOpen, Color.Transparent)
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val fitting = (maxWidth / 240.dp).toInt().coerceAtLeast(1)
+        val fitting = ((maxWidth + 8.dp) / 218.dp).toInt().coerceAtLeast(1)
         if (list.isEmpty) return@BoxWithConstraints Text(list.error ?: if (list.loading || !list.started) "Loading..." else "Nothing here yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(Modifier.padding(bottom = 24.dp), Arrangement.spacedBy(8.dp)) {
             val shown = if (list.playlists.isNotEmpty()) list.playlists.take(fitting).size else list.videos.take(fitting).size
-            list.playlists.take(fitting).forEach { Box(Modifier.weight(1f)) { PlaylistCard(it, state) } }
-            if (list.playlists.isEmpty()) list.videos.take(fitting).forEach { key(it.id) { Box(Modifier.weight(1f)) { VideoCard(it, state) } } }
+            list.playlists.take(fitting).forEach { Box(Modifier.weight(1f)) { PlaylistCard(it, state, small = true) } }
+            if (list.playlists.isEmpty()) list.videos.take(fitting).forEach { key(it.id) { Box(Modifier.weight(1f)) { SmallCard(it, state) } } }
             repeat(fitting - shown) { Spacer(Modifier.weight(1f)) }
         }
     }
@@ -230,14 +191,14 @@ private fun HomeChips(feed: Feed?, topic: HomeTopic?, state: AppState) {
 }
 
 @Composable
-fun <T> Chips(options: List<T>, selected: T?, name: (T) -> String, modifier: Modifier? = null, onPick: (T) -> Unit) {
+fun <T> Chips(options: List<T>, selected: T?, name: (T) -> String, start: Dp = 24.dp, onPick: (T) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val row = rememberLazyListState()
     val scope = rememberCoroutineScope()
     Box(Modifier.fillMaxWidth()) {
         LazyRow(
-            Modifier.fillMaxWidth(), row, contentPadding = PaddingValues(horizontal = if (modifier == null) 24.dp else 0.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxWidth(), row, contentPadding = PaddingValues(horizontal = start, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(options) { option ->
                 val on = option == selected
@@ -270,8 +231,9 @@ fun <T> Chips(options: List<T>, selected: T?, name: (T) -> String, modifier: Mod
 @Composable
 fun VideoGrid(
     list: Screen.VideoList, state: AppState, asRows: Boolean, shelf: List<VideoSummary> = emptyList(),
-    row: (@Composable (Int, VideoSummary) -> Unit)? = null, header: (@Composable () -> Unit)? = null,
+    row: (@Composable (Int, VideoSummary) -> Unit)? = null, rowGap: Dp = 16.dp, sticky: (@Composable () -> Unit)? = null, above: (@Composable () -> Unit)? = null, header: (@Composable () -> Unit)? = null,
 ) {
+    val tab = list as? Screen.TabList
     val hideShorts = state.settings.current.hideShorts
     val all = list.videos
     val shown by remember(list, hideShorts) { derivedStateOf { all.filter { !hideShorts || !it.isShort } } }
@@ -281,26 +243,31 @@ fun VideoGrid(
             last >= list.scroll.layoutInfo.totalItemsCount - 6
         }
     }
-    LaunchedEffect(nearEnd, list.videos.size, list.channels.size, list.playlists.size) {
+    LaunchedEffect(nearEnd, list.videos.size, list.channels.size, list.playlists.size, list.entries.size) {
         if (nearEnd && !list.isEmpty && list.error == null) state.loadMore(list)
     }
 
     val simple = state.settings.current.layout == LayoutChoice.SIMPLE
-    val empty = shown.isEmpty() && list.channels.isEmpty() && list.playlists.isEmpty()
+    val mixed = list.entries.isNotEmpty()
+    val empty = shown.isEmpty() && list.channels.isEmpty() && list.playlists.isEmpty() && !mixed
     val waiting = empty && list.error == null && (list.loading || !list.started)
     if (empty && header == null && !waiting) return Centered { ListStatus(list, state) }
     val onlyShorts = row == null && remember(shown) { shown.isNotEmpty() && shown.all { it.isShort } }
     // Shorts between other videos get a row of their own, as on YouTube. A list with an order of its own keeps it.
-    val grouped = !simple && !onlyShorts && row == null
+    val grouped = !simple && !onlyShorts && row == null && !mixed
     val shorts = remember(shown, grouped, shelf.size, hideShorts) { if (grouped) (shown.filter { it.isShort } + if (hideShorts) emptyList() else shelf).distinctBy { it.id } else emptyList() }
     val videos = remember(shown, grouped) { if (grouped) shown.filter { !it.isShort } else shown }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val gap = 16.dp
-        val side = 24.dp
-        val widest = if (list is Screen.TabList) 1070.dp + side * 2 else maxWidth
-        val space = minOf(maxWidth, widest) - side * 2
-        val cardWidth = if (onlyShorts) 195.dp else if (simple) 270.dp else 300.dp
-        val rows = asRows && list.playlists.isEmpty() && !onlyShorts
+        val smallLists = tab != null && list.playlists.isNotEmpty() && tab.tab == ChannelTab.PLAYLISTS
+        val shortsTab = tab?.tab == ChannelTab.SHORTS
+        val gap = if (smallLists) 8.dp else if (shortsTab) 4.dp else 16.dp
+        // The website keeps room for its scrollbar on these pages.
+        val scrollbar = if (tab != null || list is Screen.Results) SCROLLBAR else 0.dp
+        val place = channelPlace(maxWidth)
+        val left = if (tab != null) place.start + (if (shortsTab) 16.dp else 0.dp) else 24.dp
+        val space = if (tab == null) maxWidth - 48.dp - scrollbar else if (smallLists || mixed) place.width else if (shortsTab) place.width - 32.dp else place.width - 16.dp
+        val cardWidth = if (onlyShorts) 195.dp else if (smallLists) 200.dp else if (simple) 270.dp else 300.dp
+        val rows = (asRows && list.playlists.isEmpty() && !onlyShorts) || mixed
         val columns = if (rows) 1 else columnsIn(space, cardWidth, gap)
         // youtube.com shows two rows of videos before the Shorts, and one to people it does not know.
         val beforeShelf = if (rows) 3 else if (state.signedIn && (list as? Screen.FeedPage)?.feed == Feed.HOME) columns * 2 else columns
@@ -308,14 +275,19 @@ fun VideoGrid(
         val cards = !rows && !simple && !onlyShorts && list.playlists.isEmpty()
         LazyVerticalGrid(
             GridCells.Fixed(columns), Modifier.fillMaxSize(), list.scroll,
-            contentPadding = PaddingValues(horizontal = maxOf(side, (maxWidth - widest) / 2 + side), vertical = if (cards && header == null) 24.dp else 8.dp),
+            contentPadding = PaddingValues(left, if (tab != null) 0.dp else if (cards && header == null) 24.dp else 8.dp, maxWidth - left - space, 8.dp),
             horizontalArrangement = Arrangement.spacedBy(gap),
-            verticalArrangement = Arrangement.spacedBy(if (cards) 0.dp else if (simple) 8.dp else 16.dp),
+            verticalArrangement = Arrangement.spacedBy(if (tab != null || cards) 0.dp else if (rows) rowGap else if (simple) 8.dp else 16.dp),
         ) {
-            if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }
-            if (waiting) items(columns * 3, contentType = { "loading" }) { LoadingCard() }
-            items(list.channels, key = { "channel ${it.id}" }, span = { GridItemSpan(maxLineSpan) }) { ChannelRow(it, state) }
-            items(list.playlists, key = { "playlist ${it.id}" }) { PlaylistCard(it, state) }
+            if (header != null) item(key = "header", span = { GridItemSpan(maxLineSpan) }) { if (tab == null) header() else Box(Modifier.wider(left, maxWidth - left - space)) { header() } }
+            if (sticky != null) stickyHeader(key = "sticky") { Box(Modifier.wider(left, maxWidth - left - space)) { sticky() } }
+            if (tab != null) item(key = "above", span = { GridItemSpan(maxLineSpan) }) { if (above != null) above() else Spacer(Modifier.height(18.dp)) }
+            if (mixed) {
+                items(list.entries, key = { it.key }, span = { GridItemSpan(maxLineSpan) }, contentType = { it::class }) { EntryRow(it, list, state, hideShorts) }
+            }
+            if (waiting && tab?.tab != ChannelTab.POSTS) items(columns * 3, contentType = { "loading" }) { LoadingCard() }
+            if (!mixed) items(list.channels, key = { "channel ${it.id}" }, span = { GridItemSpan(maxLineSpan) }) { ChannelRow(it, state) }
+            if (!mixed) items(list.playlists, key = { "playlist ${it.id}" }) { PlaylistCard(it, state, small = smallLists, modifier = if (smallLists) Modifier.padding(bottom = 24.dp) else Modifier) }
             fun videos(from: Int, to: Int) = items(to - from, key = { videos[from + it].id }, contentType = { "video" }) { index ->
                 val video = videos[from + index]
                 when {
@@ -325,17 +297,34 @@ fun VideoGrid(
                     else -> VideoCard(video, state)
                 }
             }
-            val split = minOf(beforeShelf, videos.size)
+            val split = if (mixed) 0 else minOf(beforeShelf, videos.size)
             videos(0, split)
             // Waits for the videos above it, so that it does not move down once they come.
-            if (shorts.isNotEmpty() && !empty && (videos.size >= beforeShelf || list.next == null)) item(key = "shorts", contentType = "shorts", span = { GridItemSpan(maxLineSpan) }) { ShortsShelf(shorts, state, menu = shelf.isNotEmpty()) }
-            videos(split, videos.size)
+            if (!mixed && shorts.isNotEmpty() && !empty && (videos.size >= beforeShelf || list.next == null)) item(key = "shorts", contentType = "shorts", span = { GridItemSpan(maxLineSpan) }) { ShortsShelf(shorts, state, menu = shelf.isNotEmpty()) }
+            if (!mixed) videos(split, videos.size)
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) { if (!waiting && (empty || list.loading || list.error != null)) ListStatus(list, state) }
             }
         }
         VerticalScrollbar(rememberScrollbarAdapter(list.scroll), Modifier.align(Alignment.CenterEnd).fillMaxHeight(), style = scrollbarStyle())
     }
+}
+
+internal val SCROLLBAR = 15.dp
+
+/** Where the lists of a channel start, and how wide they are. The heading is 10 dp further in on both sides. */
+internal class ChannelPlace(val start: Dp, val width: Dp)
+
+internal fun channelPlace(all: Dp): ChannelPlace {
+    val width = minOf(1090.dp, all - SCROLLBAR - 48.dp)
+    return ChannelPlace((all - SCROLLBAR - width) / 2, width)
+}
+
+/** Lets something reach the edges of the page, although the list around it does not. */
+private fun Modifier.wider(start: Dp, end: Dp) = layout { measurable, constraints ->
+    val width = constraints.maxWidth + start.roundToPx() + end.roundToPx()
+    val placed = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+    layout(constraints.maxWidth, placed.height) { placed.place(-start.roundToPx(), 0) }
 }
 
 /** As many cards side by side as fit without getting narrower than [card]. */

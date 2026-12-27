@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
@@ -75,5 +76,15 @@ class HomeTest {
         waitUntil { state.searching }
         runOnUiThread { state.leaveSearch() }
         waitUntil { !state.searching }
+    }
+
+    @Test
+    fun `the search box shows what the open results are for`() = runComposeUiTest {
+        val state = appState(FakeSource())
+        setContent { AppTheme(Settings()) { TopBar(state, onMenu = null, onTyping = { state.typing = it }) } }
+        runOnUiThread { state.openLink("#music") }
+        waitUntil { onAllNodesWithText("#music").fetchSemanticsNodes().isNotEmpty() }
+        runOnUiThread { state.back() }
+        waitUntil { onAllNodesWithText("#music").fetchSemanticsNodes().isEmpty() }
     }
 }

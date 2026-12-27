@@ -57,6 +57,9 @@ import youthoob.core.SignInException
 import youthoob.core.Skip
 import youthoob.core.SkipSource
 import youthoob.core.StreamResolver
+import youthoob.core.ChannelAbout
+import youthoob.core.Entry
+import youthoob.core.FilterGroup
 import youthoob.core.Subtitles
 import youthoob.core.VideoDetails
 import youthoob.core.VideoGoneException
@@ -86,16 +89,22 @@ sealed interface Screen {
         var started = false
         val channels = mutableStateListOf<ChannelSummary>()
         val playlists = mutableStateListOf<PlaylistSummary>()
-        val isEmpty get() = videos.isEmpty() && channels.isEmpty() && playlists.isEmpty()
+        /** Everything in YouTube's own order. When this has something, it is shown instead of the lists above. */
+        val entries = mutableStateListOf<Entry>()
+        var filters by mutableStateOf(emptyList<FilterGroup>())
+        /** What YouTube says about the open playlist. */
+        var playlist by mutableStateOf<PlaylistSummary?>(null)
+        val isEmpty get() = videos.isEmpty() && channels.isEmpty() && playlists.isEmpty() && entries.isEmpty()
         var notice by mutableStateOf<String?>(null)
         var loading by mutableStateOf(false)
         var error by mutableStateOf<String?>(null)
     }
-    class Results(val query: String, val kind: SearchKind = SearchKind.ALL) : VideoList()
+    /** [filter] is one of YouTube's own, and replaces the [kind]. */
+    class Results(val query: String, val kind: SearchKind = SearchKind.ALL, val filter: String? = null) : VideoList()
     class FeedPage(val feed: Feed) : VideoList()
     /** One of the subjects YouTube picked for the user, reached from Home. */
     class TopicPage(val topic: HomeTopic) : VideoList()
-    class PlaylistPage(val playlist: PlaylistSummary) : VideoList()
+    class PlaylistPage(val opened: PlaylistSummary) : VideoList()
     /** The user's own playlists. */
     class Playlists : VideoList()
     /** Vertical videos one after another. [watch] is the one in the player. */
@@ -111,12 +120,20 @@ sealed interface Screen {
         val watchLater = FeedPage(Feed.WATCH_LATER)
         val liked = FeedPage(Feed.LIKED)
     }
-    class TabList(val load: () -> SearchPage) : VideoList()
+    class TabList(val tab: ChannelTab? = null, val isSearch: Boolean = false, val load: () -> SearchPage) : VideoList()
 
     class ChannelPage(val channelId: String) : Screen {
         var channel by mutableStateOf<Channel?>(null)
         var tab by mutableStateOf(ChannelTab.VIDEOS)
-        var order by mutableStateOf(VideoOrder.LATEST)
+        var orders by mutableStateOf(emptyMap<ChannelTab, VideoOrder>())
+        /** What a search in this channel found. Shown in place of the open tab. */
+        var found by mutableStateOf<TabList?>(null)
+        /** True while the line to type in is open. */
+        var searching by mutableStateOf(false)
+        var query = ""
+        var about by mutableStateOf<ChannelAbout?>(null)
+        var showsAbout by mutableStateOf(false)
+        val list get() = found ?: lists[tab]
         var lists by mutableStateOf(emptyMap<ChannelTab, TabList>())
         var error by mutableStateOf<String?>(null)
     }
@@ -519,6 +536,7 @@ class AppState(
         if (query.isEmpty()) return
         val videoId = source.videoIdFromLink(query)
         if (videoId != null) return openVideo(videoId, null)
+        if (Regex("^https://(www\\.)?youtube\\.com/(channel/|playlist\\?)").containsMatchIn(query)) return openLink(query)
         val results = Screen.Results(query)
         history.add(results)
         loadMore(results)
@@ -526,8 +544,52 @@ class AppState(
 
     /** Repeats the open search for another kind of result. */
     fun changeKind(results: Screen.Results, kind: SearchKind) {
-        if (kind == results.kind || screen !== results) return
+        if (kind == results.kind && results.filter == null || screen !== results) return
         history[history.lastIndex] = Screen.Results(results.query, kind).also(::loadMore)
+    }
+
+    fun useFilter(results: Screen.Results, filter: String) {
+        if (screen === results) history[history.lastIndex] = Screen.Results(results.query, filter = filter).also(::loadMore)
+    }
+
+    /** Changes the tab, and keeps the tabs where they are on the screen. */
+    fun openTab(page: Screen.ChannelPage, tab: ChannelTab) {
+        val from = page.list
+        page.found = null
+        page.searching = false
+        page.tab = tab
+        keepPlace(from, page.list)
+    }
+
+    private fun keepPlace(from: Screen.VideoList?, to: Screen.VideoList?) {
+        if (from == null || to == null || from === to) return
+        // The first item is the channel's heading, and the second one is the row of tabs.
+        val past = from.scroll.firstVisibleItemIndex > 0
+        to.scroll.requestScrollToItem(if (past) 1 else 0, if (past) 0 else from.scroll.firstVisibleItemScrollOffset)
+    }
+
+    fun sortTab(page: Screen.ChannelPage, tab: ChannelTab, code: String) {
+        val load = page.channel?.sorted ?: return
+        val from = page.list
+        page.lists += tab to Screen.TabList(tab) { load(tab, code) }
+        keepPlace(from, page.list)
+    }
+
+    fun searchChannel(page: Screen.ChannelPage, query: String) {
+        val search = page.channel?.search ?: return
+        if (query.isBlank()) return
+        page.query = query
+        val from = page.list
+        page.found = Screen.TabList(isSearch = true) { search(query.trim()) }
+        keepPlace(from, page.found)
+    }
+
+    fun showAbout(page: Screen.ChannelPage) {
+        page.showsAbout = true
+        val load = page.channel?.about ?: return
+        if (page.about == null) scope.launch {
+            page.about = withContext(Dispatchers.IO) { runCatching { load() } }.onFailure { log("About failed: $it") }.getOrNull()
+        }
     }
 
     fun openChannel(channelId: String) {
@@ -543,7 +605,7 @@ class AppState(
         scope.launch {
             try {
                 val channel = withContext(Dispatchers.IO) { source.channel(page.channelId) }
-                page.lists = channel.tabs.mapValues { Screen.TabList(it.value) }
+                page.lists = channel.tabs.mapValues { Screen.TabList(it.key, load = it.value) }
                 page.tab = channel.tabs.keys.firstOrNull() ?: ChannelTab.VIDEOS
                 page.channel = channel
             } catch (e: CancellationException) {
@@ -563,9 +625,12 @@ class AppState(
     fun openLink(url: String) {
         val videoId = source.videoIdFromLink(url)
         val channelId = Regex("^https://(?:www\\.)?youtube\\.com/channel/(UC[\\w-]+)").find(url)?.groupValues?.get(1)
+        val playlistId = Regex("^https://(?:www\\.)?youtube\\.com/playlist\\?(?:.*&)?list=([\\w-]+)").find(url)?.groupValues?.get(1)
         when {
+            url.startsWith("#") -> submit(url)
             videoId != null -> openVideo(videoId, null)
             channelId != null -> openChannel(channelId)
+            playlistId != null -> openPlaylist(PlaylistSummary(playlistId, ""))
             url.startsWith("https://") || url.startsWith("http://") ->
                 runCatching { Desktop.getDesktop().browse(URI(url)) }.onFailure { log("Link could not be opened: $it") }
         }
@@ -580,6 +645,7 @@ class AppState(
                 val known = results.videos.mapTo(HashSet()) { it.id }
                 results.channels.mapTo(known) { it.id }
                 results.playlists.mapTo(known) { it.id }
+                val knownEntries = results.entries.mapTo(HashSet()) { it.key }
                 // Some pages hold nothing new, so look a little further before stopping.
                 for (attempt in 1..5) {
                     val next = results.next
@@ -591,11 +657,15 @@ class AppState(
                     new.forEach { book.learn(it.channel, it.channelId, it.channelAvatarUrl, it.verified) }
                     results.channels += newChannels
                     results.playlists += newPlaylists
+                    val newEntries = page.entries.filter { knownEntries.add(it.key) }
+                    results.entries += newEntries
+                    if (page.filters.isNotEmpty()) results.filters = page.filters
+                    page.playlist?.let { results.playlist = it }
                     results.next = page.next
                     results.started = true
                     page.notice?.let { results.notice = it }
                     if (results is Screen.Shorts && results.watch == null) showShort(results, 0)
-                    if (new.isNotEmpty() || newChannels.isNotEmpty() || newPlaylists.isNotEmpty() || page.next == null) break
+                    if (new.isNotEmpty() || newEntries.isNotEmpty() || newChannels.isNotEmpty() || newPlaylists.isNotEmpty() || page.next == null) break
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -741,8 +811,11 @@ class AppState(
         toast = "Downloading. See Downloads in the menu."
     }
 
-    fun copyLink(videoId: String) {
-        val copied = runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection("https://youtu.be/$videoId"), null) }.isSuccess
+    fun copyLink(videoId: String) = copy("https://youtu.be/$videoId")
+    fun copyPlaylistLink(playlistId: String) = copy("https://www.youtube.com/playlist?list=$playlistId")
+
+    private fun copy(link: String) {
+        val copied = runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(link), null) }.isSuccess
         toast = if (copied) "Link copied to clipboard" else "The link could not be copied"
     }
 
@@ -785,14 +858,14 @@ class AppState(
 
     fun deletePlaylist(playlist: PlaylistSummary) {
         edit("Playlist deleted", done = {
-            if ((screen as? Screen.PlaylistPage)?.playlist?.id == playlist.id) back()
+            if ((screen as? Screen.PlaylistPage)?.opened?.id == playlist.id) back()
             reloadPlaylists()
         }) { if (commentsReady) commenting.deletePlaylist(playlist.id) else actions.deletePlaylist(playlist.id) }
     }
 
     fun removeFromPlaylist(page: Screen.PlaylistPage, video: VideoSummary) {
         page.videos.remove(video)
-        edit("Removed from ${page.playlist.title}", undo = { page.videos.add(0, video) }) { actions.setInPlaylist(video.id, page.playlist.id, false) }
+        edit("Removed from ${listTitle(page)}", undo = { page.videos.add(0, video) }) { actions.setInPlaylist(video.id, page.opened.id, false) }
     }
 
     private fun reloadPlaylists() {
@@ -828,9 +901,12 @@ class AppState(
     }
 
     fun changeOrder(page: Screen.ChannelPage, order: VideoOrder) {
-        if (page.order == order) return
-        page.order = order
-        page.lists = page.lists + (ChannelTab.VIDEOS to Screen.TabList { source.channelVideos(page.channelId, order) })
+        val tab = page.tab
+        if ((page.orders[tab] ?: VideoOrder.LATEST) == order) return
+        page.orders += tab to order
+        val from = page.list
+        page.lists += tab to Screen.TabList(tab) { source.channelVideos(page.channelId, order, tab) }
+        keepPlace(from, page.list)
     }
 
     /** Adds new messages to the chat until the livestream closes. */
@@ -888,10 +964,10 @@ class AppState(
     private fun firstPage(list: Screen.VideoList) = when (list) {
         is Screen.Playlists -> SearchPage(emptyList(), next = null, playlists = feeds.playlists())
         is Screen.Shorts -> source.shorts()
-        is Screen.Results -> source.search(list.query, list.kind)
+        is Screen.Results -> list.filter?.let { source.searchFiltered(list.query, it) } ?: source.search(list.query, list.kind)
         is Screen.FeedPage -> feeds.load(list.feed)
         is Screen.TopicPage -> list.topic.load()
-        is Screen.PlaylistPage -> if (list.playlist.isOwn) feeds.ownPlaylist(list.playlist.id) else source.playlist(list.playlist.id)
+        is Screen.PlaylistPage -> if (list.opened.isOwn) feeds.ownPlaylist(list.opened.id) else source.playlist(list.opened.id)
         is Screen.TabList -> list.load()
     }
 
@@ -915,9 +991,17 @@ class AppState(
     }
 
     private fun listTitle(screen: Screen) = when (screen) {
-        is Screen.PlaylistPage -> screen.playlist.title
+        is Screen.PlaylistPage -> (screen.playlist?.title ?: screen.opened.title)
         is Screen.FeedPage -> screen.feed.title.takeIf { screen.feed.isPlaylist }
         else -> null
+    }
+
+    /** Plays these one after the other. */
+    fun playAll(videos: List<VideoSummary>, title: String) {
+        val first = videos.firstOrNull() ?: return
+        openVideo(first.id, first)
+        playing?.queue = videos
+        playing?.queueTitle = title
     }
 
     /** Plays the videos of an open list in a random order. */

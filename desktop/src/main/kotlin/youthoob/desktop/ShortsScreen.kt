@@ -62,6 +62,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
@@ -114,6 +115,8 @@ fun ShortsScreen(page: Screen.Shorts, state: AppState, player: PlayerController)
         val panel = if (page.showsComments) 400.dp else 0.dp
         val x = (maxWidth - width - panel) / 2
         val y = 8.dp
+        // YouTube writes the channel and title beside the video. In a narrow window they go over it.
+        val beside = (x - 40.dp).takeIf { it >= 220.dp }
         Box(Modifier.fillMaxSize().clipToBounds().onGloballyPositioned { origin = it.positionInRoot() }) {
             for (index in (page.index - 1)..(page.index + 1)) {
                 val video = page.videos.getOrNull(index) ?: continue
@@ -137,8 +140,9 @@ fun ShortsScreen(page: Screen.Shorts, state: AppState, player: PlayerController)
             }
             SideEffect { player.place = place }
             if (still && problem == null && !watch.official) {
-                Box(Modifier.offset(x, y).size(width, height)) { ShortOverlay(page, watch, state, player, width) }
+                Box(Modifier.offset(x, y).size(width, height)) { ShortOverlay(watch, player, width) { if (beside == null) ShortText(watch, state) } }
             }
+            if (beside != null) Box(Modifier.offset(16.dp, y).size(minOf(beside, 360.dp), height), Alignment.BottomStart) { ShortText(watch, state) }
             Actions(page, watch, state, Modifier.offset(x + width + 16.dp, y).height(height))
             Column(Modifier.align(Alignment.CenterEnd).padding(end = 24.dp), Arrangement.spacedBy(16.dp)) {
                 RoundButton(Icons.Default.ArrowUpward, "Previous Short", enabled = page.index > 0) { state.moveShort(-1) }
@@ -149,9 +153,9 @@ fun ShortsScreen(page: Screen.Shorts, state: AppState, player: PlayerController)
     }
 }
 
-/** Title and channel over the bottom of the video, and the buttons at its top while the mouse moves. */
+/** How far the Short is, with [text] above that, and the buttons at its top while the mouse moves. */
 @Composable
-private fun ShortOverlay(page: Screen.Shorts, watch: Screen.Watch, state: AppState, player: PlayerController, width: Dp) {
+private fun ShortOverlay(watch: Screen.Watch, player: PlayerController, width: Dp, text: @Composable () -> Unit) {
     var controls by remember { mutableStateOf(false) }
     LaunchedEffect(player.controlsWanted, player.playback.paused) {
         controls = player.controlsWanted > 0 || player.playback.paused
@@ -168,31 +172,39 @@ private fun ShortOverlay(page: Screen.Shorts, watch: Screen.Watch, state: AppSta
                 RoundButton(if (player.playback.muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp, if (player.playback.muted) "Unmute" else "Mute", 44.dp, dark, onClick = player::toggleMute)
             }
         }
-        val details = watch.stream?.details
-        val channel = details?.channel ?: watch.summary?.channel.orEmpty()
-        val channelId = details?.channelId ?: watch.summary?.channelId
         Popup(Alignment.BottomStart, properties = PopupProperties(focusable = false)) {
             Column(Modifier.width(width).background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f))), RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp))) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Row(Modifier.weight(1f, fill = false).channelLink(channelId, state), verticalAlignment = Alignment.CenterVertically) {
-                            ChannelPicture(watch.page.channelAvatarUrl, channel, 32.dp)
-                            Text(channel, Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        if (channelId != null) {
-                            val subscribed = state.subscriptions[channelId] == true
-                            PillButton(
-                                if (subscribed) "Subscribed" else "Subscribe", { state.toggleSubscription(channelId) },
-                                if (subscribed) Color.White.copy(alpha = 0.2f) else Color.White, if (subscribed) Color.White else Color.Black, height = 32.dp,
-                            )
-                        }
-                    }
-                    Text(details?.title ?: watch.summary?.title.orEmpty(), style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
+                text()
                 val done = if (player.playback.duration > 0) (player.playback.position / player.playback.duration).toFloat().coerceIn(0f, 1f) else 0f
                 Box(Modifier.fillMaxWidth(done).height(3.dp).background(MaterialTheme.colorScheme.primary))
             }
         }
+    }
+}
+
+/** Whose Short it is, and its title. */
+@Composable
+private fun ShortText(watch: Screen.Watch, state: AppState) {
+    val details = watch.stream?.details
+    val channel = details?.channel ?: watch.summary?.channel.orEmpty()
+    val channelId = details?.channelId ?: watch.summary?.channelId
+    val content = LocalContentColor.current
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f, fill = false).channelLink(channelId, state), verticalAlignment = Alignment.CenterVertically) {
+                ChannelPicture(watch.page.channelAvatarUrl, channel, 36.dp)
+                Text(channel, Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (channelId != null) {
+                val subscribed = state.subscriptions[channelId] == true
+                val other = if (content.luminance() > 0.5f) Color.Black else Color.White
+                PillButton(
+                    if (subscribed) "Subscribed" else "Subscribe", { state.toggleSubscription(channelId) },
+                    if (subscribed) content.copy(alpha = 0.2f) else content, if (subscribed) content else other, height = 32.dp,
+                )
+            }
+        }
+        Text(linkedText(details?.title ?: watch.summary?.title.orEmpty(), state::openLink) {}, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -210,8 +222,8 @@ private fun Actions(page: Screen.Shorts, watch: Screen.Watch, state: AppState, m
             page.showsComments = !page.showsComments
             if (page.showsComments) state.loadComments(watch)
         }
-        action(Icons.AutoMirrored.Outlined.Reply, "Share", "Share") { state.copyLink(watch.videoId) }
         action(Icons.Outlined.BookmarkBorder, "Save", "Save") { state.chooseSaving(watch.videoId) }
+        action(Icons.AutoMirrored.Outlined.Reply, "Share", "Share") { state.copyLink(watch.videoId) }
     }
 }
 

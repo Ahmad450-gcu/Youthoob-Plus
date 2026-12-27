@@ -1,5 +1,8 @@
 package youthoob.desktop
 
+import java.math.BigDecimal
+import java.math.MathContext
+import java.math.RoundingMode
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -22,6 +25,18 @@ fun formatCount(count: Long): String {
         count >= 1_000 -> short(count / 1e3, "K")
         else -> count.toString()
     }
+}
+
+/** YouTube is more exact about subscribers than about views, as in 34.2K and 4.57M. */
+fun formatSubscribers(count: Long): String {
+    val (size, unit) = when {
+        count >= 1_000_000_000 -> 9 to "B"
+        count >= 1_000_000 -> 6 to "M"
+        count >= 1_000 -> 3 to "K"
+        else -> return count.toString()
+    }
+    val digits = BigDecimal(count).movePointLeft(size).round(MathContext(3, RoundingMode.DOWN)).stripTrailingZeros().toPlainString()
+    return digits + unit
 }
 
 fun formatSize(bytes: Long): String = when {
