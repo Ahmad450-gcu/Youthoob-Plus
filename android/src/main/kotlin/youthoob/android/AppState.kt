@@ -1,5 +1,6 @@
 package youthoob.android
 
+import youthoob.shared.AppUpdates
 import youthoob.core.VideoOrder
 import android.media.MediaScannerConnection
 import android.os.Build
@@ -75,6 +76,27 @@ class AppState(private val app: YouthoobApp) {
             say("Download finished")
         },
     )
+
+    val updates = AppUpdates(BuildConfig.VERSION_NAME, ".apk", File(app.cacheDir, "updates"), log)
+
+    init {
+        scope.launch {
+            // The first page goes before.
+            delay(8_000)
+            while (true) {
+                updates.check()
+                delay(AppUpdates.HALF_A_DAY_MS + 1000)
+            }
+        }
+    }
+
+    fun checkForUpdate() {
+        scope.launch { updates.check(byUser = true) }
+    }
+
+    fun downloadUpdate() {
+        scope.launch { updates.download() }
+    }
 
     /** The video whose download quality is being chosen. */
     var choosingDownload by mutableStateOf<VideoSummary?>(null)

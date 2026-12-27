@@ -12,6 +12,7 @@ import java.security.MessageDigest
 import java.time.Duration
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
+import youthoob.core.isNewer
 
 /**
  * Keeps yt-dlp up to date. YouTube changes often, and a new yt-dlp usually follows within days. The app comes with one in
@@ -71,16 +72,6 @@ class BackupUpdater(
         const val LATEST = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"
         const val RELEASES = "https://github.com/yt-dlp/yt-dlp/releases/download"
     }
-}
-
-/** Compares versions such as 2026.12.12 number by number. */
-internal fun isNewer(version: String, than: String): Boolean {
-    val (a, b) = listOf(version, than).map { text -> text.split('.').map { it.toIntOrNull() ?: 0 } }
-    for (i in 0 until maxOf(a.size, b.size)) {
-        val difference = a.getOrElse(i) { 0 } - b.getOrElse(i) { 0 }
-        if (difference != 0) return difference > 0
-    }
-    return false
 }
 
 internal fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }

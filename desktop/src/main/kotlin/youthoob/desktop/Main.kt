@@ -1,5 +1,6 @@
 package youthoob.desktop
 
+import androidx.compose.runtime.rememberCoroutineScope
 import youthoob.shared.Downloads
 import youthoob.windows.SteadyTitleBar
 import coil3.ImageLoader
@@ -80,6 +81,7 @@ import youthoob.core.tv.TvClient
 import youthoob.core.tv.TvFeeds
 import youthoob.core.tv.TvWatchReporter
 import youthoob.windows.LocalReturn
+import youthoob.shared.AppUpdates
 import youthoob.windows.ProtectedFile
 import youthoob.windows.YtDlpLoader
 
@@ -102,6 +104,9 @@ fun main(args: Array<String>) {
     val primary = NewPipeVideoSource()
     // The programs that come with the app. See "packTools" in build.gradle.kts.
     val tools = File(System.getProperty("compose.application.resources.dir"))
+    // Set by the installed program. The other one is for trying the update.
+    val version = System.getProperty("youthoob.version") ?: System.getProperty("jpackage.app-version")
+    val updates = AppUpdates(version, ".exe", File(dataDir, "updates"), log::add)
     val updater = BackupUpdater(File(tools, "yt-dlp"), File(dataDir, "yt-dlp"), File(dataDir, "backup-check.txt"), log = log::add)
     val ytDlp = YtDlpLoader { listOf(updater.program().absolutePath, "--js-runtimes", "deno:" + File(tools, "deno.exe").absolutePath) }
     val backups = listOf(KidsLoader(), ytDlp)
@@ -155,6 +160,15 @@ fun main(args: Array<String>) {
             // Later than the first video, which may need the backup itself.
             delay(60_000)
             if (!trainingRun && settings.current.updateBackup) withContext(Dispatchers.IO) { updater.updateIfDue() }
+        }
+        val updateScope = rememberCoroutineScope()
+        LaunchedEffect(Unit) {
+            // The first page and the first video go before.
+            delay(10_000)
+            while (!trainingRun) {
+                updates.check()
+                delay(AppUpdates.HALF_A_DAY_MS + 1000)
+            }
         }
         if (trainingRun) {
             // Packaging runs the app once to record what it loads. Show a search, then close.
@@ -278,11 +292,15 @@ fun main(args: Array<String>) {
                             if (menuOpensOver) menuOver = !menuOver else wideMenu = !wideMenu
                         }
                         if (!fullscreen) TopBar(state, onMenu = ::toggleMenu.takeIf { hasMenu }, onTyping = { state.typing = it })
+                        if (!fullscreen && !watching && state.screen !is Screen.Shorts) UpdateNotice(updates, updateScope) {
+                            startInstaller(it)
+                            quit()
+                        }
                         Row(Modifier.fillMaxSize()) {
                             if (hasMenu && !fullscreen && !watching) SideMenu(state, wide = wideMenu && !menuOpensOver, onMore = ::toggleMenu)
                             Box(Modifier.weight(1f)) {
                                 when (val screen = state.screen) {
-                                    Screen.SettingsPage -> SettingsScreen(state)
+                                    Screen.SettingsPage -> SettingsScreen(state, updates)
                                     Screen.SignIn -> SignInScreen(state)
                                     Screen.CommentSetup -> CommentSetupScreen(state)
                                     Screen.DownloadsPage -> DownloadsScreen(state)

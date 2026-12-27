@@ -12,8 +12,9 @@ android {
         applicationId = "youthoob.android"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.1.0"
+        versionName = providers.gradleProperty("tryVersion").getOrElse("1.1.0")
+        // 1.2.3 is 10203. Android only installs an update if this number is higher.
+        versionCode = versionName!!.split('.').fold(0) { sum, part -> sum * 100 + part.toInt() }
     }
 
     buildTypes {

@@ -1,5 +1,6 @@
 package youthoob.android
 
+import youthoob.android.ui.UpdateNotice
 import youthoob.android.ui.DownloadSheet
 import youthoob.android.ui.DownloadsScreen
 import androidx.compose.foundation.border
@@ -156,6 +157,7 @@ private fun App(state: AppState) {
     BackHandler(state.searching || state.fullscreen || !state.atStart || state.expanded) { if (state.searching) state.searching = false else state.back() }
     Box(Modifier.fillMaxSize().background(if (whole) androidx.compose.ui.graphics.Color.Black else MaterialTheme.colorScheme.background).then(if (whole) Modifier else Modifier.systemBarsPadding())) {
         if (!whole) Column(Modifier.fillMaxSize()) {
+            if (state.page !is Page.Shorts) UpdateNotice(state)
             Box(Modifier.weight(1f)) { key(state.page) { PageContent(state.page, state) } }
             Navigation(state)
         }

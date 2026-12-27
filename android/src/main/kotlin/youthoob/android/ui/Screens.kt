@@ -453,7 +453,8 @@ fun SettingsScreen(state: AppState) = Column(Modifier.fillMaxSize()) {
             Option("Tell YouTube what you watch", "Lets your Home feed learn, and fills your history", now.reportWatching) { on -> state.settings.update { it.copy(reportWatching = on) } }
             Text("Sign out", Modifier.fillMaxWidth().clickable { state.signOut() }.padding(16.dp), style = MaterialTheme.typography.bodyLarge)
         } else Text("Sign in with Google", Modifier.fillMaxWidth().clickable { state.go(Page.SignIn) }.padding(16.dp), style = MaterialTheme.typography.bodyLarge)
-        Text("Youthoob+ ${youthoob.android.BuildConfig.VERSION_NAME}", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        Part("Version")
+        VersionRow(state)
     }
 }
 
