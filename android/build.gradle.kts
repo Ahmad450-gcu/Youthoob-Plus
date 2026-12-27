@@ -20,6 +20,8 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            // For trying it on the development phone. A release needs its own key.
+            signingConfig = signingConfigs["debug"]
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

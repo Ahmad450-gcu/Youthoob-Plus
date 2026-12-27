@@ -1,5 +1,17 @@
 package youthoob.android.ui
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.WatchLater
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
+import youthoob.core.ageOf
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -10,7 +22,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -32,16 +43,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.ThumbDown
-import androidx.compose.material.icons.filled.ThumbUp
-import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.ThumbDown
-import androidx.compose.material.icons.outlined.ThumbUp
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -86,7 +90,6 @@ import youthoob.core.Comment
 import youthoob.core.Rating
 import youthoob.core.formatCount
 import youthoob.core.formatPublished
-import youthoob.core.formatSubscribers
 import youthoob.core.formatViews
 import youthoob.core.shortAge
 
@@ -140,7 +143,7 @@ fun WatchLayer(state: AppState) {
                     state.expanded -> {
                         var way = 0f
                         fun end() {
-                            if (way > high * 0.12f) state.expanded = false
+                            if (way > high * 0.12f) state.makeSmall()
                             else {
                                 if (way < -high * 0.05f) state.fullscreen = true
                                 scope.launch { open.animateTo(1f, tween(180)) }
@@ -187,7 +190,7 @@ private fun WatchPage(watch: Watch, state: AppState) {
     val scroll = remember(watch) { androidx.compose.foundation.lazy.LazyListState() }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), scroll, contentPadding = PaddingValues(bottom = 24.dp)) {
-            item("about") { About(watch, state) }
+            if (watch.title.isNotEmpty() || watch.error == null) item("about") { About(watch, state) }
             val related = watch.page?.related.orEmpty()
             if (watch.queue.isNotEmpty()) {
                 item("queue") { Text("Up next in this playlist", Modifier.padding(12.dp), style = MaterialTheme.typography.titleMedium) }
@@ -197,20 +200,32 @@ private fun WatchPage(watch: Watch, state: AppState) {
             val shorts = related.filter { it.isShort }
             if (shorts.isNotEmpty() && !state.settings.current.hideShorts) item("shorts") { ShortsShelf(shorts, state) }
             items(related.filter { !it.isShort }.distinctBy { it.id }, key = { it.id }) { VideoCard(it, state) }
-            if (watch.page == null && watch.error == null) item("loading") { Box(Modifier.fillMaxWidth().height(160.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(32.dp), strokeWidth = 3.dp) } }
+            if (watch.page == null && watch.error == null) item("loading") { Box(Modifier.fillMaxWidth().height(160.dp), Alignment.Center) { Spinner() } }
         }
         AnimatedVisibility(watch.panel != null, enter = slideInVertically(tween(240)) { it }, exit = slideOutVertically(tween(200)) { it }) {
             // Keeps what it shows while it slides away.
             val panel = remember { watch.panel }
-            Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow).clickable(enabled = false) {}) {
-                Row(Modifier.fillMaxWidth().height(52.dp).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).clickable(enabled = false) {}) {
+                Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp).size(40.dp, 4.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)))
+                Row(Modifier.fillMaxWidth().height(64.dp).padding(start = 12.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (panel == Panel.COMMENTS) "Comments" else "Description", style = MaterialTheme.typography.titleLarge)
                     if (panel == Panel.COMMENTS) watch.commentCount?.let { Text(formatCount(it), Modifier.padding(start = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     Spacer(Modifier.weight(1f))
                     IconButton({ watch.panel = null }) { Icon(Icons.Default.Close, "Close") }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                if (panel == Panel.COMMENTS) Comments(watch, state) else Description(watch, state)
+                if (panel == Panel.COMMENTS) {
+                    val context = LocalContext.current
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ChannelPicture(state.owner?.pictureUrl, state.owner?.name ?: "", 40.dp)
+                        // Writing needs a key that the phone does not have yet, so YouTube's own page opens.
+                        Box(Modifier.padding(start = 12.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)).clickable { state.openInBrowser(context, "https://m.youtube.com/watch?v=${watch.id}") }.padding(horizontal = 12.dp), Alignment.CenterStart) {
+                            Text("Add a comment...", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Comments(watch, state)
+                } else Description(watch, state)
             }
         }
     }
@@ -218,50 +233,73 @@ private fun WatchPage(watch: Watch, state: AppState) {
 
 @Composable
 private fun About(watch: Watch, state: AppState) {
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val colors = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
     val context = LocalContext.current
     val page = watch.page
+    var menu by remember { mutableStateOf(false) }
     Column {
-        Column(Modifier.fillMaxWidth().clickable { watch.panel = Panel.DESCRIPTION }.padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Text(watch.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            val facts = listOfNotNull((page?.viewCount ?: watch.video.viewCount)?.let(::formatViews), (watch.video.published ?: page?.published)?.let { shortAge(formatPublished(it)) })
-            Text((facts + "...more").joinToString("  "), Modifier.padding(top = 5.dp), color = muted, style = MaterialTheme.typography.bodySmall)
-        }
-        Row(Modifier.fillMaxWidth().clickable { state.openChannel(watch.channelId, watch.channel) }.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            ChannelPicture(page?.channelAvatarUrl ?: state.book[watch.channel]?.avatarUrl ?: watch.video.channelAvatarUrl, watch.channel, 36.dp)
-            Text(watch.channel, Modifier.weight(1f, fill = false).padding(start = 12.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            page?.subscribers?.let { Text(formatSubscribers(it), Modifier.padding(start = 8.dp), color = muted, style = MaterialTheme.typography.bodySmall) }
-            Spacer(Modifier.weight(0.01f).width(8.dp))
-            SubscribeButton(watch.subscribed, { state.subscribe(watch, it) })
-        }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Row(Modifier.height(34.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant), verticalAlignment = Alignment.CenterVertically) {
-                Rate(if (watch.rating == Rating.LIKE) Icons.Default.ThumbUp else Icons.Outlined.ThumbUp, "Like", page?.likes?.let(::formatCount)) { state.rate(watch, Rating.LIKE) }
-                Box(Modifier.width(1.dp).height(20.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f)))
-                Rate(if (watch.rating == Rating.DISLIKE) Icons.Default.ThumbDown else Icons.Outlined.ThumbDown, "Dislike", watch.dislikes?.let(::formatCount)) { state.rate(watch, Rating.DISLIKE) }
+        Column(Modifier.fillMaxWidth().clickable { watch.panel = Panel.DESCRIPTION }.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+            // YouTube lets a long title fade at the right edge.
+            Text(watch.title, Modifier.fadeAtEnd(), style = type.titleLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
+            Row(Modifier.padding(top = 3.dp)) {
+                val facts = listOfNotNull(
+                    page?.likes?.let { "${formatCount(it)} likes" }, watch.dislikes?.let { "${formatCount(it)} dislikes" }, (page?.viewCount ?: watch.video.viewCount)?.let(::formatViews),
+                    (page?.published?.let(::ageOf) ?: watch.video.published)?.let(::shortAge),
+                )
+                Text(buildAnnotatedString {
+                    withStyle(SpanStyle(colors.onBackground, fontWeight = FontWeight.Medium)) { append(watch.channel) }
+                    for (fact in facts) append("   $fact")
+                }, Modifier.weight(1f, fill = false).fadeAtEnd(), color = colors.onSurfaceVariant, style = type.bodySmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
+                Text(" ...more", style = type.labelMedium, maxLines = 1)
             }
-            PillButton("Share", { state.share(context, watch.id) }, height = 34.dp) { Icon(Icons.AutoMirrored.Outlined.Reply, null, Modifier.size(18.dp).graphicsLayer { scaleX = -1f }) }
-            PillButton("Save", { state.saveForLater(watch.video) }, height = 34.dp) { Icon(Icons.Outlined.BookmarkBorder, null, Modifier.size(18.dp)) }
         }
-        Column(Modifier.padding(12.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant).clickable { watch.panel = Panel.COMMENTS }.padding(12.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            ChannelPicture(page?.channelAvatarUrl ?: state.book[watch.channel]?.avatarUrl ?: watch.video.channelAvatarUrl, watch.channel, 32.dp, Modifier.clip(CircleShape).clickable { state.openChannel(watch.channelId, watch.channel) })
+            SubscribeButton(watch.subscribed, { state.subscribe(watch, it) }, Modifier.padding(start = 8.dp))
+            Spacer(Modifier.weight(1f))
+            Act(if (watch.rating == Rating.LIKE) LikedIcon else LikeIcon, "Like") { state.rate(watch, Rating.LIKE) }
+            Act(if (watch.rating == Rating.DISLIKE) DislikedIcon else DislikeIcon, "Dislike") { state.rate(watch, Rating.DISLIKE) }
+            Act(ShareIcon, "Share") { state.share(context, watch.id) }
+            Act(Icons.Default.MoreHoriz, "More") { menu = true }
+            Spacer(Modifier.width(3.dp))
+        }
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 13.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.surfaceVariant).clickable { watch.panel = Panel.COMMENTS }.padding(12.dp)) {
             Row {
-                Text("Comments", style = MaterialTheme.typography.titleSmall)
-                watch.commentCount?.let { Text(formatCount(it), Modifier.padding(start = 6.dp), color = muted, style = MaterialTheme.typography.bodyMedium) }
+                Text("Comments", style = type.titleSmall)
+                watch.commentCount?.let { Text(formatCount(it), Modifier.padding(start = 4.dp), color = colors.onSurfaceVariant, style = type.bodyMedium) }
             }
             val first = watch.comments.firstOrNull()
-            if (first != null) Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (first != null) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 ChannelPicture(first.avatarUrl, first.author, 24.dp)
-                Text(first.text, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            } else Text(if (watch.commentsState == Loading.OFF) "Comments are turned off." else if (watch.commentsState == Loading.FAILED) "The comments could not be loaded." else if (watch.commentsState == Loading.DONE) "No comments yet." else "Loading…", Modifier.padding(top = 10.dp), color = muted, style = MaterialTheme.typography.bodySmall)
+                Text(first.text, Modifier.padding(start = 12.dp), style = type.bodyMedium, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
+            } else Text(if (watch.commentsState == Loading.OFF) "Comments are turned off." else if (watch.commentsState == Loading.FAILED || watch.error != null && watch.commentsState == Loading.NOT_YET) "The comments could not be loaded." else if (watch.commentsState == Loading.DONE) "No comments yet." else "Loading…", Modifier.padding(top = 8.dp), color = colors.onSurfaceVariant, style = type.bodyMedium, minLines = 2)
+        }
+    }
+    if (menu) Sheet({ menu = false }) {
+        SheetRow(Icons.Outlined.WatchLater, "Save to Watch later") {
+            menu = false
+            state.saveForLater(watch.video)
+        }
+        SheetRow(Icons.Outlined.Description, "Description") {
+            menu = false
+            watch.panel = Panel.DESCRIPTION
+        }
+        SheetRow(Icons.Outlined.AccountCircle, "Go to channel") {
+            menu = false
+            state.openChannel(watch.channelId, watch.channel)
         }
     }
 }
 
-@Composable
-private fun Rate(icon: ImageVector, name: String, count: String?, onClick: () -> Unit) = Row(Modifier.clickable(onClick = onClick).height(34.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-    Icon(icon, name, Modifier.size(18.dp))
-    if (count != null) Text(count, Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelMedium)
+private fun Modifier.fadeAtEnd() = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+    drawContent()
+    drawRect(Brush.horizontalGradient(0.88f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
 }
+
+/** One of the plain signs next to Subscribe. They stand 41 apart. */
+@Composable
+private fun Act(icon: ImageVector, name: String, onClick: () -> Unit) = Box(Modifier.size(41.dp, 48.dp).clip(CircleShape).clickable(onClick = onClick), Alignment.Center) { Icon(icon, name, Modifier.size(24.dp)) }
 
 @Composable
 private fun Description(watch: Watch, state: AppState) {
@@ -314,7 +352,7 @@ fun Comments(watch: Watch, state: AppState) {
         items(watch.comments, key = { it.id }) { OneComment(it, state) }
         item("end") {
             when (watch.commentsState) {
-                Loading.NOW, Loading.NOT_YET -> Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp) }
+                Loading.NOW, Loading.NOT_YET -> Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) { Spinner() }
                 Loading.FAILED -> Problem("The comments could not be loaded.") { state.loadComments(watch, more = watch.comments.isNotEmpty()) }
                 Loading.OFF -> Message("Comments are turned off.")
                 Loading.DONE -> if (watch.comments.isEmpty()) Message("No comments yet.")
@@ -337,7 +375,7 @@ private fun OneComment(comment: Comment, state: AppState, isReply: Boolean = fal
             Text(listOfNotNull(comment.author, comment.published?.let(::shortAge)).joinToString(" • "), color = muted, style = MaterialTheme.typography.bodySmall)
             Text(linked(comment.text, state), Modifier.padding(top = 3.dp).clickable { long = !long }, style = MaterialTheme.typography.bodyMedium, maxLines = if (long) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis)
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.ThumbUp, "Likes", Modifier.size(15.dp), tint = muted)
+                Icon(LikeIcon, "Likes", Modifier.size(15.dp), tint = muted)
                 if (comment.likes > 0) Text(formatCount(comment.likes), Modifier.padding(start = 6.dp), color = muted, style = MaterialTheme.typography.bodySmall)
             }
             val load = comment.replies

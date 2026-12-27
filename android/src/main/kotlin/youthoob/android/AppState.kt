@@ -1,5 +1,7 @@
 package youthoob.android
 
+import youthoob.core.Channel
+import youthoob.core.ChannelAbout
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -101,7 +103,7 @@ class AppState(private val app: YouthoobApp) {
     fun go(page: Page) {
         if (tab == Tab.SHORTS) player.engine.pause()
         trail.add(page)
-        if (watch != null) expanded = false
+        if (watch != null) makeSmall()
     }
 
     /** Returns false when there is nothing to go back to. */
@@ -110,7 +112,7 @@ class AppState(private val app: YouthoobApp) {
         when {
             fullscreen -> fullscreen = false
             expanded && open?.panel != null -> open.panel = null
-            expanded && open != null -> expanded = false
+            expanded && open != null -> makeSmall()
             trail.size > 1 -> trail.removeAt(trail.lastIndex)
             tab != Tab.HOME -> open(Tab.HOME)
             else -> return false
@@ -147,11 +149,14 @@ class AppState(private val app: YouthoobApp) {
             try {
                 val found = withContext(Dispatchers.IO) { load() }
                 if (again) list.entries.clear()
+                // Without this, the list would stay at its end, which was all it had until now.
+                if (list.entries.isEmpty()) list.scroll.requestScrollToItem(0)
                 val known = list.entries.mapTo(HashSet()) { it.key }
                 val fresh: List<Entry> = found.entries.ifEmpty { found.channels + found.playlists + found.videos }
                 list.entries += fresh.filter { known.add(it.key) }
                 list.next = found.next
                 list.notice = found.notice
+                if (found.filters.isNotEmpty()) list.filters = found.filters
                 found.playlist?.let { list.details = it }
                 fresh.filterIsInstance<VideoSummary>().forEach { book.learn(it.channel, it.channelId, it.channelAvatarUrl, it.verified) }
                 list.needsAccount = false
@@ -199,6 +204,19 @@ class AppState(private val app: YouthoobApp) {
     }
 
     fun openFeed(feed: Feed) = go(Page.Feed(feed.title, Listing { sources.feeds.load(feed) }))
+    /** Searches again with one of YouTube's filters. */
+    fun filter(page: Page.Search, code: String) {
+        trail.removeAt(trail.lastIndex)
+        trail.add(Page.Search(page.query, Listing { sources.videos.searchFiltered(page.query, code) }.also { it.filters = page.list.filters }))
+    }
+
+    /** Shows the open tab of a channel in another order. */
+    fun sort(page: Page.ChannelPage, code: String) {
+        val load = page.channel?.sorted ?: return
+        val tab = page.tab
+        page.lists[tab] = Listing { load(tab, code) }.also { it.filters = page.lists[tab]?.filters.orEmpty() }
+    }
+
     fun openPlaylist(playlist: PlaylistSummary) = go(Page.Playlist(playlist, Listing { if (playlist.isOwn) sources.feeds.ownPlaylist(playlist.id) else sources.videos.playlist(playlist.id) }))
 
     // ---- The user's own lists ----
@@ -268,6 +286,9 @@ class AppState(private val app: YouthoobApp) {
         owner?.handle?.let(::openHandle)
     }
 
+    /** What the channel says about itself. Null when it cannot be loaded. */
+    suspend fun aboutOf(channel: Channel): ChannelAbout? = withContext(Dispatchers.IO) { runCatching { channel.about?.invoke() }.onFailure { log("About failed: $it") }.getOrNull() }
+
     fun loadChannel(page: Page.ChannelPage) {
         page.error = null
         scope.launch {
@@ -301,6 +322,7 @@ class AppState(private val app: YouthoobApp) {
     var fullscreen by mutableStateOf(false)
     var inPictureInPicture by mutableStateOf(false)
     private var playJob: Job? = null
+    private var askedAt = 0L
     private val passed = ArrayDeque<VideoSummary>()
 
     /** Sends the reports about what was watched, one after the other. */
@@ -308,6 +330,7 @@ class AppState(private val app: YouthoobApp) {
 
     init {
         player.onEnded = ::ended
+        player.onStarted = { log("Playing after ${(System.nanoTime() - askedAt) / 1_000_000} ms") }
         player.onFailed = { error ->
             log("Player failed: ${error.errorCodeName}")
             watch?.let(::recover)
@@ -338,6 +361,7 @@ class AppState(private val app: YouthoobApp) {
 
     private fun play(target: Watch, from: Long = 0) {
         playJob?.cancel()
+        askedAt = System.nanoTime()
         target.error = null
         playJob = scope.launch {
             try {
@@ -427,6 +451,9 @@ class AppState(private val app: YouthoobApp) {
         val place = now.queue.indexOfFirst { it.id == now.id }
         return if (now.queue.isNotEmpty()) now.queue.getOrNull(place + 1) else now.page?.related?.firstOrNull { !it.isShort && !it.isLive && passed.none { old -> old.id == it.id } }
     }
+
+    /** Plays on in the small window. A video that failed has nothing to show there. */
+    fun makeSmall() = if (watch?.error != null) closePlayer() else expanded = false
 
     fun next() {
         val now = watch ?: return
@@ -667,9 +694,17 @@ class AppState(private val app: YouthoobApp) {
 
     fun copy(text: String) = (app.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("", text))
 
-    fun share(context: Context, videoId: String) {
-        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "https://youtu.be/$videoId")
+    fun share(context: Context, videoId: String) = shareLink(context, "https://youtu.be/$videoId")
+
+    fun shareLink(context: Context, link: String) {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link)
         context.startActivity(Intent.createChooser(send, null))
+    }
+
+    /** Opens a YouTube page in the browser. Without naming one, the phone could give the link back to this app. */
+    fun openInBrowser(context: Context, url: String) {
+        val browser = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER).setData(Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(browser) }.onFailure { say("No browser was found.") }
     }
 
     fun openOutside(context: Context, url: String) {

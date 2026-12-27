@@ -1,5 +1,8 @@
 package youthoob.android.ui
 
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import youthoob.android.R
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -44,11 +47,17 @@ fun AppTheme(settings: Settings, content: @Composable () -> Unit) {
     MaterialTheme(colors, typography = Sizes, content = content)
 }
 
-private fun type(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) = TextStyle(fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = 0.sp)
+private val Roboto = FontFamily(Font(R.font.roboto_regular), Font(R.font.roboto_medium, FontWeight.Medium), Font(R.font.roboto_bold, FontWeight.Bold))
+
+/** The narrow letters of YouTube's headings. Its own font is not free, and this one is close. */
+private val Heading = FontFamily(Font(R.font.roboto_condensed_bold, FontWeight.Bold))
+
+private fun type(size: Int, line: Int, weight: FontWeight = FontWeight.Normal, family: FontFamily = Roboto) =
+    TextStyle(fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, fontFamily = family, letterSpacing = 0.sp)
 
 private val Sizes = Typography(
-    headlineMedium = type(24, 32, FontWeight.Bold), headlineSmall = type(20, 28, FontWeight.Bold),
-    titleLarge = type(18, 24, FontWeight.Bold), titleMedium = type(16, 21, FontWeight.Medium), titleSmall = type(14, 19, FontWeight.Medium),
-    bodyLarge = type(16, 22), bodyMedium = type(14, 20), bodySmall = type(12, 16),
-    labelLarge = type(14, 20, FontWeight.Medium), labelMedium = type(12, 16, FontWeight.Medium), labelSmall = type(10, 13),
+    headlineMedium = type(24, 32, FontWeight.Bold, Heading), headlineSmall = type(20, 28, FontWeight.Bold, Heading),
+    titleLarge = type(18, 24, FontWeight.Bold, Heading), titleMedium = type(16, 22, FontWeight.Medium), titleSmall = type(14, 20, FontWeight.Medium),
+    bodyLarge = type(16, 22), bodyMedium = type(14, 20), bodySmall = type(12, 18),
+    labelLarge = type(14, 20, FontWeight.Medium), labelMedium = type(12, 18, FontWeight.Medium), labelSmall = type(11, 13),
 )

@@ -89,6 +89,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import kotlinx.coroutines.delay
 import youthoob.core.Feed
+import youthoob.shared.SearchIcon
 
 /** The bar at the top, with the search box in the middle, as on youtube.com. */
 @Composable

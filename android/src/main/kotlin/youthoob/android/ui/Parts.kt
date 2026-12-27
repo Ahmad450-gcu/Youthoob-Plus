@@ -1,5 +1,18 @@
 package youthoob.android.ui
 
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.outlined.NotInterested
+import androidx.compose.material.icons.outlined.WatchLater
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.sp
+import youthoob.core.formatViews
+import youthoob.shared.MarkIcon
+import youthoob.shared.NoteIcon
+import youthoob.shared.ShortsMark
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,14 +39,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -72,7 +81,6 @@ import youthoob.core.VideoSummary
 import youthoob.core.formatCount
 import youthoob.core.formatDuration
 import youthoob.core.formatSubscribers
-import youthoob.core.statsLine
 
 @Composable
 fun ChannelPicture(url: String?, name: String, size: Dp, modifier: Modifier = Modifier) {
@@ -91,32 +99,49 @@ fun Thumbnail(video: VideoSummary, modifier: Modifier = Modifier, large: Boolean
         var failed by remember(video.id) { mutableStateOf(false) }
         AsyncImage(if (failed) video.thumbnailUrl ?: "https://i.ytimg.com/vi/${video.id}/hqdefault.jpg" else url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, onError = { failed = true })
         val label = if (video.isLive) "LIVE" else if (video.durationSeconds > 0) formatDuration(video.durationSeconds) else null
-        if (label != null) Text(
-            label, Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(RoundedCornerShape(4.dp))
-                .background(if (video.isLive) Color(0xFFCC0000) else Color.Black.copy(alpha = 0.7f)).padding(horizontal = 4.dp, vertical = 1.dp),
-            color = Color.White, style = MaterialTheme.typography.labelMedium,
-        )
+        if (label != null) Row(
+            Modifier.align(Alignment.BottomEnd).padding(if (large) 8.dp else 4.dp).height(20.dp).clip(RoundedCornerShape(4.dp))
+                .background(if (video.isLive) Color(0xFFCC0000) else Color.Black.copy(alpha = 0.6f)).padding(horizontal = 4.dp),
+            Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
+        ) {
+            if (video.isMusic) Icon(NoteIcon, null, Modifier.size(12.dp), tint = Color.White)
+            Text(label, color = Color.White, style = MaterialTheme.typography.labelMedium)
+        }
         if (video.watchedPercent > 0) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = 0.4f))) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(video.watchedPercent / 100f).background(Color(0xFFFF0033)))
         }
     }
 }
 
+private fun VideoSummary.facts() = listOfNotNull(viewCount?.let { if (isLive) formatViews(it).replace(Regex(" views?$"), " watching") else formatViews(it) }, published).joinToString(" • ")
+
+@Composable
+private fun Facts(text: String) = Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+
+private fun VideoSummary.mark() = if (isArtist) ChannelMark.ARTIST else if (verified) ChannelMark.VERIFIED else ChannelMark.NONE
+
 /** A video as wide as the screen, as on Home. */
 @Composable
 fun VideoCard(video: VideoSummary, state: AppState, onOpen: () -> Unit = { state.openVideo(video) }) {
     val known = state.book[video.channel]
     LaunchedEffect(video.id) { if (video.channelAvatarUrl == null) state.book.want(video) }
-    Column(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(bottom = 12.dp)) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(bottom = 16.dp)) {
         Thumbnail(video, Modifier.fillMaxWidth(), large = true)
-        Row(Modifier.padding(start = 12.dp, top = 12.dp)) {
-            ChannelPicture(video.channelAvatarUrl ?: known?.avatarUrl, video.channel, 40.dp, Modifier.clip(CircleShape).clickable { state.openChannel(video.channelId, video.channel) })
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+        Row(Modifier.padding(start = 12.dp)) {
+            ChannelPicture(video.channelAvatarUrl ?: known?.avatarUrl, video.channel, 36.dp, Modifier.padding(top = 8.dp).clip(CircleShape).clickable { state.openChannel(video.channelId, video.channel) })
+            Column(Modifier.weight(1f).padding(start = 8.dp, top = 8.dp)) {
                 Text(video.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(
-                    listOf(video.channel, video.statsLine()).filter { it.isNotBlank() }.joinToString(" • "), Modifier.padding(top = 3.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                )
+                Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically) {
+                        if (video.channel.isNotBlank()) Text(video.channel, Modifier.weight(1f, fill = false), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        MarkIcon(video.mark(), Modifier.padding(start = 4.dp))
+                    }
+                    val facts = video.facts()
+                    if (facts.isNotEmpty()) Text(if (video.channel.isBlank()) facts else " • $facts", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                }
+                if (video.labels.isNotEmpty()) Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(4.dp)) {
+                    for (label in video.labels) Text(label, Modifier.border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(2.dp)).padding(horizontal = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                }
             }
             VideoMenu(video, state)
         }
@@ -126,45 +151,56 @@ fun VideoCard(video: VideoSummary, state: AppState, onOpen: () -> Unit = { state
 /** A video with a small picture at the left, as in the history and in playlists. */
 @Composable
 fun VideoRow(video: VideoSummary, state: AppState, onOpen: () -> Unit = { state.openVideo(video) }) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 12.dp, top = 6.dp, bottom = 6.dp)) {
-        Thumbnail(video, Modifier.width(160.dp).clip(RoundedCornerShape(8.dp)))
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(video.title, style = MaterialTheme.typography.titleSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            Text(video.channel, Modifier.padding(top = 2.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(video.statsLine(), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+    Box(Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
+        Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)) {
+            Thumbnail(video, Modifier.width(160.dp).clip(RoundedCornerShape(8.dp)))
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(video.title, Modifier.padding(end = 34.dp), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Row(Modifier.padding(top = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(video.channel, Modifier.weight(1f, fill = false), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    MarkIcon(video.mark(), Modifier.padding(start = 4.dp))
+                }
+                Facts(video.facts())
+            }
         }
-        VideoMenu(video, state)
+        Box(Modifier.align(Alignment.TopEnd)) { VideoMenu(video, state, (-4).dp) }
     }
 }
 
 @Composable
-private fun VideoMenu(video: VideoSummary, state: AppState) {
+private fun VideoMenu(video: VideoSummary, state: AppState, up: Dp = (-2).dp) {
     var open by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    Box {
-        IconButton({ open = true }, Modifier.size(40.dp)) { Icon(Icons.Default.MoreVert, "More", Modifier.size(18.dp)) }
-        DropdownMenu(open, { open = false }) {
-            @Composable
-            fun item(name: String, action: () -> Unit) = DropdownMenuItem({ Text(name) }, {
-                open = false
-                action()
-            })
-            item("Save to Watch later") { state.saveForLater(video) }
-            item("Share") { state.share(context, video.id) }
-            if (video.channel.isNotBlank()) item("Go to channel") { state.openChannel(video.channelId, video.channel) }
-            if (video.dismissKey != null) item("Not interested") { state.notInterested(video) }
+    IconButton({ open = true }, Modifier.offset(y = up).size(48.dp)) { Icon(Icons.Default.MoreVert, "More", Modifier.size(20.dp)) }
+    if (open) Sheet({ open = false }) {
+        @Composable
+        fun item(icon: ImageVector, name: String, action: () -> Unit) = SheetRow(icon, name) {
+            open = false
+            action()
         }
+        item(Icons.Outlined.WatchLater, "Save to Watch later") { state.saveForLater(video) }
+        item(ShareIcon, "Share") { state.share(context, video.id) }
+        if (video.channel.isNotBlank()) item(Icons.Outlined.AccountCircle, "Go to channel") { state.openChannel(video.channelId, video.channel) }
+        if (video.dismissKey != null) item(Icons.Outlined.NotInterested, "Not interested") { state.notInterested(video) }
     }
 }
 
+/** The upright picture of a Short. Some have none, and then the wide one is shown. */
 @Composable
-fun ShortCard(video: VideoSummary, onOpen: () -> Unit, modifier: Modifier = Modifier) {
-    Box(modifier.aspectRatio(9f / 16).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = onOpen)) {
-        AsyncImage(video.thumbnailUrl ?: "https://i.ytimg.com/vi/${video.id}/oardefault.jpg", null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(90.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)))))
-        Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
-            Text(video.title, color = Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            video.viewCount?.let { Text("${formatCount(it)} views", color = Color.White, style = MaterialTheme.typography.bodySmall) }
+fun ShortPicture(video: VideoSummary, scale: ContentScale) {
+    var failed by remember(video.id) { mutableStateOf(false) }
+    val upright = video.thumbnailUrl ?: "https://i.ytimg.com/vi/${video.id}/oardefault.jpg"
+    AsyncImage(if (failed) "https://i.ytimg.com/vi/${video.id}/hqdefault.jpg" else upright, null, Modifier.fillMaxSize(), contentScale = scale, onError = { failed = true })
+}
+
+@Composable
+fun ShortCard(video: VideoSummary, onOpen: () -> Unit, modifier: Modifier = Modifier, titled: Boolean = true) {
+    Box(modifier.clip(RoundedCornerShape(if (titled) 8.dp else 0.dp)).background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = onOpen)) {
+        ShortPicture(video, ContentScale.Crop)
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(90.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f)))))
+        Column(Modifier.align(Alignment.BottomStart).padding(8.dp)) {
+            if (titled) Text(video.title, color = Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            video.viewCount?.let { Text("${formatCount(it)} views", color = Color.White, style = if (titled) MaterialTheme.typography.bodySmall else MaterialTheme.typography.labelMedium) }
         }
     }
 }
@@ -172,18 +208,21 @@ fun ShortCard(video: VideoSummary, onOpen: () -> Unit, modifier: Modifier = Modi
 @Composable
 fun ShortsShelf(videos: List<VideoSummary>, state: AppState, title: String = "Shorts") {
     Column(Modifier.padding(vertical = 12.dp)) {
-        Text(title, Modifier.padding(start = 12.dp, bottom = 12.dp), style = MaterialTheme.typography.titleLarge)
+        Row(Modifier.padding(start = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(ShortsMark, null, Modifier.size(24.dp), tint = Color(0xFFFF0033))
+            Text(title, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.headlineSmall)
+        }
         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(videos, key = { it.id }) { ShortCard(it, { state.openShort(it, videos) }, Modifier.width(158.dp)) }
+            items(videos, key = { it.id }) { ShortCard(it, { state.openShort(it, videos) }, Modifier.width(160.dp).aspectRatio(9f / 16)) }
         }
     }
 }
 
 @Composable
-fun ChannelName(name: String, mark: ChannelMark, style: androidx.compose.ui.text.TextStyle) {
+fun ChannelName(name: String, mark: ChannelMark, style: androidx.compose.ui.text.TextStyle, large: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(name, Modifier.weight(1f, fill = false), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (mark != ChannelMark.NONE) Icon(Icons.Default.CheckCircle, "Verified", Modifier.padding(start = 4.dp).size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        MarkIcon(mark, Modifier.padding(start = if (large) 8.dp else 4.dp), if (large) 18.dp else 14.dp, large, if (large) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -201,7 +240,7 @@ fun ChannelRow(channel: ChannelSummary, state: AppState) {
 
 @Composable
 fun PlaylistRow(playlist: PlaylistSummary, state: AppState) {
-    Row(Modifier.fillMaxWidth().clickable { state.openPlaylist(playlist) }.padding(horizontal = 12.dp, vertical = 6.dp)) {
+    Row(Modifier.fillMaxWidth().clickable { state.openPlaylist(playlist) }.padding(horizontal = 16.dp, vertical = 8.dp)) {
         PlaylistPicture(playlist, Modifier.width(160.dp))
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(playlist.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -247,7 +286,11 @@ fun EntryRow(entry: Entry, state: AppState, small: Boolean, siblings: () -> List
         is ChannelSummary -> ChannelRow(entry, state)
         is PlaylistSummary -> PlaylistRow(entry, state)
         is Post -> PostRow(entry)
-        is Trailer -> VideoCard(entry.video, state)
+        is Trailer -> Column(Modifier.fillMaxWidth().clickable { state.openVideo(entry.video) }) {
+            Thumbnail(entry.video, Modifier.fillMaxWidth(), large = true)
+            Text(entry.video.title, Modifier.padding(horizontal = 12.dp, vertical = 12.dp), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            HorizontalDivider(Modifier.padding(bottom = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        }
         is Shelf -> {
             val videos = entry.entries.filterIsInstance<VideoSummary>()
             if (videos.isNotEmpty() && videos.all { it.isShort }) {
@@ -276,7 +319,13 @@ fun EndlessList(
             header()
             val shown = list.entries.filter { !hideShorts || it !is VideoSummary || !it.isShort }
             val before = if (insert == null) shown else shown.take(insertAt)
-            items(before, key = { it.key }, contentType = { it::class }) { EntryRow(it, state, small, { state.videosIn(list.entries) }, onOpen) }
+            val grid = small && shown.isNotEmpty() && shown.all { it is VideoSummary && it.isShort }
+            if (grid) items(shown.chunked(2), key = { it.first().key }) { pair ->
+                Row(Modifier.padding(bottom = 2.dp), Arrangement.spacedBy(2.dp)) {
+                    for (one in pair) ShortCard(one as VideoSummary, { state.openShort(one, state.videosIn(list.entries)) }, Modifier.weight(1f).aspectRatio(2f / 3), titled = false)
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            } else items(before, key = { it.key }, contentType = { it::class }) { EntryRow(it, state, small, { state.videosIn(list.entries) }, onOpen) }
             if (insert != null && list.entries.isNotEmpty()) {
                 item("inserted") { insert() }
                 items(shown.drop(insertAt), key = { it.key }, contentType = { it::class }) { EntryRow(it, state, small, { state.videosIn(list.entries) }, onOpen) }
@@ -285,7 +334,7 @@ fun EndlessList(
                 when {
                     list.needsAccount -> SignInPrompt(state)
                     list.error != null -> Problem(list.error!!) { state.retry(list) }
-                    list.loading && !list.refreshing -> Box(Modifier.fillMaxWidth().height(if (list.entries.isEmpty()) 320.dp else 72.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(32.dp), strokeWidth = 3.dp) }
+                    list.loading && !list.refreshing -> Box(Modifier.fillMaxWidth().height(if (list.entries.isEmpty()) 320.dp else 72.dp), Alignment.Center) { Spinner() }
                     list.entries.isEmpty() && list.started -> Message(list.notice ?: "There is nothing here yet.")
                 }
             }
@@ -306,11 +355,13 @@ fun Problem(text: String, retry: () -> Unit) {
 
 @Composable
 fun SignInPrompt(state: AppState) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 72.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
-        Icon(Icons.Outlined.AccountCircle, null, Modifier.size(80.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("Sign in to see your own videos", style = MaterialTheme.typography.titleLarge)
-        Text("Your feed, subscriptions, history, and playlists appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-        PillButton("Sign in", { state.go(Page.SignIn) }, strong = true)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 96.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(Icons.Outlined.AccountCircle, null, Modifier.size(96.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("You're not signed in", Modifier.padding(top = 24.dp), style = MaterialTheme.typography.bodyLarge, fontSize = 22.sp)
+        Text("Sign in to see your feed, subscriptions, history, and playlists", Modifier.padding(top = 10.dp, bottom = 20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+        Box(Modifier.height(40.dp).clip(CircleShape).background(Color(0xFF3EA6FF)).clickable { state.go(Page.SignIn) }.padding(horizontal = 16.dp), Alignment.Center) {
+            Text("Sign in", color = Color(0xFF0F0F0F), style = MaterialTheme.typography.labelLarge)
+        }
     }
 }
 
@@ -318,30 +369,30 @@ fun SignInPrompt(state: AppState) {
 fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, strong: Boolean = false, height: Dp = 36.dp, icon: (@Composable RowScope.() -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
     Button(
-        onClick, modifier.height(height), shape = CircleShape, contentPadding = PaddingValues(horizontal = 16.dp),
+        onClick, modifier.height(height).defaultMinSize(1.dp, 1.dp), shape = CircleShape, contentPadding = PaddingValues(horizontal = if (height < 34.dp) 12.dp else 16.dp),
         colors = if (strong) ButtonDefaults.buttonColors(colors.onBackground, colors.background) else ButtonDefaults.buttonColors(colors.surfaceVariant, colors.onSurface),
     ) {
         if (icon != null) {
             icon()
             Spacer(Modifier.width(6.dp))
         }
-        Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        Text(text, style = if (height < 34.dp) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge, maxLines = 1)
     }
 }
 
 @Composable
-fun SubscribeButton(subscribed: Boolean?, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) =
-    PillButton(if (subscribed == true) "Subscribed" else "Subscribe", { onChange(subscribed != true) }, modifier, strong = subscribed != true)
+fun SubscribeButton(subscribed: Boolean?, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, height: Dp = 32.dp) =
+    PillButton(if (subscribed == true) "Subscribed" else "Subscribe", { onChange(subscribed != true) }, modifier, strong = subscribed != true, height = height)
 
 /** The height of the buttons at the bottom of the app. */
-val NAVIGATION = 52.dp
+val NAVIGATION = 57.dp
 
 /** The bar above every page but the first ones. */
 @Composable
 fun BackBar(title: String, state: AppState, actions: @Composable RowScope.() -> Unit = {}) {
     Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton({ state.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-        Text(title, Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         actions()
     }
 }

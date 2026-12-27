@@ -160,6 +160,7 @@ import youthoob.core.formatDuration
 import youthoob.core.formatPublished
 import youthoob.core.formatSubscribers
 import youthoob.core.formatViews
+import youthoob.shared.MarkIcon
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable

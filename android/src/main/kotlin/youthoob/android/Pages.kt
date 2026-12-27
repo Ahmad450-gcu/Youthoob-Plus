@@ -1,5 +1,6 @@
 package youthoob.android
 
+import youthoob.core.FilterGroup
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -31,6 +32,7 @@ class Listing(val first: () -> SearchPage) {
     var error by mutableStateOf<String?>(null)
     var notice by mutableStateOf<String?>(null)
     var needsAccount by mutableStateOf(false)
+    var filters by mutableStateOf<List<FilterGroup>>(emptyList())
     var details by mutableStateOf<PlaylistSummary?>(null)
 }
 
@@ -51,7 +53,7 @@ sealed interface Page {
     class ChannelPage(val id: String, val name: String) : Page {
         var channel by mutableStateOf<Channel?>(null)
         var tab by mutableStateOf(ChannelTab.HOME)
-        val lists = HashMap<ChannelTab, Listing>()
+        val lists = androidx.compose.runtime.mutableStateMapOf<ChannelTab, Listing>()
         var error by mutableStateOf<String?>(null)
         var subscribed by mutableStateOf<Boolean?>(null)
     }

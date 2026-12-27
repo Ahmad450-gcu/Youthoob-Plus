@@ -1,5 +1,10 @@
 package youthoob.android.ui
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material3.IconButton
+import youthoob.shared.SearchIcon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,11 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Comment
-import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.ThumbDown
-import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -37,13 +38,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import youthoob.android.AppState
 import youthoob.android.Page
 import youthoob.android.Watch
@@ -67,11 +66,12 @@ fun ShortsScreen(page: Page.Shorts, state: AppState) {
             val watch = state.short?.takeIf { it.id == video.id }
             Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null) { if (watch != null) state.player.toggle() }) {
                 if (watch != null) VideoPicture(state.player, Modifier.fillMaxSize())
-                if (watch == null || !state.player.hasPicture) AsyncImage("https://i.ytimg.com/vi/${video.id}/oardefault.jpg", null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                if (watch == null || !state.player.hasPicture) ShortPicture(video, ContentScale.Fit)
                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(220.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f)))))
                 if (watch != null) Overlay(watch, state)
             }
         }
+        IconButton({ state.searching = true }, Modifier.align(Alignment.TopEnd)) { Icon(SearchIcon, "Search", Modifier.size(24.dp), tint = Color.White) }
     }
 }
 
@@ -85,17 +85,17 @@ private fun Overlay(watch: Watch, state: AppState) {
         watch.error?.let { Box(Modifier.align(Alignment.Center)) { Problem(it) { state.showShort(state.page as? Page.Shorts ?: return@Problem, (state.page as Page.Shorts).index) } } }
         if (watch.error == null && (watch.stream == null || player.waiting)) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
         else if (watch.error == null && !player.playing) Icon(Icons.Default.PlayArrow, "Play", Modifier.align(Alignment.Center).size(72.dp), tint = Color.White.copy(alpha = 0.85f))
-        Column(Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 20.dp), Arrangement.spacedBy(18.dp), Alignment.CenterHorizontally) {
-            Action(Icons.Default.ThumbUp, watch.page?.likes?.let(::formatCount) ?: "Like", watch.rating == Rating.LIKE) { state.rate(watch, Rating.LIKE) }
-            Action(Icons.Default.ThumbDown, watch.dislikes?.let(::formatCount) ?: "Dislike", watch.rating == Rating.DISLIKE) { state.rate(watch, Rating.DISLIKE) }
-            Action(Icons.AutoMirrored.Filled.Comment, watch.commentCount?.let(::formatCount) ?: "Comments") { comments = true }
-            Action(Icons.AutoMirrored.Filled.Reply, "Share", mirrored = true) { state.share(context, watch.id) }
+        Column(Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+            Action(if (watch.rating == Rating.LIKE) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Like", watch.page?.likes?.let(::formatCount) ?: "Like", watch.rating == Rating.LIKE) { state.rate(watch, Rating.LIKE) }
+            Action(if (watch.rating == Rating.DISLIKE) DislikedIcon else DislikeIcon, "Dislike", watch.dislikes?.let(::formatCount) ?: "Dislike") { state.rate(watch, Rating.DISLIKE) }
+            Action(CommentsIcon, "Comments", watch.commentCount?.let(::formatCount) ?: "0") { comments = true }
+            Action(ShareIcon, "Share", "Share") { state.share(context, watch.id) }
         }
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.8f).padding(start = 12.dp, bottom = 20.dp), Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.82f).padding(start = 16.dp, bottom = 18.dp), Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ChannelPicture(watch.page?.channelAvatarUrl, watch.channel, 32.dp)
-                Text(watch.channel, Modifier.weight(1f, fill = false).clickable { state.openChannel(watch.channelId, watch.channel) }.padding(horizontal = 10.dp), color = Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                SubscribeButton(watch.subscribed, { state.subscribe(watch, it) })
+                Text(watch.channel, Modifier.weight(1f, fill = false).clickable { state.openChannel(watch.channelId, watch.channel) }.padding(horizontal = 8.dp), color = Color.White, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                SubscribeButton(watch.subscribed, { state.subscribe(watch, it) }, height = 40.dp)
             }
             Text(watch.title, color = Color.White, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
@@ -106,7 +106,7 @@ private fun Overlay(watch: Watch, state: AppState) {
 }
 
 @Composable
-private fun Action(icon: ImageVector, name: String, on: Boolean = false, mirrored: Boolean = false, onClick: () -> Unit) = Column(Modifier.clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
-    Icon(icon, name, Modifier.size(30.dp).graphicsLayer { if (mirrored) scaleX = -1f }, tint = if (on) MaterialTheme.colorScheme.primary else Color.White)
-    Text(name, Modifier.padding(top = 4.dp), color = Color.White, style = MaterialTheme.typography.labelMedium)
+private fun Action(icon: ImageVector, name: String, count: String, on: Boolean = false, onClick: () -> Unit) = Column(Modifier.width(48.dp).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+    Icon(icon, name, Modifier.padding(4.dp).size(24.dp), tint = if (on) Color(0xFFFF0033) else Color.White)
+    Text(count, color = Color.White, style = MaterialTheme.typography.labelMedium, maxLines = 1)
 }

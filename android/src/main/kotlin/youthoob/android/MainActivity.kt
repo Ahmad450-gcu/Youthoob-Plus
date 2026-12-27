@@ -1,5 +1,11 @@
 package youthoob.android
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.AccountCircle
+import youthoob.shared.ShortsIcon
+import youthoob.shared.ShortsMark
+import youthoob.shared.SubscriptionsIcon
 import android.app.PictureInPictureParams
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -30,7 +36,6 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Subscriptions
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -43,7 +48,6 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -183,11 +187,11 @@ private fun Navigation(state: AppState) = Column {
                 val size = Modifier.size(24.dp)
                 when (tab) {
                     Tab.HOME -> Icon(if (on) Icons.Filled.Home else Icons.Outlined.Home, null, size)
-                    Tab.SHORTS -> Icon(painterResource(if (on) R.drawable.shorts_filled else R.drawable.shorts), null, size)
-                    Tab.SUBSCRIPTIONS -> Icon(if (on) Icons.Filled.Subscriptions else Icons.Outlined.Subscriptions, null, size)
-                    Tab.YOU -> if (state.owner?.pictureUrl != null) ChannelPicture(state.owner?.pictureUrl, "", 24.dp) else Icon(Icons.Outlined.AccountCircle, null, size)
+                    Tab.SHORTS -> Icon(if (on) ShortsMark else ShortsIcon, null, size)
+                    Tab.SUBSCRIPTIONS -> Icon(if (on) Icons.Filled.Subscriptions else SubscriptionsIcon, null, size)
+                    Tab.YOU -> if (state.owner?.pictureUrl != null) ChannelPicture(state.owner?.pictureUrl, "", 24.dp, if (on) Modifier.border(1.dp, MaterialTheme.colorScheme.onBackground, CircleShape) else Modifier) else Icon(if (on) Icons.Filled.AccountCircle else Icons.Outlined.AccountCircle, null, size)
                 }
-                Text(tab.title, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.labelSmall)
+                Text(tab.title, style = MaterialTheme.typography.labelSmall)
             }
         }
     }

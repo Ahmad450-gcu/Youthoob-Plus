@@ -140,7 +140,7 @@ fun PlayerControls(watch: Watch, state: AppState) {
         AnimatedVisibility(shown || player.ended || watch.error != null, enter = fadeIn(), exit = fadeOut()) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f))) {
                 Row(Modifier.fillMaxWidth().padding(4.dp)) {
-                    Control(Icons.Default.KeyboardArrowDown, "Smaller") { if (state.fullscreen) state.fullscreen = false else state.expanded = false }
+                    Control(Icons.Default.KeyboardArrowDown, "Smaller") { if (state.fullscreen) state.fullscreen = false else state.makeSmall() }
                     Spacer(Modifier.weight(1f))
                     val captions = state.settings.current.subtitles
                     Control(if (captions) Icons.Default.ClosedCaption else Icons.Outlined.ClosedCaption, "Subtitles") { state.switchSubtitles(!captions) }
@@ -159,7 +159,7 @@ fun PlayerControls(watch: Watch, state: AppState) {
                     }
                     Round(Icons.Default.SkipNext, "Next", 44) { state.next() }
                 }
-                Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = if (state.fullscreen) 24.dp else 0.dp).padding(bottom = if (state.fullscreen) 20.dp else 0.dp)) {
+                if (watch.stream != null) Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = if (state.fullscreen) 24.dp else 0.dp).padding(bottom = if (state.fullscreen) 20.dp else 0.dp)) {
                     Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(if (live) "LIVE" else "${formatDuration(player.position / 1000)} / ${formatDuration(player.duration / 1000)}", Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.labelMedium)
                         Control(if (state.fullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen, "Full screen") { state.fullscreen = !state.fullscreen }

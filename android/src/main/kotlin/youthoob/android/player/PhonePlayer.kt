@@ -71,6 +71,7 @@ class PhonePlayer(private val context: Context, http: OkHttpClient) {
     var boost by mutableStateOf(0)
         private set
 
+    var onStarted: () -> Unit = {}
     var onEnded: () -> Unit = {}
     var onFailed: (PlaybackException) -> Unit = {}
 
@@ -94,6 +95,7 @@ class PhonePlayer(private val context: Context, http: OkHttpClient) {
             }
 
             override fun onRenderedFirstFrame() {
+                if (!hasPicture) onStarted()
                 hasPicture = true
             }
 

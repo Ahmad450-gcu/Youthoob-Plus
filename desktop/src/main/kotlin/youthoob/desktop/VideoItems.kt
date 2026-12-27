@@ -100,6 +100,11 @@ import youthoob.core.formatSubscribers
 import youthoob.core.formatViews
 import youthoob.core.shortAge
 import youthoob.core.statsLine
+import youthoob.shared.MarkIcon
+import youthoob.shared.ViewsIcon
+import youthoob.shared.NoteIcon
+import youthoob.shared.PlaylistIcon
+import youthoob.shared.ShortsMark
 
 @Composable
 fun VideoCard(listed: VideoSummary, state: AppState, onRemove: (() -> Unit)? = null) {
