@@ -117,7 +117,7 @@ class AppTest {
                 }
             }
         }
-        waitUntilShown("1.5K subscribers")
+        waitUntilShown("1.5K")
         waitUntilShown("Title v1")
         onNodeWithText("Playlists").performClick()
         waitUntilShown("First list")

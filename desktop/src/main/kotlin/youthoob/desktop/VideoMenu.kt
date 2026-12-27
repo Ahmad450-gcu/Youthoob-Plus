@@ -1,5 +1,14 @@
 package youthoob.desktop
 
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.requiredSize
@@ -136,6 +145,23 @@ fun Dialogs(state: AppState) {
             }
         }
     }
+}
+
+/** A window in the middle of the app that can be wider than those of [Dialog], which stop at 580 dp. */
+@Composable
+internal fun WideDialog(onClose: () -> Unit, content: @Composable () -> Unit) {
+    val size = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.toSize().toDpSize() }
+    Popup(TopLeft, onClose, PopupProperties(focusable = true)) {
+        Box(Modifier.size(size).background(Color.Black.copy(alpha = 0.6f)).clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClose), Alignment.Center) {
+            Box(Modifier.clickable(remember { MutableInteractionSource() }, indication = null) {}) {
+                CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface, content)
+            }
+        }
+    }
+}
+
+private val TopLeft = object : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) = IntOffset.Zero
 }
 
 @Composable

@@ -90,6 +90,8 @@ class Channel(
     val about: (() -> ChannelAbout)? = null,
     /** Searches in this channel. */
     val search: ((String) -> SearchPage)? = null,
+    /** Loads a tab in the order of one of the filters that came with it. */
+    val sorted: ((ChannelTab, String) -> SearchPage)? = null,
 )
 
 data class ChannelLink(val title: String, val address: String, val url: String, val iconUrl: String? = null)

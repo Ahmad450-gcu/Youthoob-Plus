@@ -161,6 +161,7 @@ class YouTubeWeb internal constructor(private val base: String) {
             link = attribution?.findAll("url")?.firstText()?.let { ChannelLink("", address, WebRows.target(it)) },
             moreLinks = WebRows.content(attribution?.get("suffix")).trim().ifEmpty { null },
             about = aboutKey?.let { { about(it) } },
+            sorted = { tab, code -> tabPage(ask("browse") { put("browseId", channelId); put("params", code) }.openTab(), tab, summary) },
             search = searchCode?.let { code -> { query -> mixedPage(ask("browse") { put("browseId", channelId); put("params", code); put("query", query) }.openTab("expandableTabRenderer"), "browse") } },
         )
     }
@@ -170,7 +171,14 @@ class YouTubeWeb internal constructor(private val base: String) {
         findAll(name).filterIsInstance<JsonObject>().firstOrNull { it["content"] != null }?.get("content") ?: this
 
     private fun tabPage(content: JsonElement, tab: ChannelTab, channel: ChannelSummary) =
-        if (tab == ChannelTab.HOME || tab == ChannelTab.POSTS) mixedPage(content, "browse") else gridPage(content, channel)
+        if (tab == ChannelTab.HOME || tab == ChannelTab.POSTS) mixedPage(content, "browse") else gridPage(content, channel).let { SearchPage(it.videos, it.next, playlists = it.playlists, filters = ordersIn(content)) }
+
+    /** The ways to sort the playlists of a channel. */
+    private fun ordersIn(content: JsonElement) = content.findAll("sortFilterSubMenuRenderer").filterIsInstance<JsonObject>().take(1).map { menu ->
+        FilterGroup(menu.text("title").orEmpty(), (menu["subMenuItems"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().map {
+            Filter(it.text("title").orEmpty(), it.findAll("params").firstText(), it.text("selected") == "true")
+        })
+    }.toList()
 
     private fun about(key: String): ChannelAbout {
         val about = ask("browse") { put("continuation", key) }.findAll("aboutChannelViewModel").firstOrNull() as? JsonObject ?: throw IOException("YouTube did not send more about this channel.")

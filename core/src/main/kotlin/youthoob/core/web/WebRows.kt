@@ -113,7 +113,7 @@ internal object WebRows {
             isLive = "LIVE" in texts, isShort = false, thumbnailUrl = sourceIn(item["contentImage"]),
             viewCount = count?.let(::amountIn), published = facts.firstOrNull { it.endsWith("ago") },
             channelAvatarUrl = sourceIn(item["metadata"].all("decoratedAvatarViewModel").firstOrNull()), channelId = owner.firstText("browseId"),
-            verified = markIn(owner) != ChannelMark.NONE, isMusic = isMusic,
+            verified = markIn(owner) != ChannelMark.NONE, isArtist = markIn(owner) == ChannelMark.ARTIST, isMusic = isMusic,
         )
     }
 
@@ -135,8 +135,9 @@ internal object WebRows {
             snippet = (item["detailedMetadataSnippets"].all("snippetText").firstOrNull() ?: item["descriptionSnippet"])?.plainText(),
             channelId = owner.firstText("browseId"),
             verified = markIn(item["ownerBadges"]) != ChannelMark.NONE,
+            isArtist = markIn(item["ownerBadges"]) == ChannelMark.ARTIST,
             isMusic = item["thumbnailOverlays"].all("iconType").any { (it as? JsonPrimitive)?.content == "MUSIC" },
-            labels = item["badges"].all("label").filterIsInstance<JsonPrimitive>().map { it.content }.toList(),
+            labels = item["badges"].all("metadataBadgeRenderer").mapNotNull { (it as? JsonObject)?.text("label") }.toList(),
         )
     }
 

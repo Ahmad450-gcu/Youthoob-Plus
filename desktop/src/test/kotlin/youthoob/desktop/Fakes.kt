@@ -43,7 +43,17 @@ class FakeSource : VideoSource {
     override var isRefused = false
     override fun askAgain() { isRefused = false }
 
-    override fun search(query: String, kind: SearchKind) = if (kind == SearchKind.PLAYLISTS) {
+    /** Set these to answer with something else than the usual. */
+    var channelPage: Channel? = null
+    var mixedResults: SearchPage? = null
+    val filtersUsed = mutableListOf<String>()
+
+    override fun searchFiltered(query: String, filter: String): SearchPage {
+        filtersUsed += filter
+        return SearchPage(emptyList(), next = null, entries = listOf(summary("filtered")))
+    }
+
+    override fun search(query: String, kind: SearchKind) = mixedResults ?: if (kind == SearchKind.PLAYLISTS) {
         SearchPage(emptyList(), next = null, playlists = listOf(PlaylistSummary("PL1", "List of $query")))
     } else SearchPage(
         listOf(summary("a"), summary("b", isShort = true)),
@@ -51,7 +61,7 @@ class FakeSource : VideoSource {
         channels = listOf(ChannelSummary("UCfake", "Channel for $query")),
     )
 
-    override fun channel(channelId: String) = Channel(
+    override fun channel(channelId: String) = channelPage ?: Channel(
         ChannelSummary(channelId, "Channel name", subscribers = 1_500), bannerUrl = null, verified = true,
         tabs = mapOf(
             ChannelTab.VIDEOS to { SearchPage(listOf(summary("v1")), next = null) },

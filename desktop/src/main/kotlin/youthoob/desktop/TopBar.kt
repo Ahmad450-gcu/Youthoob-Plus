@@ -224,6 +224,13 @@ private fun SearchBox(state: AppState, onTyping: (Boolean) -> Unit) {
         state.submit(query)
     }
 
+    // Shows what the open results are for, also after going back to them or following a hashtag. Home starts afresh.
+    val screen = state.screen
+    LaunchedEffect(screen) {
+        if (focused) return@LaunchedEffect
+        if (screen is Screen.Results) text = screen.query else if ((screen as? Screen.FeedPage)?.feed == Feed.HOME) text = ""
+    }
+
     LaunchedEffect(state.searchLeft) {
         if (state.searchLeft > 0) {
             close()

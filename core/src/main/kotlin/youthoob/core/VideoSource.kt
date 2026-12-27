@@ -97,6 +97,8 @@ data class VideoSummary(
     /** How much of it the user has seen, from 0 to 100. Only in the user's own feeds. */
     val watchedPercent: Int = 0,
     val verified: Boolean = false,
+    /** YouTube shows a note instead of the tick behind the names of musicians. */
+    val isArtist: Boolean = false,
     val isMusic: Boolean = false,
     /** Such as 4K and CC. Only in search results. */
     val labels: List<String> = emptyList(),

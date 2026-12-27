@@ -103,8 +103,8 @@ private const val SHORTS_PLAY = "M10 14.65v-5.3L15 12l-5 2.65z"
 private fun shortsIcon(name: String, path: String) = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
     .addPath(addPathNodes(path), pathFillType = PathFillType.EvenOdd, fill = SolidColor(Color.Black)).build()
 
-private fun lineIcon(name: String, lines: String, solid: String? = null) = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
-    .addPath(addPathNodes(lines), stroke = SolidColor(Color.Black), strokeLineWidth = 1.6f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+internal fun lineIcon(name: String, lines: String, solid: String? = null, width: Float = 1.6f) = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
+    .addPath(addPathNodes(lines), stroke = SolidColor(Color.Black), strokeLineWidth = width, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
     .apply { solid?.let { addPath(addPathNodes(it), fill = SolidColor(Color.Black)) } }.build()
 
 /** A player with the edge of a second one behind it. */

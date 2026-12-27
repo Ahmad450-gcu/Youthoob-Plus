@@ -147,7 +147,7 @@ class YouTubeWebTest {
         assertEquals(Triple(9L, true, 9211020), Triple(album.videoCount, album.isAlbum, album.color))
         assertTrue(home[1].canPlayAll)
         val video = home[1].entries.single() as VideoSummary
-        assertEquals(VideoSummary("v1", "Title v1", "Singer", 121, isLive = false, isShort = false, "https://p/v1", 892_000, "1 month ago", channelId = "UCsinger", verified = true, isMusic = true), video)
+        assertEquals(VideoSummary("v1", "Title v1", "Singer", 121, isLive = false, isShort = false, "https://p/v1", 892_000, "1 month ago", channelId = "UCsinger", verified = true, isArtist = true, isMusic = true), video)
 
         assertEquals("v2", channel.tabs.getValue(ChannelTab.VIDEOS)().videos.single().id)
         assertEquals("About it", (channel.search!!("medusa").entries.single() as VideoSummary).snippet)
@@ -163,7 +163,7 @@ class YouTubeWebTest {
         replies["search"] = ArrayDeque(listOf("""{"header":{"searchFilterGroupRenderer":{"title":{"simpleText":"Duration"},"filters":[
             {"searchFilterRenderer":{"label":{"simpleText":"Under 3 minutes"},"navigationEndpoint":{"searchEndpoint":{"params":"F1"}}}},
             {"searchFilterRenderer":{"label":{"simpleText":"Over 20 minutes"},"status":"FILTER_STATUS_SELECTED"}}]}},
-            "contents":[{"videoRenderer":{"videoId":"one","title":{"simpleText":"One"},"badges":[{"metadataBadgeRenderer":{"label":"4K"}},{"metadataBadgeRenderer":{"label":"CC"}}]}},
+            "contents":[{"videoRenderer":{"videoId":"one","title":{"simpleText":"One"},"badges":[{"metadataBadgeRenderer":{"label":"4K"}},{"metadataBadgeRenderer":{"label":"CC","accessibilityData":{"label":"Closed captions"}}}]}},
               {"channelRenderer":{"channelId":"UCc","title":{"simpleText":"Someone"},"subscriberCountText":{"simpleText":"@some"},"videoCountText":{"simpleText":"17.9M subscribers"},"ownerBadges":[{"iconType":"CHECK_CIRCLE_THICK"}]}},
               ${card("L2", "PLAYLIST", "8 videos")}]}"""))
         val found = web.search("x", null)

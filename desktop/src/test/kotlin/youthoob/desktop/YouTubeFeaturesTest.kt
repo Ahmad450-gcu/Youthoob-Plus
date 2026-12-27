@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import youthoob.core.ChannelTab
 import youthoob.core.Chapter
 import youthoob.core.Feed
 import youthoob.core.PlaylistSummary
@@ -271,7 +272,7 @@ class YouTubeFeaturesTest {
         waitUntilShown("Watch later")
         val channel = Screen.ChannelPage("UCfake")
         state.changeOrder(channel, VideoOrder.POPULAR)
-        assertEquals(VideoOrder.POPULAR, channel.order)
+        assertEquals(VideoOrder.POPULAR, channel.orders[ChannelTab.VIDEOS])
         assertTrue(Feed.LIKED.isPlaylist)
     }
 
