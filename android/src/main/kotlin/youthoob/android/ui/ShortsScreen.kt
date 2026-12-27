@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import youthoob.android.AppState
 import youthoob.android.Page
+import youthoob.android.Loading
 import youthoob.android.Watch
 import youthoob.core.Rating
 import youthoob.core.formatCount
@@ -113,7 +114,7 @@ private fun Overlay(watch: Watch, state: AppState) {
         Column(Modifier.align(Alignment.BottomEnd).padding(bottom = 24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
             Action(if (watch.rating == Rating.LIKE) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Like", watch.page?.likes?.let(::formatCount) ?: "Like", watch.rating == Rating.LIKE) { state.rate(watch, Rating.LIKE) }
             Action(if (watch.rating == Rating.DISLIKE) DislikedIcon else DislikeIcon, "Dislike", watch.dislikes?.let(::formatCount) ?: "Dislike") { state.rate(watch, Rating.DISLIKE) }
-            Action(CommentsIcon, "Comments", watch.commentCount?.let(::formatCount) ?: "0") { comments = true }
+            Action(CommentsIcon, "Comments", watch.commentCount?.let(::formatCount) ?: if (watch.commentsState == Loading.DONE) "0" else " ") { comments = true }
             val saved = state.downloads.of(watch.id)
             Action(if (saved?.done == true) Icons.Outlined.DownloadDone else Icons.Outlined.Download, "Download", if (saved == null || saved.error != null) "Download" else if (saved.done) "Saved" else "${(saved.progress * 100).toInt()}%") { state.choosingDownload = watch.video }
             Action(ShareIcon, "Share", "Share") { state.share(context, watch.id) }
