@@ -1,5 +1,6 @@
 package youthoob.desktop
 
+import youthoob.shared.Downloads
 import youthoob.core.AccountOwner
 import youthoob.core.CardDetails
 import java.io.File

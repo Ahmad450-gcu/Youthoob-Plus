@@ -1,5 +1,6 @@
 package youthoob.android.ui
 
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.defaultMinSize
@@ -179,6 +180,7 @@ private fun VideoMenu(video: VideoSummary, state: AppState, up: Dp = (-2).dp) {
             action()
         }
         item(Icons.Outlined.WatchLater, "Save to Watch later") { state.saveForLater(video) }
+        if (!video.isLive) item(Icons.Outlined.Download, "Download") { state.choosingDownload = video }
         item(ShareIcon, "Share") { state.share(context, video.id) }
         if (video.channel.isNotBlank()) item(Icons.Outlined.AccountCircle, "Go to channel") { state.openChannel(video.channelId, video.channel) }
         if (video.dismissKey != null) item(Icons.Outlined.NotInterested, "Not interested") { state.notInterested(video) }
@@ -244,7 +246,7 @@ fun PlaylistRow(playlist: PlaylistSummary, state: AppState) {
         PlaylistPicture(playlist, Modifier.width(160.dp))
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(playlist.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(listOf(playlist.channel, "Playlist").filter { it.isNotBlank() }.joinToString(" • "), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            Text(listOf(playlist.channel, "Playlist").filter { it.isNotBlank() }.joinToString(" • "), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }

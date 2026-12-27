@@ -1,5 +1,6 @@
 package youthoob.android.ui
 
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.border
@@ -192,9 +193,10 @@ private fun WatchPage(watch: Watch, state: AppState) {
         LazyColumn(Modifier.fillMaxSize(), scroll, contentPadding = PaddingValues(bottom = 24.dp)) {
             if (watch.title.isNotEmpty() || watch.error == null) item("about") { About(watch, state) }
             val related = watch.page?.related.orEmpty()
-            if (watch.queue.isNotEmpty()) {
+            val upNext = watch.queue.dropWhile { it.id != watch.id }.drop(1).take(20)
+            if (upNext.isNotEmpty()) {
                 item("queue") { Text("Up next in this playlist", Modifier.padding(12.dp), style = MaterialTheme.typography.titleMedium) }
-                items(watch.queue.dropWhile { it.id != watch.id }.drop(1).take(20), key = { "queue ${it.id}" }) { VideoRow(it, state) { state.openVideo(it, watch.queue) } }
+                items(upNext, key = { "queue ${it.id}" }) { VideoRow(it, state) { state.openVideo(it, watch.queue) } }
                 item("divider") { HorizontalDivider(Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant) }
             }
             val shorts = related.filter { it.isShort }
@@ -241,16 +243,18 @@ private fun About(watch: Watch, state: AppState) {
     Column {
         Column(Modifier.fillMaxWidth().clickable { watch.panel = Panel.DESCRIPTION }.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
             // YouTube lets a long title fade at the right edge.
-            Text(watch.title, Modifier.fadeAtEnd(), style = type.titleLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
+            var cut by remember { mutableStateOf(false) }
+            Text(watch.title, if (cut) Modifier.fadeAtEnd() else Modifier, style = type.titleLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, onTextLayout = { cut = it.hasVisualOverflow })
             Row(Modifier.padding(top = 3.dp)) {
                 val facts = listOfNotNull(
                     page?.likes?.let { "${formatCount(it)} likes" }, watch.dislikes?.let { "${formatCount(it)} dislikes" }, (page?.viewCount ?: watch.video.viewCount)?.let(::formatViews),
                     (page?.published?.let(::ageOf) ?: watch.video.published)?.let(::shortAge),
                 )
+                var factsCut by remember { mutableStateOf(false) }
                 Text(buildAnnotatedString {
                     withStyle(SpanStyle(colors.onBackground, fontWeight = FontWeight.Medium)) { append(watch.channel) }
                     for (fact in facts) append("   $fact")
-                }, Modifier.weight(1f, fill = false).fadeAtEnd(), color = colors.onSurfaceVariant, style = type.bodySmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
+                }, Modifier.weight(1f, fill = false).then(if (factsCut) Modifier.fadeAtEnd() else Modifier), color = colors.onSurfaceVariant, style = type.bodySmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, onTextLayout = { factsCut = it.hasVisualOverflow })
                 Text(" ...more", style = type.labelMedium, maxLines = 1)
             }
         }
@@ -280,6 +284,10 @@ private fun About(watch: Watch, state: AppState) {
         SheetRow(Icons.Outlined.WatchLater, "Save to Watch later") {
             menu = false
             state.saveForLater(watch.video)
+        }
+        if (watch.stream?.details?.isLive != true) SheetRow(Icons.Outlined.Download, "Download") {
+            menu = false
+            state.choosingDownload = watch.video
         }
         SheetRow(Icons.Outlined.Description, "Description") {
             menu = false

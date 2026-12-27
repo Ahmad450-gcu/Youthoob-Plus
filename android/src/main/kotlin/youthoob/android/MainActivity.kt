@@ -1,5 +1,7 @@
 package youthoob.android
 
+import youthoob.android.ui.DownloadSheet
+import youthoob.android.ui.DownloadsScreen
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.AccountCircle
@@ -159,6 +161,7 @@ private fun App(state: AppState) {
         }
         WatchLayer(state)
         if (state.searching) SearchScreen(state)
+        state.choosingDownload?.let { DownloadSheet(it, state) }
     }
 }
 
@@ -173,6 +176,7 @@ private fun PageContent(page: Page, state: AppState) = when (page) {
     is Page.ChannelPage -> ChannelScreen(page, state)
     is Page.Playlist -> PlaylistScreen(page, state)
     Page.Settings -> SettingsScreen(state)
+    Page.Downloads -> DownloadsScreen(state)
     Page.SignIn -> SignInScreen(state)
 }
 

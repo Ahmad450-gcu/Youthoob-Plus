@@ -1,5 +1,6 @@
 package youthoob.desktop
 
+import youthoob.shared.Downloads
 import youthoob.windows.SteadyTitleBar
 import coil3.ImageLoader
 import coil3.SingletonImageLoader

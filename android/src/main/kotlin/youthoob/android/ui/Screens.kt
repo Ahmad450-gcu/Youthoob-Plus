@@ -1,5 +1,8 @@
 package youthoob.android.ui
 
+import youthoob.core.ChannelTab
+import youthoob.core.VideoOrder
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.lazy.LazyListState
@@ -170,6 +173,7 @@ fun YouScreen(page: Page.You, state: AppState) {
     Column(Modifier.fillMaxSize()) {
         MainBar(state, "", settings = true)
         if (!state.signedIn) {
+            DownloadsLink(state)
             SignInPrompt(state)
             return
         }
@@ -210,10 +214,17 @@ fun YouScreen(page: Page.You, state: AppState) {
             }
             item {
                 Spacer(Modifier.height(16.dp))
+                DownloadsLink(state)
                 for (feed in listOf(Feed.WATCH_LATER, Feed.LIKED)) Text(feed.title, Modifier.fillMaxWidth().clickable { state.openFeed(feed) }.padding(16.dp), style = MaterialTheme.typography.bodyLarge)
             }
         }
     }
+}
+
+@Composable
+private fun DownloadsLink(state: AppState) = Row(Modifier.fillMaxWidth().clickable { state.go(Page.Downloads) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Icon(Icons.Outlined.Download, null, Modifier.size(24.dp))
+    Text("Downloads", Modifier.padding(start = 16.dp), style = MaterialTheme.typography.bodyLarge)
 }
 
 @Composable
@@ -388,6 +399,10 @@ fun ChannelScreen(page: Page.ChannelPage, state: AppState) = Column(Modifier.fil
         if (orders.isNotEmpty()) item("orders") {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
                 for (order in orders) Chip(order.title, order.chosen) { order.code?.let { state.sort(page, it) } }
+            }
+        } else if (page.tab == ChannelTab.VIDEOS || page.tab == ChannelTab.SHORTS) item("orders") {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
+                for (order in VideoOrder.entries) Chip(order.title, order == (page.orders[page.tab] ?: VideoOrder.LATEST)) { state.sort(page, order) }
             }
         } else item("gap") { Spacer(Modifier.height(8.dp)) }
     }

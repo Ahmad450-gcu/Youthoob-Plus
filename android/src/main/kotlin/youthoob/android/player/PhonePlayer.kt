@@ -1,5 +1,7 @@
 package youthoob.android.player
 
+import androidx.media3.datasource.DefaultDataSource
+import java.io.File
 import android.content.ComponentName
 import android.content.Context
 import android.media.audiofx.LoudnessEnhancer
@@ -143,7 +145,9 @@ class PhonePlayer(private val context: Context, http: OkHttpClient) {
             .setArtworkUri(Uri.parse("https://i.ytimg.com/vi/${stream.details.id}/hqdefault.jpg")).build()
         fun item(url: String) = MediaItem.Builder().setUri(url).setMediaId(stream.details.id).setMediaMetadata(about).build()
         return when (stream) {
-            is PlayableStream.Direct -> {
+            is PlayableStream.Direct -> if (stream.videoUrl.startsWith("/")) {
+                ProgressiveMediaSource.Factory(DefaultDataSource.Factory(context)).createMediaSource(item(Uri.fromFile(File(stream.videoUrl)).toString()))
+            } else {
                 val picture = ProgressiveMediaSource.Factory(pieces).createMediaSource(item(stream.videoUrl))
                 val sound = stream.audioUrl?.let { ProgressiveMediaSource.Factory(pieces).createMediaSource(item(it)) }
                 if (sound == null) picture else MergingMediaSource(picture, sound)

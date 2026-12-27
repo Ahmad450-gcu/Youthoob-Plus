@@ -1,5 +1,7 @@
 package youthoob.android.ui
 
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.DownloadDone
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -89,6 +91,8 @@ private fun Overlay(watch: Watch, state: AppState) {
             Action(if (watch.rating == Rating.LIKE) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Like", watch.page?.likes?.let(::formatCount) ?: "Like", watch.rating == Rating.LIKE) { state.rate(watch, Rating.LIKE) }
             Action(if (watch.rating == Rating.DISLIKE) DislikedIcon else DislikeIcon, "Dislike", watch.dislikes?.let(::formatCount) ?: "Dislike") { state.rate(watch, Rating.DISLIKE) }
             Action(CommentsIcon, "Comments", watch.commentCount?.let(::formatCount) ?: "0") { comments = true }
+            val saved = state.downloads.of(watch.id)
+            Action(if (saved?.done == true) Icons.Outlined.DownloadDone else Icons.Outlined.Download, "Download", if (saved == null || saved.error != null) "Download" else if (saved.done) "Saved" else "${(saved.progress * 100).toInt()}%") { state.choosingDownload = watch.video }
             Action(ShareIcon, "Share", "Share") { state.share(context, watch.id) }
         }
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.82f).padding(start = 16.dp, bottom = 18.dp), Arrangement.spacedBy(10.dp)) {

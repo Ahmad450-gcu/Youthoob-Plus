@@ -165,7 +165,7 @@ private val TopLeft = object : PopupPositionProvider {
 }
 
 @Composable
-private fun Card(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Dialog(onDismissRequest = onClose, properties = DialogProperties()) {
+internal fun Card(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Dialog(onDismissRequest = onClose, properties = DialogProperties()) {
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
         Column(Modifier.background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(12.dp)).padding(24.dp)) {
             Text(title, Modifier.padding(bottom = 16.dp), style = MaterialTheme.typography.titleLarge)
