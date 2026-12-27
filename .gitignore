@@ -1,0 +1,13 @@
+.gradle/
+.kotlin/
+build/
+.idea/
+*.iml
+local.properties
+
+# The installed copies on the development computer
+/app/
+
+# Never share sign-ins or keys
+*.bin
+client_secret*.json
