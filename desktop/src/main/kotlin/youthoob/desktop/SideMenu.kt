@@ -1,5 +1,6 @@
 package youthoob.desktop
 
+import youthoob.shared.MadeBy
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.graphicsLayer
@@ -144,6 +145,8 @@ fun SideMenu(state: AppState, wide: Boolean, onMore: () -> Unit = {}) {
         entries(Feed.MUSIC, Feed.GAMING, Feed.NEWS, Feed.SPORTS, Feed.LIVE, Feed.PODCASTS)
         HorizontalDivider(Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
         WideEntry("Settings", Icons.Outlined.Settings, state.screen == Screen.SettingsPage, state::openSettings)
+        HorizontalDivider(Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        MadeBy(Modifier.padding(horizontal = 12.dp), centered = false)
     }
 }
 
