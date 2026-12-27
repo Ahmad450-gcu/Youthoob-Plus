@@ -1,5 +1,7 @@
 package youthoob.android.ui
 
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.DownloadDone
 import androidx.compose.foundation.layout.width
@@ -66,11 +68,32 @@ fun ShortsScreen(page: Page.Shorts, state: AppState) {
         VerticalPager(pager, Modifier.fillMaxSize(), key = { page.videos[it].id }) { index ->
             val video = page.videos[index]
             val watch = state.short?.takeIf { it.id == video.id }
-            Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null) { if (watch != null) state.player.toggle() }) {
+            var fast by remember { mutableStateOf(false) }
+            Box(Modifier.fillMaxSize().pointerInput(watch) {
+                val player = state.player
+                if (watch != null) detectTapGestures(
+                    onTap = { player.toggle() },
+                    onLongPress = {
+                        fast = true
+                        player.changeSpeed(2f)
+                    },
+                    onPress = {
+                        val before = player.speed
+                        // Also when the Short is left while the finger is still down.
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            if (fast) player.changeSpeed(before)
+                            fast = false
+                        }
+                    },
+                )
+            }) {
                 if (watch != null) VideoPicture(state.player, Modifier.fillMaxSize())
                 if (watch == null || !state.player.hasPicture) ShortPicture(video, ContentScale.Fit)
                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(220.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f)))))
                 if (watch != null) Overlay(watch, state)
+                if (fast) DoubleSpeed(Modifier.align(Alignment.TopCenter))
             }
         }
         IconButton({ state.searching = true }, Modifier.align(Alignment.TopEnd)) { Icon(SearchIcon, "Search", Modifier.size(24.dp), tint = Color.White) }
@@ -103,8 +126,7 @@ private fun Overlay(watch: Watch, state: AppState) {
             }
             Text(watch.title, color = Color.White, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        val seen = if (player.duration > 0) player.position.toFloat() / player.duration else 0f
-        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(seen.coerceIn(0f, 1f)).height(2.dp).background(MaterialTheme.colorScheme.primary))
+        if (player.duration > 0) Timeline(player, Modifier.align(Alignment.BottomCenter).fillMaxWidth(), inside = true) {}
     }
     if (comments) ModalBottomSheet({ comments = false }) { Box(Modifier.fillMaxHeight(0.7f)) { Comments(watch, state) } }
 }

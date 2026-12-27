@@ -125,9 +125,13 @@ fun PlayerControls(watch: Watch, state: AppState) {
             },
             onPress = {
                 val before = player.speed
-                tryAwaitRelease()
-                if (fast) player.changeSpeed(before)
-                fast = false
+                // Also when the video is left while the finger is still down.
+                try {
+                    tryAwaitRelease()
+                } finally {
+                    if (fast) player.changeSpeed(before)
+                    fast = false
+                }
             },
         )
     }) {
@@ -137,7 +141,7 @@ fun PlayerControls(watch: Watch, state: AppState) {
             Modifier.align(if (jump > 0) Alignment.CenterEnd else Alignment.CenterStart).padding(32.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 14.dp, vertical = 8.dp),
             color = Color.White, style = MaterialTheme.typography.labelLarge,
         )
-        if (fast) Text("2x speed", Modifier.align(Alignment.TopCenter).padding(12.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 12.dp, vertical = 5.dp), color = Color.White, style = MaterialTheme.typography.labelMedium)
+        if (fast) DoubleSpeed(Modifier.align(Alignment.TopCenter))
         val loading = watch.error == null && (watch.stream == null || player.waiting)
         AnimatedVisibility(shown || player.ended || watch.error != null, enter = fadeIn(), exit = fadeOut()) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f))) {
@@ -186,6 +190,12 @@ fun PlayerControls(watch: Watch, state: AppState) {
     if (sheet) PlayerSheet(watch, state) { sheet = false }
 }
 
+/** Shown while a finger rests on the video. */
+@Composable
+fun DoubleSpeed(modifier: Modifier) = Text(
+    "2x speed", modifier.padding(12.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 12.dp, vertical = 5.dp), color = Color.White, style = MaterialTheme.typography.labelMedium,
+)
+
 private val OnVideo = Color.Black.copy(alpha = 0.45f)
 
 @Composable
@@ -195,8 +205,9 @@ private fun Control(icon: ImageVector, name: String, onClick: () -> Unit) = Icon
 private fun Round(icon: ImageVector, name: String, size: Int, onClick: () -> Unit) =
     Box(Modifier.size(size.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)).clickable(onClick = onClick), Alignment.Center) { Icon(icon, name, Modifier.size((size * 0.62f).dp), tint = Color.White) }
 
+/** With [inside], nothing hangs below the picture, and the dot only shows while it is touched. */
 @Composable
-fun Timeline(player: PhonePlayer, modifier: Modifier = Modifier, active: Boolean = true, onTouch: () -> Unit) {
+fun Timeline(player: PhonePlayer, modifier: Modifier = Modifier, active: Boolean = true, inside: Boolean = false, onTouch: () -> Unit) {
     var wanted by remember { mutableFloatStateOf(-1f) }
     val touched by rememberUpdatedState(onTouch)
     val red = MaterialTheme.colorScheme.primary
@@ -206,7 +217,7 @@ fun Timeline(player: PhonePlayer, modifier: Modifier = Modifier, active: Boolean
             Modifier.align(Alignment.TopCenter).offset(y = (-18).dp).clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(alpha = 0.8f)).padding(horizontal = 6.dp, vertical = 2.dp),
             color = Color.White, style = MaterialTheme.typography.labelMedium,
         )
-        Canvas(Modifier.fillMaxWidth().height(24.dp).pointerInput(player, active) {
+        Canvas(Modifier.fillMaxWidth().height(if (inside) 32.dp else 24.dp).pointerInput(player, active) {
             if (!active) return@pointerInput
             awaitEachGesture {
                 val down = awaitFirstDown()
@@ -225,14 +236,14 @@ fun Timeline(player: PhonePlayer, modifier: Modifier = Modifier, active: Boolean
         }) {
             val length = player.duration.toFloat().coerceAtLeast(1f)
             val seen = if (wanted >= 0) wanted else (player.position / length).coerceIn(0f, 1f)
-            val thick = (if (wanted >= 0) 5.dp else if (active) 3.dp else 2.dp).toPx()
-            val y = size.height - thick / 2
+            val thick = (if (wanted >= 0) 5.dp else if (active && !inside) 3.dp else 2.dp).toPx()
+            val y = size.height - if (inside && wanted >= 0) 9.dp.toPx() else thick / 2
             fun bar(part: Float, color: Color) = drawRect(color, Offset(0f, y - thick / 2), Size(size.width * part, thick))
             bar(1f, Color.White.copy(alpha = 0.3f))
             bar((player.buffered / length).coerceIn(0f, 1f), Color.White.copy(alpha = 0.45f))
             bar(seen, red)
             // Half of it hangs below the video.
-            if (active) drawCircle(red, (if (wanted >= 0) 9.dp else 6.dp).toPx(), Offset(size.width * seen, y))
+            if (active && !inside || wanted >= 0) drawCircle(red, (if (wanted >= 0) 9.dp else 6.dp).toPx(), Offset(size.width * seen, y))
         }
     }
 }
