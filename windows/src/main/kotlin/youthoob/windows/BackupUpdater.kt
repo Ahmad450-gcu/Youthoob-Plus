@@ -1,77 +1,117 @@
 package youthoob.windows
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.security.MessageDigest
+import java.time.Duration
 import java.util.concurrent.TimeUnit
-import kotlin.concurrent.write
+import java.util.zip.ZipInputStream
 
 /**
- * Keeps yt-dlp up to date. YouTube changes often, and a new yt-dlp usually follows within days. Gets it from PyPI, where
- * its makers publish it, and goes back to the version before when the new one does not start.
- * [command] is how the app runs yt-dlp. Only the form "python -m yt_dlp" can be updated.
+ * Keeps yt-dlp up to date. YouTube changes often, and a new yt-dlp usually follows within days. The app comes with one in
+ * [packed], and newer ones from its makers' page on GitHub go into [updates], each in a folder named after its version.
  */
 class BackupUpdater(
-    private val command: List<String>,
-    private val loader: YtDlpLoader,
+    private val packed: File,
+    private val updates: File,
     /** Remembers when the last check was. */
     private val lastCheck: File,
-    private val run: (List<String>) -> String = ::runProgram,
+    private val download: (String) -> ByteArray = ::downloadFile,
+    private val versionOf: (File) -> String = ::askVersion,
     private val log: (String) -> Unit = {},
 ) {
-    private val python = command.firstOrNull()?.takeIf { command.drop(1).take(2) == listOf("-m", "yt_dlp") }
+    /** The newest yt-dlp on this computer. */
+    fun program(): File = newest()?.resolve(PROGRAM) ?: packed.resolve(PROGRAM)
 
     /** Does nothing when the last check was less than a day ago. */
     fun updateIfDue() {
-        if (python == null || System.currentTimeMillis() - lastCheck.lastModified() < DAY_MS) return
+        if (System.currentTimeMillis() - lastCheck.lastModified() < DAY_MS) return
         // Noted first, so that a failing update is not repeated at every start.
         runCatching { lastCheck.apply { parentFile.mkdirs() }.writeText("") }
         runCatching(::update).onFailure { log("Backup tool could not be updated: ${it.message}") }
     }
 
     private fun update() {
-        val before = version()
-        val newest = run(listOf(python!!, "-c", NEWEST)).trim()
-        check(Regex("[0-9.]+").matches(newest)) { "unexpected version $newest" }
-        if (newest == before) return log("Backup tool is up to date ($before)")
-        val helper = run(listOf(python, "-c", HELPER)).trim()
-        // A video that needs the backup meanwhile waits for this, which takes a few seconds.
-        loader.inUse.write {
-            try {
-                install("yt-dlp==$newest")
-                // yt-dlp needs one exact version of its helper.
-                run(listOf(python, "-c", WANTED_HELPER)).trim().takeIf { it.isNotEmpty() }?.let { install(it) }
-                check(version() == newest) { "the new version does not start" }
-                log("Backup tool updated from $before to $newest")
-            } catch (e: Exception) {
-                install("yt-dlp==$before", *listOfNotNull(helper.takeIf { it.isNotEmpty() }).toTypedArray())
-                throw e
-            }
-        }
+        val before = newest()?.name ?: packedVersion()
+        val latest = Json.parseToJsonElement(download(LATEST).decodeToString()).jsonObject["tag_name"]!!.jsonPrimitive.content
+        check(Regex("[0-9.]+").matches(latest)) { "unexpected version $latest" }
+        if (!isNewer(latest, before)) return log("Backup tool is up to date ($before)")
+
+        val zip = download("$RELEASES/$latest/$ZIP")
+        val wanted = download("$RELEASES/$latest/SHA2-256SUMS").decodeToString().lines().first { it.endsWith("  $ZIP") }.substringBefore(' ')
+        check(sha256(zip) == wanted) { "the download is damaged" }
+        val fresh = updates.resolve("new").apply { deleteRecursively() }
+        unpack(zip, fresh)
+        check(versionOf(fresh.resolve(PROGRAM)) == latest) { "the new version does not start" }
+        val old = versions()
+        check(fresh.renameTo(updates.resolve(latest))) { "the new version could not be put in place" }
+        // One that is loading a video right now cannot be removed, and goes with the next update.
+        old.forEach { it.deleteRecursively() }
+        log("Backup tool updated from $before to $latest")
     }
 
-    private fun version() = run(listOf(python!!, "-c", "import importlib.metadata as m, yt_dlp; print(m.version('yt-dlp'))")).trim()
+    private fun versions() = updates.listFiles { file -> Regex("[0-9.]+").matches(file.name) }.orEmpty().toList()
 
-    private fun install(vararg packages: String) =
-        run(listOf(python!!, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--only-binary", ":all:") + packages)
+    /** Null when the packed one is the newest, such as after an update of the app. */
+    private fun newest() = versions().filter { it.resolve(PROGRAM).exists() && isNewer(it.name, packedVersion()) }
+        .maxWithOrNull { a, b -> if (isNewer(a.name, b.name)) 1 else -1 }
+
+    private fun packedVersion() = packed.resolve("version.txt").takeIf { it.exists() }?.readText()?.trim() ?: "0"
 
     private companion object {
         const val DAY_MS = 24 * 3600 * 1000L
-        const val NEWEST = "import json, urllib.request as r; print(json.load(r.urlopen('https://pypi.org/pypi/yt-dlp/json', timeout=20))['info']['version'])"
-        const val HELPER = "import importlib.metadata as m; print(*['yt-dlp-ejs==' + d.version for d in m.distributions() if d.metadata['Name'] == 'yt-dlp-ejs'])"
-        const val WANTED_HELPER = "import importlib.metadata as m; print(*[x.split(';')[0].strip() for x in m.requires('yt-dlp') or [] if x.startswith('yt-dlp-ejs')][:1])"
+        const val PROGRAM = "yt-dlp.exe"
+        const val ZIP = "yt-dlp_win.zip"
+        const val LATEST = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"
+        const val RELEASES = "https://github.com/yt-dlp/yt-dlp/releases/download"
     }
 }
 
-private fun runProgram(command: List<String>): String {
+/** Compares versions such as 2026.12.12 number by number. */
+internal fun isNewer(version: String, than: String): Boolean {
+    val (a, b) = listOf(version, than).map { text -> text.split('.').map { it.toIntOrNull() ?: 0 } }
+    for (i in 0 until maxOf(a.size, b.size)) {
+        val difference = a.getOrElse(i) { 0 } - b.getOrElse(i) { 0 }
+        if (difference != 0) return difference > 0
+    }
+    return false
+}
+
+internal fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+private fun unpack(zip: ByteArray, folder: File) = ZipInputStream(zip.inputStream()).use { input ->
+    generateSequence { input.nextEntry }.forEach { entry ->
+        val file = folder.resolve(entry.name)
+        check(file.canonicalPath.startsWith(folder.canonicalPath + File.separator)) { "unexpected file ${entry.name}" }
+        if (entry.isDirectory) file.mkdirs() else file.apply { parentFile.mkdirs() }.outputStream().use { input.copyTo(it) }
+    }
+}
+
+private val http by lazy {
+    HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).connectTimeout(Duration.ofSeconds(20)).build()
+}
+
+private fun downloadFile(url: String): ByteArray {
+    val reply = http.send(HttpRequest.newBuilder(URI(url)).timeout(Duration.ofMinutes(5)).build(), HttpResponse.BodyHandlers.ofByteArray())
+    check(reply.statusCode() == 200) { "GitHub answered ${reply.statusCode()}" }
+    return reply.body()
+}
+
+private fun askVersion(program: File): String {
     val output = File.createTempFile("youthoob", ".txt")
     try {
-        val process = ProcessBuilder(command).redirectErrorStream(true).redirectOutput(output).start()
-        if (!process.waitFor(3, TimeUnit.MINUTES)) {
+        val process = ProcessBuilder(program.absolutePath, "--version").redirectErrorStream(true).redirectOutput(output).start()
+        if (!process.waitFor(1, TimeUnit.MINUTES)) {
             process.destroyForcibly()
             error("it took too long")
         }
-        val text = output.readText()
-        check(process.exitValue() == 0) { text.trim().lines().last() }
-        return text
+        return output.readText().trim()
     } finally {
         output.delete()
     }

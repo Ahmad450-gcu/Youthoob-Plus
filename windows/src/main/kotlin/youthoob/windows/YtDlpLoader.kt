@@ -16,15 +16,10 @@ import youthoob.core.VideoTrack
 import youthoob.core.isRefusal
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.locks.ReentrantReadWriteLock
-import kotlin.concurrent.read
 
 /** Windows fallback that runs yt-dlp as a separate program. */
-class YtDlpLoader(private val command: List<String>) : VideoLoader {
-    /** Held by loads together, and by an update alone. */
-    internal val inUse = ReentrantReadWriteLock()
-
-    override fun load(videoId: String): VideoDetails = inUse.read {
+class YtDlpLoader(private val command: () -> List<String>) : VideoLoader {
+    override fun load(videoId: String): VideoDetails =
         try {
             run(videoId, FAST_CLIENT)
         } catch (e: RefusedException) {
@@ -32,11 +27,10 @@ class YtDlpLoader(private val command: List<String>) : VideoLoader {
         } catch (_: Exception) {
             run(videoId, emptyList())
         }
-    }
 
     private fun run(videoId: String, options: List<String>): VideoDetails {
         val process = ProcessBuilder(
-            command + options + listOf("-J", "--no-playlist", "--no-warnings", "https://www.youtube.com/watch?v=$videoId"),
+            command() + options + listOf("-J", "--no-playlist", "--no-warnings", "https://www.youtube.com/watch?v=$videoId"),
         ).start()
         val output = CompletableFuture.supplyAsync { process.inputStream.readBytes().decodeToString() }
         val errors = CompletableFuture.supplyAsync { process.errorStream.readBytes().decodeToString() }

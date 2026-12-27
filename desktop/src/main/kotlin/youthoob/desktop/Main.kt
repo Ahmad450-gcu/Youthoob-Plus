@@ -99,10 +99,11 @@ fun main(args: Array<String>) {
     val settings = SettingsStore(File(dataDir, "settings.properties"))
     val log = AppLog(File(dataDir, "app.log"))
     val primary = NewPipeVideoSource()
-    val ytDlpCommand = System.getProperty("youthoob.ytdlp")?.split(';')
-    val ytDlp = ytDlpCommand?.let(::YtDlpLoader)
-    val updater = ytDlp?.let { BackupUpdater(ytDlpCommand, it, File(dataDir, "backup-check.txt"), log = log::add) }
-    val backups = listOfNotNull(KidsLoader(), ytDlp)
+    // The programs that come with the app. See "packTools" in build.gradle.kts.
+    val tools = File(System.getProperty("compose.application.resources.dir"))
+    val updater = BackupUpdater(File(tools, "yt-dlp"), File(dataDir, "yt-dlp"), File(dataDir, "backup-check.txt"), log = log::add)
+    val ytDlp = YtDlpLoader { listOf(updater.program().absolutePath, "--js-runtimes", "deno:" + File(tools, "deno.exe").absolutePath) }
+    val backups = listOf(KidsLoader(), ytDlp)
     // Lets a test see what the app does while YouTube refuses everything, without asking YouTube at all.
     val rests = List(2) { Rest().apply { if (System.getenv("YOUTHOOB_TEST_REFUSAL") != null) refused() } }
     val source = FallbackVideoSource(primary, backups, rests[0], rests[1], log::add)
@@ -111,7 +112,7 @@ fun main(args: Array<String>) {
     val downloads = Downloads(
         File(dataDir, "downloads.json"), File(System.getProperty("user.home"), "Videos/Youthoob+"), VideoDownloader(source), log::add,
     )
-    val mpvPath = System.getProperty("youthoob.mpv") ?: "C:/Program Files/MPV Player/mpv.exe"
+    val mpvPath = File(tools, "mpv/mpv.exe").absolutePath
     val clips = ClipMaker(mpvPath, dataDir)
     val state = AppState(
         source, StreamResolver(source), settings, TvFeeds(tv, account, log::add), account, TvWatchReporter(tv, account),
@@ -152,7 +153,7 @@ fun main(args: Array<String>) {
         LaunchedEffect(Unit) {
             // Later than the first video, which may need the backup itself.
             delay(60_000)
-            if (!trainingRun && settings.current.updateBackup) withContext(Dispatchers.IO) { updater?.updateIfDue() }
+            if (!trainingRun && settings.current.updateBackup) withContext(Dispatchers.IO) { updater.updateIfDue() }
         }
         if (trainingRun) {
             // Packaging runs the app once to record what it loads. Show a search, then close.
