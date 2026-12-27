@@ -1,7 +1,13 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     kotlin("plugin.compose")
 }
+
+// The key for releases stays outside the project. local.properties says where: signing=<path of signing.properties>
+val signing = rootProject.file("local.properties").takeIf { it.exists() }
+    ?.let { file -> Properties().apply { file.inputStream().use(::load) }.getProperty("signing") }?.let(::File)?.takeIf { it.exists() }
 
 android {
     namespace = "youthoob.android"
@@ -12,17 +18,25 @@ android {
         applicationId = "youthoob.android"
         minSdk = 26
         targetSdk = 36
-        versionName = providers.gradleProperty("tryVersion").getOrElse("1.1.0")
+        versionName = providers.gradleProperty("tryVersion").getOrElse("1.2.0")
         // 1.2.3 is 10203. Android only installs an update if this number is higher.
         versionCode = versionName!!.split('.').fold(0) { sum, part -> sum * 100 + part.toInt() }
+    }
+
+    if (signing != null) signingConfigs.create("release") {
+        val key = Properties().apply { signing.inputStream().use(::load) }
+        storeFile = signing.resolveSibling(key.getProperty("file"))
+        storePassword = key.getProperty("password")
+        keyAlias = key.getProperty("alias")
+        keyPassword = key.getProperty("password")
     }
 
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            // For trying it on the development phone. A release needs its own key.
-            signingConfig = signingConfigs["debug"]
+            // Without the key it can still be tried, but phones do not accept it as an update.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs["debug"]
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
