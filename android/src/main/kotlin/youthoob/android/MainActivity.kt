@@ -1,5 +1,9 @@
 package youthoob.android
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import youthoob.shared.Splash
 import youthoob.android.ui.UpdateNotice
 import youthoob.android.ui.DownloadSheet
 import youthoob.android.ui.DownloadsScreen
@@ -75,24 +79,40 @@ import youthoob.android.ui.isDark
 
 class MainActivity : ComponentActivity() {
     private val state get() = (application as YouthoobApp).state
+    private var splash by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Only when the app is really starting, and not for someone who opens a link.
+        splash = savedInstanceState == null && intent.action == Intent.ACTION_MAIN && !shown
+        shown = true
+        if (!splash) window.setBackgroundDrawableResource(R.color.splash)
         if (savedInstanceState == null) openFrom(intent)
         setContent {
             val dark = isDark(state.settings.current)
-            LaunchedEffect(dark) {
-                val style = if (dark) SystemBarStyle.dark(TRANSPARENT) else SystemBarStyle.light(TRANSPARENT, TRANSPARENT)
+            LaunchedEffect(dark, splash) {
+                val style = if (dark || splash) SystemBarStyle.dark(TRANSPARENT) else SystemBarStyle.light(TRANSPARENT, TRANSPARENT)
                 enableEdgeToEdge(style, style)
             }
             ScreenRules()
-            AppTheme(state.settings.current) { CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) { App(state) } }
+            AppTheme(state.settings.current) { CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+                App(state)
+                if (splash) Splash {
+                    splash = false
+                    window.setBackgroundDrawableResource(R.color.splash)
+                }
+            } }
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         openFrom(intent)
+    }
+
+    private companion object {
+        /** False until the app has opened once since it was started. */
+        var shown = false
     }
 
     /** Opens a link that another app gave to this one. */

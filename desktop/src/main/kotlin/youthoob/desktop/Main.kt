@@ -1,5 +1,6 @@
 package youthoob.desktop
 
+import youthoob.shared.Splash
 import androidx.compose.runtime.rememberCoroutineScope
 import youthoob.shared.Downloads
 import youthoob.windows.SteadyTitleBar
@@ -145,6 +146,8 @@ fun main(args: Array<String>) {
         // On the video page and in small windows the menu opens over the page, as on YouTube.
         var menuOver by remember(state.screen) { mutableStateOf(false) }
         var visible by remember { mutableStateOf(true) }
+        // Someone who opens a link wants the video.
+        var splash by remember { mutableStateOf(args.all { it.isBlank() }) }
         val tray = rememberTrayState()
         var fullscreenToggle by remember { mutableStateOf({}) }
         val player = remember {
@@ -317,6 +320,7 @@ fun main(args: Array<String>) {
                     PlayerLayer(player)
                     if (menuOpensOver && hasMenu && menuOver && !fullscreen) MenuDrawer(state, player) { menuOver = false }
                     Dialogs(state)
+                    if (splash) Splash { splash = false }
                     FrameMeter(log::add)
                 }
             }
