@@ -1,0 +1,62 @@
+package youthoob.android
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.edit
+
+enum class ThemeChoice(val title: String) { SYSTEM("Same as the phone"), LIGHT("Light"), DARK("Dark"), BLACK("True black") }
+
+data class Settings(
+    val theme: ThemeChoice = ThemeChoice.SYSTEM,
+    val accent: Int = 0xFF0033,
+    /** The best quality to play, such as 1080. 0 fits the phone's screen. */
+    val quality: Int = 0,
+    val subtitles: Boolean = false,
+    val autoplay: Boolean = true,
+    val hideShorts: Boolean = false,
+    val skipSponsors: Boolean = true,
+    val showDislikes: Boolean = true,
+    val playInBackground: Boolean = true,
+    val reportWatching: Boolean = true,
+)
+
+class SettingsStore(context: Context) {
+    private val saved = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    var current by mutableStateOf(
+        Settings().let {
+            Settings(
+                theme = ThemeChoice.entries.firstOrNull { theme -> theme.name == saved.getString("theme", null) } ?: it.theme,
+                accent = saved.getInt("accent", it.accent),
+                quality = saved.getInt("quality", it.quality),
+                subtitles = saved.getBoolean("subtitles", it.subtitles),
+                autoplay = saved.getBoolean("autoplay", it.autoplay),
+                hideShorts = saved.getBoolean("hideShorts", it.hideShorts),
+                skipSponsors = saved.getBoolean("skipSponsors", it.skipSponsors),
+                showDislikes = saved.getBoolean("showDislikes", it.showDislikes),
+                playInBackground = saved.getBoolean("playInBackground", it.playInBackground),
+                reportWatching = saved.getBoolean("reportWatching", it.reportWatching),
+            )
+        },
+    )
+        private set
+
+    fun update(change: (Settings) -> Settings) {
+        val new = change(current)
+        current = new
+        saved.edit {
+            putString("theme", new.theme.name)
+            putInt("accent", new.accent)
+            putInt("quality", new.quality)
+            putBoolean("subtitles", new.subtitles)
+            putBoolean("autoplay", new.autoplay)
+            putBoolean("hideShorts", new.hideShorts)
+            putBoolean("skipSponsors", new.skipSponsors)
+            putBoolean("showDislikes", new.showDislikes)
+            putBoolean("playInBackground", new.playInBackground)
+            putBoolean("reportWatching", new.reportWatching)
+        }
+    }
+}
