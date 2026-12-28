@@ -1,5 +1,13 @@
 package youthoob.android.ui
 
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.Icons
+import androidx.compose.material3.Checkbox
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
+import youthoob.android.SaveChoice
+import youthoob.android.AppState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -51,3 +59,24 @@ fun SheetRow(icon: ImageVector, text: String, onClick: () -> Unit) = Row(Modifie
 
 @Composable
 fun Spinner(modifier: Modifier = Modifier, size: Dp = 32.dp) = CircularProgressIndicator(modifier.size(size), color = MaterialTheme.colorScheme.onSurfaceVariant, strokeWidth = 2.dp)
+
+/** The user's playlists, to tick the ones that a video should be in. */
+@Composable
+fun SaveSheet(choice: SaveChoice, state: AppState) = Sheet({ state.saving = null }) {
+    Text("Save to...", Modifier.padding(start = 16.dp, bottom = 8.dp), style = MaterialTheme.typography.titleMedium)
+    val playlists = choice.playlists
+    val error = choice.error
+    when {
+        error != null -> Text(error, Modifier.padding(16.dp))
+        playlists == null -> Spinner(Modifier.padding(24.dp).align(Alignment.CenterHorizontally))
+        playlists.isEmpty() -> Text("You have no playlists yet.", Modifier.padding(16.dp))
+        else -> for (playlist in playlists) Row(
+            Modifier.fillMaxWidth().toggleable(playlist.contains, role = Role.Checkbox) { state.setInPlaylist(choice, playlist, it) }.height(52.dp).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(playlist.contains, null)
+            Text(playlist.title, Modifier.weight(1f).padding(horizontal = 16.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (playlist.isPrivate) Icon(Icons.Outlined.Lock, "Private", Modifier.size(20.dp))
+        }
+    }
+}
