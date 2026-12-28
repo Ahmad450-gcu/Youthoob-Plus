@@ -173,6 +173,8 @@ class NewPipeVideoSource : VideoSource {
             return CommentsInfo.getMoreItems(YouTube, url, Page(url, key)).let { comments(url, it.items, it.nextPage) }
         }
         val info = CommentsInfo.getInfo(YouTube, url)
+        // Showing them in another order than the one that was asked for would look like a mistake.
+        if (newestFirst && info.nextPage?.let(Page::isValid) == true) throw IOException("YouTube did not send the newest comments. Try again.")
         return comments(url, info.relatedItems, info.nextPage, info.commentsCount.toLong().takeIf { it > 0 }, info.isCommentsDisabled)
     }
 
