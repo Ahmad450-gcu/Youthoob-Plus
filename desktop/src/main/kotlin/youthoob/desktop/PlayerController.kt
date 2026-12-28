@@ -262,6 +262,11 @@ class PlayerController(
     /** The jump to tell the user about, or null once that is over. */
     var lastSkip by mutableStateOf<Skip?>(null)
 
+    /** Adds [parts] that were found later. */
+    fun alsoSkip(parts: List<Skip>) {
+        skips = (skips + parts).sortedBy { it.from }
+    }
+
     fun skipOver(parts: List<Skip>) {
         skipped = emptySet()
         lastSkip = null

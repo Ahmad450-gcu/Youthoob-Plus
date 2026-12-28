@@ -1,5 +1,9 @@
 package youthoob.android
 
+import youthoob.core.SkipKind
+import youthoob.shared.PictureSize
+import youthoob.shared.TextSize
+import youthoob.shared.MovingLights
 import youthoob.shared.GlassEffects
 import android.content.Context
 import androidx.compose.runtime.getValue
@@ -12,7 +16,12 @@ import youthoob.shared.bandsFrom
 enum class ThemeChoice(val title: String) { SYSTEM("Same as the phone"), LIGHT("Light"), DARK("Dark"), BLACK("True black") }
 
 /** How the whole app looks. */
-enum class LookChoice(val title: String) { YOUTUBE("YouTube"), GLASS("Glass") }
+enum class LookChoice(val title: String) {
+    YOUTUBE("YouTube"), GLASS("Glass"), AURORA("Aurora"), PAPER("Paper"), CINEMA("Cinema");
+
+    /** Paper is always bright, and Aurora and Cinema are always dark. */
+    val hasThemes get() = this == YOUTUBE || this == GLASS
+}
 
 /** Whether videos play by themselves in lists such as Home. */
 enum class PreviewChoice(val title: String) { ALWAYS("Always"), WIFI("Only on Wi-Fi"), OFF("Off") }
@@ -21,6 +30,12 @@ data class Settings(
     val look: LookChoice = LookChoice.YOUTUBE,
     /** Only matters in the Glass look. */
     val glassEffects: GlassEffects = GlassEffects.AUTO,
+    /** Only matters in the Aurora look. */
+    val movingLights: MovingLights = MovingLights.AUTO,
+    /** Only matters in the Paper look. */
+    val textSize: TextSize = TextSize.NORMAL,
+    /** Only matters in the Cinema look. */
+    val pictureSize: PictureSize = PictureSize.LARGE,
     val theme: ThemeChoice = ThemeChoice.SYSTEM,
     val accent: Int = 0xFF0033,
     /** The best quality to play, such as 1080. 0 fits the phone's screen. */
@@ -30,6 +45,11 @@ data class Settings(
     val previews: PreviewChoice = PreviewChoice.ALWAYS,
     val hideShorts: Boolean = false,
     val skipSponsors: Boolean = true,
+    val skipIntros: Boolean = true,
+    /** Requests to like and to subscribe. */
+    val skipReminders: Boolean = true,
+    /** Shows titles that viewers wrote, where there are any. */
+    val honestTitles: Boolean = false,
     val showDislikes: Boolean = true,
     val playInBackground: Boolean = true,
     /** Leaving the app keeps only the sound, without the small window. */
@@ -37,7 +57,9 @@ data class Settings(
     val reportWatching: Boolean = true,
     /** The equalizer, in decibels for each of [youthoob.shared.Bands]. */
     val bands: List<Int> = SoundPreset.FLAT.bands,
-)
+) {
+    val skips get() = setOfNotNull(SkipKind.SPONSOR.takeIf { skipSponsors }, SkipKind.INTRO.takeIf { skipIntros }, SkipKind.REMINDER.takeIf { skipReminders })
+}
 
 class SettingsStore(context: Context) {
     private val saved = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -47,6 +69,9 @@ class SettingsStore(context: Context) {
             Settings(
                 look = LookChoice.entries.firstOrNull { look -> look.name == saved.getString("look", null) } ?: it.look,
                 glassEffects = GlassEffects.entries.firstOrNull { effects -> effects.name == saved.getString("glassEffects", null) } ?: it.glassEffects,
+                movingLights = MovingLights.entries.firstOrNull { lights -> lights.name == saved.getString("movingLights", null) } ?: it.movingLights,
+                textSize = TextSize.entries.firstOrNull { size -> size.name == saved.getString("textSize", null) } ?: it.textSize,
+                pictureSize = PictureSize.entries.firstOrNull { size -> size.name == saved.getString("pictureSize", null) } ?: it.pictureSize,
                 theme = ThemeChoice.entries.firstOrNull { theme -> theme.name == saved.getString("theme", null) } ?: it.theme,
                 accent = saved.getInt("accent", it.accent),
                 quality = saved.getInt("quality", it.quality),
@@ -55,6 +80,9 @@ class SettingsStore(context: Context) {
                 previews = PreviewChoice.entries.firstOrNull { choice -> choice.name == saved.getString("previews", null) } ?: it.previews,
                 hideShorts = saved.getBoolean("hideShorts", it.hideShorts),
                 skipSponsors = saved.getBoolean("skipSponsors", it.skipSponsors),
+                skipIntros = saved.getBoolean("skipIntros", it.skipIntros),
+                skipReminders = saved.getBoolean("skipReminders", it.skipReminders),
+                honestTitles = saved.getBoolean("honestTitles", it.honestTitles),
                 showDislikes = saved.getBoolean("showDislikes", it.showDislikes),
                 playInBackground = saved.getBoolean("playInBackground", it.playInBackground),
                 soundOnlyOutside = saved.getBoolean("soundOnlyOutside", it.soundOnlyOutside),
@@ -71,6 +99,9 @@ class SettingsStore(context: Context) {
         saved.edit {
             putString("look", new.look.name)
             putString("glassEffects", new.glassEffects.name)
+            putString("movingLights", new.movingLights.name)
+            putString("textSize", new.textSize.name)
+            putString("pictureSize", new.pictureSize.name)
             putString("theme", new.theme.name)
             putInt("accent", new.accent)
             putInt("quality", new.quality)
@@ -79,6 +110,9 @@ class SettingsStore(context: Context) {
             putString("previews", new.previews.name)
             putBoolean("hideShorts", new.hideShorts)
             putBoolean("skipSponsors", new.skipSponsors)
+            putBoolean("skipIntros", new.skipIntros)
+            putBoolean("skipReminders", new.skipReminders)
+            putBoolean("honestTitles", new.honestTitles)
             putBoolean("showDislikes", new.showDislikes)
             putBoolean("playInBackground", new.playInBackground)
             putBoolean("soundOnlyOutside", new.soundOnlyOutside)

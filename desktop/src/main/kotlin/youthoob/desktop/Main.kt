@@ -1,5 +1,7 @@
 package youthoob.desktop
 
+import youthoob.shared.LocalTitles
+import youthoob.shared.DriftingLights
 import youthoob.shared.rememberPageBehind
 import youthoob.shared.pageBackground
 import youthoob.shared.keptFor
@@ -281,7 +283,7 @@ fun main(args: Array<String>) {
             val canBlur = remember { window.renderApi !in setOf(GraphicsApi.SOFTWARE_COMPAT, GraphicsApi.SOFTWARE_FAST) }
             CompositionLocalProvider(LocalCanBlur provides canBlur) { AppTheme(settings.current) {
                 MatchWindowTo(MaterialTheme.colorScheme.background)
-                CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+                CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground, LocalTitles provides state.titles.takeIf { settings.current.honestTitles }) {
                     state.playing?.let { key(it) { PlaybackSession(it, state, player) } }
                     val preview = state.preview
                     if (state.playing == null && preview != null) key(preview) { PreviewSession(preview, state, player) }
@@ -290,8 +292,12 @@ fun main(args: Array<String>) {
                     val watching = state.screen is Screen.Watch
                     val hasMenu = settings.current.layout != LayoutChoice.SIMPLE
                     val behind = rememberPageBehind()
+                    // Not while a video plays, which needs the graphics card more, nor while nobody looks.
+                    DriftingLights(resting = state.playing != null || preview != null || !LocalWindowInfo.current.isWindowFocused)
                     val menuFits = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } >= RoomForWideMenu
-                    val menuOpensOver = watching || !menuFits || state.screen is Screen.Shorts
+                    // Cinema has the names of the pages at the top instead.
+                    val cinema = settings.current.layout == LayoutChoice.CINEMA
+                    val menuOpensOver = cinema || watching || !menuFits || state.screen is Screen.Shorts
                     Column(
                         Modifier.fillMaxSize().keptFor(behind).pageBackground(MaterialTheme.colorScheme.background)
                             .onPointerEvent(PointerEventType.Scroll, PointerEventPass.Initial) { state.scrolled() }
@@ -307,7 +313,7 @@ fun main(args: Array<String>) {
                             quit()
                         }
                         Row(Modifier.fillMaxSize()) {
-                            if (hasMenu && !fullscreen && !watching) SideMenu(state, wide = wideMenu && !menuOpensOver, onMore = ::toggleMenu)
+                            if (hasMenu && !cinema && !fullscreen && !watching) SideMenu(state, wide = wideMenu && !menuOpensOver, onMore = ::toggleMenu)
                             Box(Modifier.weight(1f)) {
                                 when (val screen = state.screen) {
                                     Screen.SettingsPage -> SettingsScreen(state, updates)

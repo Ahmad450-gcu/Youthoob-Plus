@@ -1,15 +1,26 @@
 package youthoob.android.ui
 
+import androidx.compose.material.icons.outlined.VisibilityOff
+import youthoob.shared.titleOf
+import androidx.compose.material3.TextButton
+import youthoob.core.VideoSummary
+import youthoob.android.Settings
+import youthoob.shared.PictureSize
+import youthoob.shared.TextSize
+import youthoob.shared.MovingLights
+import youthoob.shared.Skin
+import youthoob.shared.chipText
+import youthoob.shared.chip
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import youthoob.android.LookChoice
 import youthoob.shared.coverBackground
 import youthoob.shared.pageBackground
-import youthoob.shared.glassPanel
-import youthoob.shared.glassEdge
+import youthoob.shared.skinPanel
+import youthoob.shared.skinEdge
 import youthoob.shared.GlassEffects
 import youthoob.shared.LookTile
-import youthoob.shared.LocalGlass
+import youthoob.shared.LocalSkin
 import youthoob.android.PreviewChoice
 import youthoob.shared.MadeBy
 import youthoob.shared.AppMark
@@ -120,11 +131,10 @@ private fun MainBar(state: AppState, title: String? = null, settings: Boolean = 
 @Composable
 fun Chip(text: String, chosen: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val shape = if (LocalGlass.current != null) CircleShape else RoundedCornerShape(8.dp)
     Box(
-        Modifier.height(32.dp).clip(shape).background(if (chosen) colors.onBackground else colors.surfaceVariant).glassEdge(shape).clickable(onClick = onClick).padding(horizontal = 12.dp),
+        Modifier.height(32.dp).chip(chosen, colors.surfaceVariant, colors.onBackground).clickable(onClick = onClick).padding(horizontal = 12.dp),
         Alignment.Center,
-    ) { Text(text, color = if (chosen) colors.background else colors.onBackground, style = MaterialTheme.typography.labelLarge) }
+    ) { Text(text, color = chipText(chosen, colors.onBackground, colors.background), style = MaterialTheme.typography.labelLarge) }
 }
 
 @Composable
@@ -138,7 +148,12 @@ fun HomeScreen(page: Page.Home, state: AppState) {
         }
         val topic = state.topic
         if (topic != null) EndlessList(state.listOf(topic), state)
-        else EndlessList(page.list, state, insertAt = 1, insert = { if (state.shelf.isNotEmpty() && !state.settings.current.hideShorts) ShortsShelf(state.shelf, state) })
+        else if (LocalSkin.current?.kind == Skin.Kind.CINEMA) {
+            val poster = page.list.entries.firstOrNull { it is VideoSummary && !it.isShort } as? VideoSummary
+            EndlessList(page.list, state, insert = { if (state.shelf.isNotEmpty() && !state.settings.current.hideShorts) ShortsShelf(state.shelf, state) }, insertAt = 1, across = state.settings.current.pictureSize.ordinal + 1, without = poster?.key) {
+                if (poster != null) item("poster") { Poster(poster, state) }
+            }
+        } else EndlessList(page.list, state, insertAt = 1, insert = { if (state.shelf.isNotEmpty() && !state.settings.current.hideShorts) ShortsShelf(state.shelf, state) })
     }
 }
 
@@ -186,12 +201,15 @@ fun YouScreen(page: Page.You, state: AppState) {
                 }
             }
             item {
+                Row(Modifier.padding(start = 16.dp, bottom = 8.dp)) { PillButton(if (state.incognito) "Turn off Incognito" else "Turn on Incognito", state::switchIncognito) { Icon(Icons.Outlined.VisibilityOff, null, Modifier.size(18.dp)) } }
+            }
+            item {
                 Heading("History") { state.openFeed(Feed.HISTORY) }
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(state.videosIn(page.history.entries).take(20), key = { it.id }) {
                         Column(Modifier.width(150.dp).clickable { state.openVideo(it) }) {
                             Thumbnail(it, Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)))
-                            Text(it.title, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(titleOf(it.id, it.title), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(it.channel, color = muted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
@@ -252,7 +270,7 @@ fun PlaylistScreen(page: Page.Playlist, state: AppState) = Column(Modifier.fillM
     EndlessList(page.list, state, small = true, onOpen = { state.openVideo(it, state.videosIn(page.list.entries)) }) {
         item("about") {
             val muted = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
-            Column(Modifier.background(Brush.verticalGradient(listOf(tint, if (LocalGlass.current != null) tint.copy(alpha = 0f) else MaterialTheme.colorScheme.background))).padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 8.dp)) {
+            Column(Modifier.background(Brush.verticalGradient(listOf(tint, if (LocalSkin.current != null) tint.copy(alpha = 0f) else MaterialTheme.colorScheme.background))).padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 8.dp)) {
                 AsyncImage(about.thumbnailUrl, null, Modifier.fillMaxWidth().aspectRatio(16f / 9).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentScale = ContentScale.Crop)
                 Text(about.title, Modifier.padding(top = 16.dp), style = MaterialTheme.typography.headlineMedium)
                 if (about.channel.isNotBlank()) Row(Modifier.padding(top = 5.dp).clickable { state.openChannel(about.channelId, about.channel) }, verticalAlignment = Alignment.CenterVertically) {
@@ -431,30 +449,36 @@ fun SettingsScreen(state: AppState) = Column(Modifier.fillMaxSize()) {
     val now = state.settings.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp + roomBelow())) {
         Part("Look") {
-            Row(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), Arrangement.spacedBy(6.dp)) {
                 for (look in LookChoice.entries) {
-                    val glass = if (look == LookChoice.GLASS) glassOf(now.copy(look = look)) else null
-                    LookTile(look.title, now.look == look, Color(0xFF0F0F0F), glass?.ink ?: Color.White, colorOf(now.accent), glass, Modifier.weight(1f)) { state.settings.update { it.copy(look = look) } }
+                    val skin = skinOf(now.copy(look = look))
+                    LookTile(look.title, now.look == look, Color(0xFF0F0F0F), skin?.ink ?: Color.White, colorOf(now.accent), skin, Modifier.width(112.dp)) { state.settings.update { it.copy(look = look) } }
                 }
             }
-            if (now.look == LookChoice.GLASS) {
-                Text("Glass effects", Modifier.padding(start = 16.dp, top = 14.dp, bottom = 8.dp), style = MaterialTheme.typography.titleSmall)
-                Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-                    for (effects in GlassEffects.entries) Chip(effects.title, now.glassEffects == effects) { state.settings.update { it.copy(glassEffects = effects) } }
-                }
-                Text(
+            when (now.look) {
+                LookChoice.YOUTUBE -> Unit
+                LookChoice.GLASS -> LookOption(
+                    "Glass effects", GlassEffects.entries, now.glassEffects, { it.title },
                     if (now.glassEffects == GlassEffects.FULL && !CAN_BLUR) "Real blur needs Android 12 or newer, so this phone shows Lite" else now.glassEffects.about,
-                    Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
-                )
+                ) { chosen -> state.settings.update { it.copy(glassEffects = chosen) } }
+                LookChoice.AURORA -> LookOption("Moving lights", MovingLights.entries, now.movingLights, { it.title }, now.movingLights.about) { chosen -> state.settings.update { it.copy(movingLights = chosen) } }
+                LookChoice.PAPER -> LookOption("Text size", TextSize.entries, now.textSize, { it.title }, "Changes every page") { chosen -> state.settings.update { it.copy(textSize = chosen) } }
+                LookChoice.CINEMA -> LookOption("Picture size", PictureSize.entries, now.pictureSize, { it.title }, "How large the pictures are on Home") { chosen -> state.settings.update { it.copy(pictureSize = chosen) } }
             }
+            if (!now.look.hasThemes) Text(
+                "${now.look.title} is always ${if (now.look == LookChoice.PAPER) "bright" else "dark"}. The other looks keep the theme you chose for them.",
+                Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
+            )
         }
-        Part("Theme") {
+        if (now.look.hasThemes) Part("Theme") {
             for (theme in ThemeChoice.entries) Choice(theme.title, now.theme == theme) { state.settings.update { it.copy(theme = theme) } }
         }
         Part("Color") {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp)) {
+                // The first one is the color that the look brings.
+                val own = LocalSkin.current?.ownAccent
                 for ((name, rgb) in AccentColors) Box(
-                    Modifier.size(34.dp).clip(CircleShape).background(colorOf(rgb)).border(if (now.accent == rgb) 3.dp else 0.dp, if (now.accent == rgb) MaterialTheme.colorScheme.onBackground else Color.Transparent, CircleShape)
+                    Modifier.size(34.dp).clip(CircleShape).background(own?.takeIf { rgb == Settings().accent } ?: colorOf(rgb)).border(if (now.accent == rgb) 3.dp else 0.dp, if (now.accent == rgb) MaterialTheme.colorScheme.onBackground else Color.Transparent, CircleShape)
                         .clickable(onClickLabel = name) { state.settings.update { it.copy(accent = rgb) } },
                 )
             }
@@ -471,8 +495,18 @@ fun SettingsScreen(state: AppState) = Column(Modifier.fillMaxSize()) {
                 state.settings.update { it.copy(soundOnlyOutside = on) }
             }
             Option("Skip sponsors", "Uses times that viewers sent to SponsorBlock, or finds sponsors by what is said", now.skipSponsors) { on -> state.settings.update { it.copy(skipSponsors = on) } }
+            Option("Skip intros", "Opening titles that viewers marked in SponsorBlock", now.skipIntros) { on -> state.settings.update { it.copy(skipIntros = on) } }
+            Option("Skip reminders", "Requests to like and subscribe that viewers marked in SponsorBlock", now.skipReminders) { on -> state.settings.update { it.copy(skipReminders = on) } }
+            Option("Honest titles", "Titles that viewers wrote for DeArrow, in place of ones that promise too much", now.honestTitles) { on -> state.settings.update { it.copy(honestTitles = on) } }
             Option("Show dislikes", "Estimates by Return YouTube Dislike", now.showDislikes) { on -> state.settings.update { it.copy(showDislikes = on) } }
             Option("Hide Shorts", null, now.hideShorts) { on -> state.settings.update { it.copy(hideShorts = on) } }
+        }
+        val hidden = state.hiddenChannels.all
+        if (hidden.isNotEmpty()) Part("Channels you hid") {
+            for ((id, name) in hidden) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                TextButton({ state.hiddenChannels.show(id) }) { Text("Show again") }
+            }
         }
         Part("Account") {
             if (state.signedIn) {
@@ -487,8 +521,16 @@ fun SettingsScreen(state: AppState) = Column(Modifier.fillMaxSize()) {
     }
 }
 
+/** A choice that only one of the looks has. */
 @Composable
-private fun Part(text: String, content: @Composable ColumnScope.() -> Unit) = Column(if (LocalGlass.current != null) Modifier.padding(horizontal = 10.dp, vertical = 6.dp).fillMaxWidth().glassPanel().padding(bottom = 10.dp) else Modifier) {
+private fun <T> LookOption(title: String, options: List<T>, chosen: T, name: (T) -> String, about: String, onPick: (T) -> Unit) {
+    Text(title, Modifier.padding(start = 16.dp, top = 14.dp, bottom = 8.dp), style = MaterialTheme.typography.titleSmall)
+    Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { for (option in options) Chip(name(option), option == chosen) { onPick(option) } }
+    Text(about, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+private fun Part(text: String, content: @Composable ColumnScope.() -> Unit) = Column(if (LocalSkin.current != null) Modifier.padding(horizontal = 10.dp, vertical = 6.dp).fillMaxWidth().skinPanel().padding(bottom = 10.dp) else Modifier) {
     Text(text, Modifier.padding(start = 16.dp, top = 20.dp, bottom = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleSmall)
     content()
 }

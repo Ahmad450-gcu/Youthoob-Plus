@@ -1,6 +1,7 @@
 package youthoob.desktop
 
-import youthoob.shared.glassEdge
+import youthoob.shared.LocalSkin
+import youthoob.shared.skinEdge
 import youthoob.shared.coverBackground
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -330,7 +331,7 @@ fun SubscribeButton(channelId: String, state: AppState) {
     }
     PillButton(
         "Subscribe", { state.toggleSubscription(channelId) },
-        background = colors.onBackground, content = colors.background,
+        background = LocalSkin.current?.strong ?: colors.onBackground, content = LocalSkin.current?.onStrong ?: colors.background,
     )
 }
 
@@ -345,7 +346,7 @@ fun PillButton(
     icon: (@Composable () -> Unit)? = null,
 ) {
     Row(
-        Modifier.height(height).clip(CircleShape).background(background).then(if (background == MaterialTheme.colorScheme.surfaceVariant) Modifier.glassEdge(CircleShape) else Modifier).then(if (outlined) Modifier.border(1.dp, content.copy(alpha = 0.2f), CircleShape) else Modifier).clickable(onClick = onClick).padding(horizontal = 16.dp),
+        Modifier.height(height).clip(LocalSkin.current?.buttonShape ?: CircleShape).background(background).then(if (background == MaterialTheme.colorScheme.surfaceVariant) Modifier.skinEdge(LocalSkin.current?.buttonShape ?: CircleShape) else Modifier).then(if (outlined) Modifier.border(1.dp, content.copy(alpha = 0.2f), CircleShape) else Modifier).clickable(onClick = onClick).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (icon != null) CompositionLocalProvider(LocalContentColor provides content) { icon() }

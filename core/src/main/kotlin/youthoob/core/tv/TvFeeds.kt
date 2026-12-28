@@ -213,10 +213,15 @@ private fun parsePlaylist(tile: JsonObject): PlaylistSummary? {
     )
 }
 
-/** The key behind "Not interested" in the menu of a tile. */
-private fun dismissKeyIn(tile: JsonObject): String? = tile["onLongPressCommand"]?.findAll("menuServiceItemRenderer")?.filterIsInstance<JsonObject>()
-    ?.firstOrNull { it.findAll("iconType").any { icon -> (icon as? JsonPrimitive)?.contentOrNull == "NOT_INTERESTED" } || it["text"]?.plainText() == "Not interested" }
-    ?.findAll("feedbackToken")?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }?.firstOrNull()
+/** The keys behind "Not interested" and "Don't recommend channel" in the menu of a tile. Both can have the same sign, so the words decide. */
+private fun feedbackIn(tile: JsonObject): Pair<String?, String?> {
+    val items = tile["onLongPressCommand"]?.findAll("menuServiceItemRenderer")?.filterIsInstance<JsonObject>()?.toList().orEmpty()
+    fun key(item: JsonObject?) = item?.findAll("feedbackToken")?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }?.firstOrNull()
+    fun words(item: JsonObject) = item["text"]?.plainText().orEmpty()
+    val channel = items.firstOrNull { "recommend" in words(it) && "channel" in words(it) }
+    val video = items.firstOrNull { it !== channel && (words(it) == "Not interested" || it.findAll("iconType").any { icon -> (icon as? JsonPrimitive)?.contentOrNull == "NOT_INTERESTED" }) }
+    return key(video) to key(channel)
+}
 
 /** Finds every video on a page, wherever YouTube has put it. */
 internal fun parseTiles(page: JsonElement): List<VideoSummary> =
@@ -243,6 +248,7 @@ private fun parseTile(tile: JsonObject): VideoSummary? {
     val header = tile["header"]
     val status = header?.findAll("thumbnailOverlayTimeStatusRenderer")?.firstOrNull() as? JsonObject
     val time = status?.get("text")?.plainText().orEmpty()
+    val (dismissKey, hideChannelKey) = feedbackIn(tile)
     return VideoSummary(
         id = id,
         // From the "Go to channel" entry in the menu of the tile.
@@ -258,7 +264,8 @@ private fun parseTile(tile: JsonObject): VideoSummary? {
         },
         viewCount = (count ?: bareCount)?.let(::numberOf),
         published = facts.firstOrNull { it.endsWith(" ago") },
-        dismissKey = dismissKeyIn(tile),
+        dismissKey = dismissKey,
+        hideChannelKey = hideChannelKey,
         watchedPercent = (header?.findAll("thumbnailOverlayResumePlaybackRenderer")?.firstOrNull() as? JsonObject)?.number("percentDurationWatched")?.toInt() ?: 0,
         channelAvatarUrl = (details["bylines"]?.findAll("thumbnails")?.firstOrNull() as? JsonArray)
             ?.filterIsInstance<JsonObject>()?.maxByOrNull { it.number("width") ?: 0 }?.text("url"),

@@ -1,5 +1,8 @@
 package youthoob.android.ui
 
+import youthoob.shared.MovingLights
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalContext
@@ -9,10 +12,10 @@ import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
 import youthoob.android.LookChoice
-import youthoob.shared.asGlass
-import youthoob.shared.LocalGlass
+import youthoob.shared.asSkin
+import youthoob.shared.LocalSkin
 import youthoob.shared.GlassEffects
-import youthoob.shared.Glass
+import youthoob.shared.Skin
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import youthoob.android.R
@@ -38,7 +41,11 @@ val AccentColors = listOf(
 fun colorOf(rgb: Int) = Color(0xFF000000 or rgb.toLong())
 
 @Composable
-fun isDark(settings: Settings) = settings.theme != ThemeChoice.LIGHT && (settings.theme != ThemeChoice.SYSTEM || isSystemInDarkTheme())
+fun isDark(settings: Settings) = when (settings.look) {
+    LookChoice.PAPER -> false
+    LookChoice.AURORA, LookChoice.CINEMA -> true
+    else -> settings.theme != ThemeChoice.LIGHT && (settings.theme != ThemeChoice.SYSTEM || isSystemInDarkTheme())
+}
 
 @Composable
 fun AppTheme(settings: Settings, content: @Composable () -> Unit) {
@@ -46,7 +53,7 @@ fun AppTheme(settings: Settings, content: @Composable () -> Unit) {
     val onAccent = if (accent.luminance() > 0.3f) Color.Black else Color.White
     val background = if (settings.theme == ThemeChoice.BLACK) Color.Black else Color(0xFF0F0F0F)
     val panel = if (settings.theme == ThemeChoice.BLACK) Color(0xFF0D0D0D) else Color(0xFF212121)
-    val glass = glassOf(settings)
+    val skin = skinOf(settings)
     val usual = if (isDark(settings)) darkColorScheme(
         primary = accent, onPrimary = onAccent, secondaryContainer = Color(0xFF3A3A3A), onSecondaryContainer = Color(0xFFF1F1F1),
         background = background, surface = background, surfaceVariant = Color(0xFF272727), surfaceContainer = background,
@@ -58,17 +65,30 @@ fun AppTheme(settings: Settings, content: @Composable () -> Unit) {
         surfaceContainerLow = Color.White, surfaceContainerHigh = Color.White, surfaceContainerHighest = Color(0xFFE5E5E5), outlineVariant = Color(0xFFE5E5E5),
         onBackground = Color(0xFF0F0F0F), onSurface = Color(0xFF0F0F0F), onSurfaceVariant = Color(0xFF606060),
     )
-    MaterialTheme(if (glass != null) usual.asGlass(glass) else usual, typography = Sizes) { CompositionLocalProvider(LocalGlass provides glass, content = content) }
+    val density = LocalDensity.current
+    val words = if (settings.look == LookChoice.PAPER) Density(density.density, density.fontScale * settings.textSize.scale) else density
+    MaterialTheme(if (skin != null) usual.asSkin(skin) else usual, typography = Sizes) { CompositionLocalProvider(LocalSkin provides skin, LocalDensity provides words, content = content) }
 }
 
-/** The glass that [settings] ask for, or null in the YouTube look. */
+/** The look that [settings] ask for, or null in the YouTube look. */
 @Composable
-fun glassOf(settings: Settings): Glass? {
-    val shade = if (!isDark(settings)) Glass.Shade.LIGHT else if (settings.theme == ThemeChoice.BLACK) Glass.Shade.BLACK else Glass.Shade.DARK
+fun skinOf(settings: Settings): Skin? {
+    val dark = isDark(settings)
     val context = LocalContext.current
     val strong = remember { isStrong(context) }
-    val blurs = CAN_BLUR && (settings.glassEffects == GlassEffects.FULL || settings.glassEffects == GlassEffects.AUTO && strong)
-    return remember(settings.look, shade, settings.accent, blurs) { if (settings.look == LookChoice.GLASS) Glass(shade, colorOf(settings.accent), blurs) else null }
+    return remember(settings.look, settings.theme, settings.accent, settings.glassEffects, settings.movingLights, dark, strong) {
+        val accent = settings.accent.takeIf { it != Settings().accent }?.let(::colorOf)
+        when (settings.look) {
+            LookChoice.YOUTUBE -> null
+            LookChoice.GLASS -> Skin(
+                Skin.Kind.GLASS, if (!dark) Skin.Shade.LIGHT else if (settings.theme == ThemeChoice.BLACK) Skin.Shade.BLACK else Skin.Shade.DARK, accent,
+                blurs = CAN_BLUR && (settings.glassEffects == GlassEffects.FULL || settings.glassEffects == GlassEffects.AUTO && strong),
+            )
+            LookChoice.AURORA -> Skin(Skin.Kind.AURORA, Skin.Shade.DARK, accent, moves = settings.movingLights == MovingLights.MOVING || settings.movingLights == MovingLights.AUTO && strong)
+            LookChoice.PAPER -> Skin(Skin.Kind.PAPER, Skin.Shade.LIGHT, accent)
+            LookChoice.CINEMA -> Skin(Skin.Kind.CINEMA, Skin.Shade.BLACK, accent)
+        }
+    }
 }
 
 /** Android can blur what is on the screen since version 12. */
@@ -83,7 +103,7 @@ private fun isStrong(context: Context): Boolean {
 
 /** How much room the end of a page needs, so that the buttons that float there hide nothing. */
 @Composable
-fun roomBelow(): Dp = if (LocalGlass.current != null) FLOATING_NAVIGATION else 0.dp
+fun roomBelow(): Dp = if (LocalSkin.current?.floats == true) FLOATING_NAVIGATION else 0.dp
 
 private val Roboto = FontFamily(Font(R.font.roboto_regular), Font(R.font.roboto_medium, FontWeight.Medium), Font(R.font.roboto_bold, FontWeight.Bold))
 

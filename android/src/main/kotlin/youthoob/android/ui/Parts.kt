@@ -1,9 +1,15 @@
 package youthoob.android.ui
 
-import youthoob.shared.glassPanel
-import youthoob.shared.glassEdge
-import youthoob.shared.Glass
-import youthoob.shared.LocalGlass
+import youthoob.shared.titleOf
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.RemoveCircleOutline
+import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
+import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
+import androidx.compose.ui.graphics.RectangleShape
+import youthoob.shared.skinPanel
+import youthoob.shared.skinEdge
+import youthoob.shared.Skin
+import youthoob.shared.LocalSkin
 import youthoob.android.PreviewChoice
 import youthoob.android.Preview
 import kotlinx.coroutines.flow.collectLatest
@@ -165,20 +171,21 @@ fun VideoCard(video: VideoSummary, state: AppState, onOpen: () -> Unit = { state
     val known = state.book[video.channel]
     LaunchedEffect(video.id) { if (video.channelAvatarUrl == null) state.book.want(video) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val glass = LocalGlass.current
-    val shade = if (glass != null) glass.panel else cardShade()
-    val pane = RoundedCornerShape(20.dp)
-    Column((if (glass != null) Modifier.padding(start = 10.dp, end = 10.dp, bottom = 14.dp).fillMaxWidth().clip(pane).background(shade).glassEdge(pane) else Modifier.padding(bottom = 20.dp).fillMaxWidth().clip(RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp)).background(shade)).clickable(onClick = onOpen)) {
+    val skin = LocalSkin.current
+    val shade = if (skin == null) cardShade() else Color.Transparent
+    val pane = skin?.shape() ?: RoundedCornerShape(20.dp)
+    Column((if (skin != null) Modifier.padding(start = if (skin.cards) 10.dp else 0.dp, end = if (skin.cards) 10.dp else 0.dp, bottom = 14.dp).fillMaxWidth().then(if (skin.cards) Modifier.skinPanel() else Modifier).clip(if (skin.cards) pane else RectangleShape) else Modifier.padding(bottom = 20.dp).fillMaxWidth().clip(RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp)).background(shade)).clickable(onClick = onOpen)) {
         val preview = state.preview?.takeIf { it.video.id == video.id }
         Box(Modifier.zIndex(1f)) { if (preview == null) Thumbnail(video, Modifier.fillMaxWidth(), large = true) else PreviewPicture(preview, state) }
         Box {
             // The colors of the picture shine through at the bottom. It is loaded so small that stretching it makes it soft.
             val context = LocalContext.current
             val glow = remember(video.id) { ImageRequest.Builder(context).data("https://i.ytimg.com/vi/${video.id}/mqdefault.jpg").size(8, 5).precision(Precision.EXACT).build() }
-            AsyncImage(glow, null, Modifier.matchParentSize(), alpha = if (glass == null) 0.11f else if (glass.shade == Glass.Shade.LIGHT) 0.18f else 0.4f, contentScale = ContentScale.FillBounds)
-            if (glass == null) Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.3f to shade, 1f to Color.Transparent)))
+            val strength = skin?.shinesThrough ?: 0.11f
+            if (strength > 0) AsyncImage(glow, null, Modifier.matchParentSize(), alpha = strength, contentScale = ContentScale.FillBounds)
+            if (skin == null) Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.3f to shade, 1f to Color.Transparent)))
             Column(Modifier.padding(top = 11.dp, bottom = 14.dp)) {
-                Text(video.title, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(titleOf(video.id, video.title), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (video.labels.isNotEmpty()) Row(Modifier.padding(start = 16.dp, top = 4.dp), Arrangement.spacedBy(4.dp)) {
                     for (label in video.labels) Text(label, Modifier.border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(2.dp)).padding(horizontal = 4.dp), color = muted, style = MaterialTheme.typography.labelSmall)
                 }
@@ -243,7 +250,7 @@ private fun PreviewButton(icon: ImageVector, name: String, onClick: () -> Unit) 
 private fun Previews(list: Listing, state: AppState) {
     DisposableEffect(list) { onDispose { state.endPreview() } }
     val seen by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
-    val free = seen.isAtLeast(Lifecycle.State.RESUMED) && state.watch == null && !state.searching && state.choosingDownload == null && state.settings.current.previews != PreviewChoice.OFF
+    val free = seen.isAtLeast(Lifecycle.State.RESUMED) && state.watch == null && !state.searching && state.choosingDownload == null && state.saving == null && state.settings.current.previews != PreviewChoice.OFF
     LaunchedEffect(list, free) {
         if (!free) return@LaunchedEffect state.endPreview()
         /** The videos of which at least [part] of the picture is on the screen. */
@@ -268,20 +275,22 @@ private fun Previews(list: Listing, state: AppState) {
     }
 }
 
-/** One line of a list, which is on a pane of its own in Glass. */
+/** One line of a list, which is on a pane of its own in most looks. */
 @Composable
-private fun Modifier.onPane(): Modifier =
-    if (LocalGlass.current == null) fillMaxWidth() else padding(horizontal = 10.dp, vertical = 5.dp).fillMaxWidth().glassPanel(16.dp).clip(RoundedCornerShape(16.dp))
+private fun Modifier.onPane(): Modifier {
+    val skin = LocalSkin.current
+    return if (skin?.cards != true) fillMaxWidth() else padding(horizontal = 10.dp, vertical = 5.dp).fillMaxWidth().skinPanel(16.dp).clip(skin.shape(16.dp))
+}
 
 /** A video with a small picture at the left, as in the history and in playlists. */
 @Composable
 fun VideoRow(video: VideoSummary, state: AppState, onOpen: () -> Unit = { state.openVideo(video) }) {
-    val glass = LocalGlass.current != null
+    val skin = LocalSkin.current?.cards == true
     Box(Modifier.onPane().clickable(onClick = onOpen)) {
-        Row(if (glass) Modifier.padding(8.dp) else Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)) {
+        Row(if (skin) Modifier.padding(8.dp) else Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)) {
             Thumbnail(video, Modifier.width(160.dp).clip(RoundedCornerShape(8.dp)))
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Text(video.title, Modifier.padding(end = 34.dp), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(titleOf(video.id, video.title), Modifier.padding(end = 34.dp), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Row(Modifier.padding(top = 1.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(video.channel, Modifier.weight(1f, fill = false), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     MarkIcon(video.mark(), Modifier.padding(start = 4.dp))
@@ -304,11 +313,18 @@ private fun VideoMenu(video: VideoSummary, state: AppState, up: Dp = 0.dp, acros
             open = false
             action()
         }
+        if (!video.isShort && !video.isLive) {
+            item(Icons.AutoMirrored.Outlined.PlaylistPlay, "Play next in queue") { state.addToQueue(video, next = true) }
+            item(Icons.AutoMirrored.Outlined.PlaylistAdd, "Play last in queue") { state.addToQueue(video, next = false) }
+        }
         item(Icons.Outlined.WatchLater, "Save to Watch later") { state.saveForLater(video) }
+        item(Icons.Outlined.BookmarkBorder, "Save to playlist") { state.chooseSaving(video.id) }
         if (!video.isLive) item(Icons.Outlined.Download, "Download") { state.choosingDownload = video }
         item(ShareIcon, "Share") { state.share(context, video.id) }
         if (video.channel.isNotBlank()) item(Icons.Outlined.AccountCircle, "Go to channel") { state.openChannel(video.channelId, video.channel) }
         if (video.dismissKey != null) item(Icons.Outlined.NotInterested, "Not interested") { state.notInterested(video) }
+        if (video.channel.isNotBlank()) item(Icons.Outlined.RemoveCircleOutline, "Don't recommend channel") { state.hideChannel(video) }
+        item(Icons.Outlined.Flag, "Report on YouTube") { state.openInBrowser(context, "https://www.youtube.com/watch?v=${video.id}") }
     }
 }
 
@@ -326,7 +342,7 @@ fun ShortCard(video: VideoSummary, onOpen: () -> Unit, modifier: Modifier = Modi
         ShortPicture(video, ContentScale.Crop)
         Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(90.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f)))))
         Column(Modifier.align(Alignment.BottomStart).padding(8.dp)) {
-            if (titled) Text(video.title, color = Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (titled) Text(titleOf(video.id, video.title), color = Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             video.viewCount?.let { Text("${formatCount(it)} views", color = Color.White, style = if (titled) MaterialTheme.typography.bodySmall else MaterialTheme.typography.labelMedium) }
         }
     }
@@ -367,7 +383,7 @@ fun ChannelRow(channel: ChannelSummary, state: AppState) {
 
 @Composable
 fun PlaylistRow(playlist: PlaylistSummary, state: AppState) {
-    Row(Modifier.onPane().clickable { state.openPlaylist(playlist) }.padding(horizontal = if (LocalGlass.current != null) 8.dp else 16.dp, vertical = 8.dp)) {
+    Row(Modifier.onPane().clickable { state.openPlaylist(playlist) }.padding(horizontal = if (LocalSkin.current?.cards == true) 8.dp else 16.dp, vertical = 8.dp)) {
         PlaylistPicture(playlist, Modifier.width(160.dp))
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(playlist.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -430,22 +446,46 @@ fun EntryRow(entry: Entry, state: AppState, small: Boolean, siblings: () -> List
     }
 }
 
+/** Puts up to [across] videos in each row. Shorts have a shelf of their own there. */
+internal fun tilesOf(entries: List<Entry>, across: Int): List<List<Entry>> {
+    val rows = mutableListOf<MutableList<Entry>>()
+    for (entry in entries) {
+        if (entry is VideoSummary && entry.isShort) continue
+        val last = rows.lastOrNull()
+        if (entry is VideoSummary && last != null && last.first() is VideoSummary && last.size < across) last += entry else rows += mutableListOf(entry)
+    }
+    return rows
+}
+
+/** A small picture with the title below it. */
+@Composable
+private fun VideoTile(video: VideoSummary, state: AppState, modifier: Modifier, lines: Int) = Column(modifier.clickable { state.openVideo(video) }) {
+    Thumbnail(video, Modifier.fillMaxWidth().clip(LocalSkin.current?.shape(8.dp) ?: RoundedCornerShape(8.dp)))
+    Row(Modifier.padding(top = 6.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(titleOf(video.id, video.title), style = MaterialTheme.typography.labelLarge, maxLines = lines, overflow = TextOverflow.Ellipsis)
+            Text(video.channel, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (lines > 1) Box(Modifier.size(28.dp)) { VideoMenu(video, state, (-8).dp) }
+    }
+}
+
 /** A list that loads more by itself and can be pulled down to refresh. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EndlessList(
     list: Listing, state: AppState, modifier: Modifier = Modifier, small: Boolean = false, onOpen: ((VideoSummary) -> Unit)? = null,
-    insertAt: Int = -1, insert: (@Composable () -> Unit)? = null, header: LazyListScope.() -> Unit = {},
+    insertAt: Int = -1, insert: (@Composable () -> Unit)? = null, across: Int = 1, without: String? = null, header: LazyListScope.() -> Unit = {},
 ) {
     LaunchedEffect(list) { state.start(list) }
-    if (!small) Previews(list, state)
+    if (!small && across == 1) Previews(list, state)
     val nearEnd by remember(list) { derivedStateOf { list.scroll.layoutInfo.let { (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - 6 } } }
     LaunchedEffect(nearEnd, list.loading, list.entries.size) { if (nearEnd && list.entries.isNotEmpty()) state.loadMore(list) }
     val hideShorts = state.settings.current.hideShorts
     PullToRefreshBox(list.refreshing, { state.refresh(list) }, modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), list.scroll, contentPadding = PaddingValues(bottom = 24.dp + roomBelow())) {
             header()
-            val shown = list.entries.filter { !hideShorts || it !is VideoSummary || !it.isShort }
+            val shown = list.entries.filter { (!hideShorts || it !is VideoSummary || !it.isShort) && it.key != without }
             val before = if (insert == null) shown else shown.take(insertAt)
             val grid = small && shown.isNotEmpty() && shown.all { it is VideoSummary && it.isShort }
             if (grid) items(shown.chunked(2), key = { it.first().key }) { pair ->
@@ -453,8 +493,21 @@ fun EndlessList(
                     for (one in pair) ShortCard(one as VideoSummary, { state.openShort(one, state.videosIn(list.entries)) }, Modifier.weight(1f).aspectRatio(2f / 3), titled = false)
                     if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
+            } else if (across > 1) {
+                // Smaller pictures next to each other. Whatever is not a video keeps the whole width.
+                val rows = tilesOf(shown, across)
+                fun rows(some: List<List<Entry>>) = items(some, key = { it.first().key }) { row ->
+                    if (row.first() !is VideoSummary) EntryRow(row.first(), state, small, { state.videosIn(list.entries) }, onOpen)
+                    else Row(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 16.dp), Arrangement.spacedBy(8.dp)) {
+                        for (one in row) VideoTile(one as VideoSummary, state, Modifier.weight(1f), lines = if (across > 2) 1 else 2)
+                        repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+                rows(rows.take(2))
+                if (insert != null && list.entries.isNotEmpty()) item("inserted") { insert() }
+                rows(rows.drop(2))
             } else items(before, key = { it.key }, contentType = { it::class }) { EntryRow(it, state, small, { state.videosIn(list.entries) }, onOpen) }
-            if (insert != null && list.entries.isNotEmpty()) {
+            if (insert != null && list.entries.isNotEmpty() && across == 1) {
                 item("inserted") { insert() }
                 items(shown.drop(insertAt), key = { it.key }, contentType = { it::class }) { EntryRow(it, state, small, { state.videosIn(list.entries) }, onOpen) }
             }
@@ -497,9 +550,9 @@ fun SignInPrompt(state: AppState) {
 fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, strong: Boolean = false, height: Dp = 36.dp, icon: (@Composable RowScope.() -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
     Button(
-        onClick, modifier.height(height).defaultMinSize(1.dp, 1.dp), shape = CircleShape, contentPadding = PaddingValues(horizontal = if (height < 34.dp) 12.dp else 16.dp),
-        colors = if (strong) ButtonDefaults.buttonColors(colors.onBackground, colors.background) else ButtonDefaults.buttonColors(colors.surfaceVariant, colors.onSurface),
-        border = if (strong) null else LocalGlass.current?.menuEdge,
+        onClick, modifier.height(height).defaultMinSize(1.dp, 1.dp), shape = LocalSkin.current?.buttonShape ?: CircleShape, contentPadding = PaddingValues(horizontal = if (height < 34.dp) 12.dp else 16.dp),
+        colors = if (strong) ButtonDefaults.buttonColors(LocalSkin.current?.strong ?: colors.onBackground, LocalSkin.current?.onStrong ?: colors.background) else ButtonDefaults.buttonColors(colors.surfaceVariant, colors.onSurface),
+        border = if (strong) null else LocalSkin.current?.menuEdge,
     ) {
         if (icon != null) {
             icon()

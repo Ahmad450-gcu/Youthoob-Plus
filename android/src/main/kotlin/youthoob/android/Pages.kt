@@ -1,5 +1,6 @@
 package youthoob.android
 
+import youthoob.core.PlaylistChoice
 import youthoob.core.FilterGroup
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.getValue
@@ -79,7 +80,9 @@ class Preview(val video: VideoSummary) {
 }
 
 /** One open video. */
-class Watch(val video: VideoSummary, val queue: List<VideoSummary> = emptyList()) {
+class Watch(val video: VideoSummary, queue: List<VideoSummary> = emptyList()) {
+    /** The playlist it was opened from, or what the user lined up. */
+    var queue by mutableStateOf(queue)
     val id get() = video.id
     var stream by mutableStateOf<PlayableStream?>(null)
     /** Known a little before [stream]. For a Short that comes next, long before it. */
@@ -107,10 +110,17 @@ class Watch(val video: VideoSummary, val queue: List<VideoSummary> = emptyList()
     val comments = mutableStateListOf<Comment>()
     var moreComments: (() -> CommentPage)? = null
     var commentCount by mutableStateOf<Long?>(null)
+    var newestComments by mutableStateOf(false)
     var commentsState by mutableStateOf(Loading.NOT_YET)
     val title get() = stream?.details?.title?.ifEmpty { null } ?: video.title
     val channel get() = stream?.details?.channel?.ifEmpty { null } ?: video.channel
     val channelId get() = stream?.details?.channelId ?: video.channelId
+}
+
+/** The playlists to save a video in, while the user picks. */
+class SaveChoice(val videoId: String) {
+    var playlists by mutableStateOf<List<PlaylistChoice>?>(null)
+    var error by mutableStateOf<String?>(null)
 }
 
 enum class Loading { NOT_YET, NOW, DONE, FAILED, OFF }

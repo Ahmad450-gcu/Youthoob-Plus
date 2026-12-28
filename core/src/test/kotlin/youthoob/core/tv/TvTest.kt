@@ -245,6 +245,15 @@ class TvTest {
     }
 
     @Test
+    fun `knows both ways to say no to a video`() {
+        fun item(text: String, key: String) = """{"menuServiceItemRenderer":{"text":{"runs":[{"text":"$text"}]},"icon":{"iconType":"NOT_INTERESTED"},"serviceEndpoint":{"feedbackEndpoint":{"feedbackToken":"$key"}}}}"""
+        fun tile(id: String, vararg items: String) = """{"tileRenderer":{"onSelectCommand":{"watchEndpoint":{"videoId":"$id"}},"onLongPressCommand":{"showMenuCommand":{"menu":{"items":[${items.joinToString()}]}}},
+            "metadata":{"tileMetadataRenderer":{"title":{"simpleText":"Title"}}}}}"""
+        val page = Json.parseToJsonElement("[${tile("video000001", item("Don't recommend channel", "C"), item("Not interested", "V"))},${tile("video000002", item("Not interested", "V2"))},${tile("video000003")}]")
+        assertEquals(listOf("V" to "C", "V2" to null, null to null), parseTiles(page).map { it.dismissKey to it.hideChannelKey })
+    }
+
+    @Test
     fun `leaves out ads`() {
         fun tile(id: String, extra: String = "") = """{"tileRenderer":{$extra
             "onSelectCommand":{"addToPlaylistCommand":{},"watchEndpoint":{"videoId":"$id"}},

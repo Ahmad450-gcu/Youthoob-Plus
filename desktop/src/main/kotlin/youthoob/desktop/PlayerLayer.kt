@@ -1,8 +1,9 @@
 package youthoob.desktop
 
+import youthoob.core.SkipKind
 import youthoob.shared.PageBehind
-import youthoob.shared.floatingGlass
-import youthoob.shared.LocalGlass
+import youthoob.shared.floatingPane
+import youthoob.shared.LocalSkin
 import kotlinx.coroutines.CoroutineScope
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -89,15 +90,15 @@ fun PlaybackSession(watch: Screen.Watch, state: AppState, player: PlayerControll
         }
     }
     LaunchedEffect(watch) { state.reportWatching(watch, player) }
-    val skipSponsors = state.settings.current.skipSponsors
+    val skips = state.settings.current.skips
     val isLive = stream?.details?.isLive
-    LaunchedEffect(watch, skipSponsors, isLive) {
-        val marked = if (skipSponsors && isLive == false) state.sponsors(watch.videoId) else emptyList()
+    LaunchedEffect(watch, skips, isLive) {
+        val marked = if (isLive == false) state.partsToSkip(watch.videoId, skips) else emptyList()
         player.skipOver(marked)
-        if (!skipSponsors || isLive != false || marked.isNotEmpty()) return@LaunchedEffect
+        if (SkipKind.SPONSOR !in skips || isLive != false || marked.any { it.kind == SkipKind.SPONSOR }) return@LaunchedEffect
         // Only once the video plays, so that this cannot slow down its start.
         snapshotFlow { player.playingId == watch.videoId && !player.playback.waiting }.first { it }
-        player.skipOver(state.findSponsors(watch))
+        player.alsoSkip(state.findSponsors(watch))
     }
     val sound = state.settings.current.sound
     LaunchedEffect(sound, isLive) { player.tune(sound, isLive == true) }
@@ -122,7 +123,7 @@ fun PlaybackSession(watch: Screen.Watch, state: AppState, player: PlayerControll
     val autoplay = state.settings.current.autoplay
     LaunchedEffect(ended, autoplay, next?.id) {
         watch.countdown = null
-        if (!ended || !autoplay || next == null) return@LaunchedEffect
+        if (!ended || state.sleep.endsHere() || !autoplay || next == null) return@LaunchedEffect
         for (seconds in 5 downTo 1) {
             watch.countdown = seconds
             delay(1_000)
@@ -284,7 +285,7 @@ fun MiniPlayer(watch: Screen.Watch, state: AppState, player: PlayerController, b
         // It moves under the mouse, so the way is measured in the window.
         val self = remember { arrayOfNulls<LayoutCoordinates>(1) }
         val shape = RoundedCornerShape(MiniCorner)
-        val glass = LocalGlass.current
+        val skin = LocalSkin.current
         Column(
             Modifier.offset(x, y).width(MiniWidth).onGloballyPositioned { self[0] = it }.pointerInput(drag) {
                 fun inWindow(place: Offset) = self[0]?.takeIf { it.isAttached }?.localToRoot(place) ?: place
@@ -300,7 +301,7 @@ fun MiniPlayer(watch: Screen.Watch, state: AppState, player: PlayerController, b
                     val way = inWindow(change.position) - start
                     drag.moveBy(way.x.toDp(), way.y.toDp())
                 }
-            }.clip(shape).then(if (glass != null) Modifier.floatingGlass(glass, behind, shape) else Modifier.background(MaterialTheme.colorScheme.surfaceVariant).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)),
+            }.clip(shape).then(if (skin != null) Modifier.floatingPane(skin, behind, shape) else Modifier.background(MaterialTheme.colorScheme.surfaceVariant).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)),
         ) {
             Box(Modifier.fillMaxWidth().height(MiniVideoHeight).background(Color.Black).drawsVideo(player), Alignment.Center) {
                 watch.error?.let { Text(it, Modifier.padding(16.dp), Color.White) }
