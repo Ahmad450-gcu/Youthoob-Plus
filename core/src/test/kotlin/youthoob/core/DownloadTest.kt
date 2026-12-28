@@ -90,6 +90,24 @@ class DownloadTest {
     }
 
     @Test
+    fun `tells sponsors, intros and reminders apart`() {
+        fun part(kind: String, from: Int) = """{"category":"$kind","actionType":"skip","segment":[$from,${from + 5}]}"""
+        val json = """[{"videoID":"mine","segments":[${part("interaction", 30)},${part("intro", 0)},${part("sponsor", 60)},${part("unknown", 90)}]}]"""
+        assertEquals(listOf(Skip(0.0, 5.0, SkipKind.INTRO), Skip(30.0, 35.0, SkipKind.REMINDER), Skip(60.0, 65.0)), SponsorBlock.parse(json, "mine"))
+    }
+
+    @Test
+    fun `an honest title is only used when viewers want it`() {
+        fun title(text: String, votes: Int, more: String = "") = """{"title":"$text","votes":$votes,"original":false,"locked":false$more}"""
+        fun best(vararg titles: String) = HonestTitles.parse("""{"other":{"titles":[${title("Wrong", 9)}]},"mine":{"titles":[${titles.joinToString()}]}}""", "mine")
+        assertEquals("How an NVMe drive works", best(title("How an >NVMe drive works", 3)))
+        assertEquals("Second", best(title("Unpopular", -1), title("Second", 0)))
+        assertEquals(null, best())
+        assertEquals(null, best("""{"title":"Same as before","votes":5,"original":true,"locked":false}""", title("Later", 1)))
+        assertEquals(null, HonestTitles.parse("{}", "mine"))
+    }
+
+    @Test
     fun `reads only this video's sponsor times`() {
         val json = """[{"videoID":"other","segments":[{"category":"sponsor","actionType":"skip","segment":[1,20]}]},
             {"videoID":"mine","segments":[{"category":"sponsor","actionType":"skip","segment":[50,60.5]},

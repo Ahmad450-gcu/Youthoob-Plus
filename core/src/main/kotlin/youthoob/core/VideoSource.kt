@@ -97,6 +97,8 @@ data class VideoSummary(
     val channelId: String? = null,
     /** Tells YouTube that the user is not interested. Only in the user's own feeds. */
     val dismissKey: String? = null,
+    /** Tells YouTube not to suggest the channel anymore. Not every feed has it. */
+    val hideChannelKey: String? = null,
     /** How much of it the user has seen, from 0 to 100. Only in the user's own feeds. */
     val watchedPercent: Int = 0,
     val verified: Boolean = false,
@@ -143,6 +145,8 @@ data class VideoPage(
     val subscribers: Long? = null,
     val likes: Long? = null,
     val chapters: List<Chapter> = emptyList(),
+    /** How often viewers replayed each part, from 0 to 1. All parts are equally long. Empty when YouTube does not say. */
+    val replayed: List<Float> = emptyList(),
 )
 
 data class VideoTrack(

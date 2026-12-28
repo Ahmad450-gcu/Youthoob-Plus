@@ -11,22 +11,34 @@ import java.security.MessageDigest
 import youthoob.core.net.Web
 import youthoob.core.net.WebRequest
 
-/** A part of a video to jump over, in seconds. */
-data class Skip(val from: Double, val to: Double)
-
-fun interface SkipSource {
-    /** Paid promotion inside the video itself, in order. */
-    fun sponsors(videoId: String): List<Skip>
+/** What the viewers marked, with SponsorBlock's own names. */
+enum class SkipKind(val code: String, val notice: String) {
+    SPONSOR("sponsor", "Sponsor skipped"),
+    /** Moving titles and other openings that say nothing. */
+    INTRO("intro", "Intro skipped"),
+    /** Requests to like and to subscribe. */
+    REMINDER("interaction", "Reminder skipped"),
 }
 
-/** Sponsor times that viewers have sent to the free SponsorBlock project. */
+/** A part of a video to jump over, in seconds. */
+data class Skip(val from: Double, val to: Double, val kind: SkipKind = SkipKind.SPONSOR)
+
+fun interface SkipSource {
+    /** The parts of these [kinds], in order. */
+    fun parts(videoId: String, kinds: Set<SkipKind>): List<Skip>
+}
+
+/** The start of a fingerprint that many videos share, so that a service cannot tell which one is watched. */
+internal fun fingerprint(videoId: String) = MessageDigest.getInstance("SHA-256").digest(videoId.toByteArray()).take(2).joinToString("") { "%02x".format(it) }
+
+/** Times that viewers have sent to the free SponsorBlock project. */
 class SponsorBlock(private val address: String = "https://sponsor.ajay.app") : SkipSource {
     private val http = Web.client()
 
-    override fun sponsors(videoId: String): List<Skip> {
-        // Sends only the start of a fingerprint that many videos share, so the project cannot tell what is watched.
-        val prefix = MessageDigest.getInstance("SHA-256").digest(videoId.toByteArray()).take(2).joinToString("") { "%02x".format(it) }
-        val response = http.send(WebRequest("$address/api/skipSegments/$prefix?categories=%5B%22sponsor%22%5D"))
+    override fun parts(videoId: String, kinds: Set<SkipKind>): List<Skip> {
+        if (kinds.isEmpty()) return emptyList()
+        val names = kinds.joinToString("%2C") { "%22${it.code}%22" }
+        val response = http.send(WebRequest("$address/api/skipSegments/${fingerprint(videoId)}?categories=%5B$names%5D"))
         if (response.status == 404) return emptyList()
         if (response.status != 200) throw IOException("SponsorBlock: error ${response.status}")
         return parse(response.text, videoId)
@@ -37,10 +49,11 @@ class SponsorBlock(private val address: String = "https://sponsor.ajay.app") : S
             val videos = (Json.parseToJsonElement(json) as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
             val segments = videos.firstOrNull { it.text("videoID") == videoId }?.get("segments") as? JsonArray
             return segments.orEmpty().filterIsInstance<JsonObject>()
-                .filter { it.text("actionType") == "skip" && it.text("category") == "sponsor" }
+                .filter { it.text("actionType") == "skip" }
                 .mapNotNull { segment ->
+                    val kind = SkipKind.entries.firstOrNull { it.code == segment.text("category") } ?: return@mapNotNull null
                     val times = (segment["segment"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }
-                    if (times.size == 2 && times[1] - times[0] >= 1) Skip(times[0], times[1]) else null
+                    if (times.size == 2 && times[1] - times[0] >= 1) Skip(times[0], times[1], kind) else null
                 }.sortedBy { it.from }
         }
 
