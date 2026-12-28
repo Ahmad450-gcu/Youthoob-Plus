@@ -2,6 +2,7 @@ package youthoob.desktop
 
 import youthoob.shared.LocalTitles
 import youthoob.shared.DriftingLights
+import youthoob.shared.MovingLights
 import youthoob.shared.rememberPageBehind
 import youthoob.shared.pageBackground
 import youthoob.shared.keptFor
@@ -292,8 +293,9 @@ fun main(args: Array<String>) {
                     val watching = state.screen is Screen.Watch
                     val hasMenu = settings.current.layout != LayoutChoice.SIMPLE
                     val behind = rememberPageBehind()
-                    // Not while a video plays, which needs the graphics card more, nor while nobody looks.
-                    DriftingLights(resting = state.playing != null || preview != null || !LocalWindowInfo.current.isWindowFocused)
+                    // Not while a video plays, which needs the graphics card more, nor while nobody looks. Who wants them to move always only gets a rest on the page of a video.
+                    val busy = if (settings.current.movingLights == MovingLights.MOVING) watching else state.playing != null || preview != null
+                    DriftingLights(resting = busy || !LocalWindowInfo.current.isWindowFocused)
                     val menuFits = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } >= RoomForWideMenu
                     // Cinema has the names of the pages at the top instead.
                     val cinema = settings.current.layout == LayoutChoice.CINEMA

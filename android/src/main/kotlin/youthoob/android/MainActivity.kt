@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import youthoob.shared.DriftingLights
+import youthoob.shared.MovingLights
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
@@ -203,8 +204,9 @@ private fun App(state: AppState) {
     val skin = LocalSkin.current
     val behind = rememberPageBehind()
     val seen by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
-    // Not while a video plays, which needs the graphics chip more, nor while nobody looks.
-    DriftingLights(resting = state.watch != null || state.preview != null || state.page is Page.Shorts || !seen.isAtLeast(Lifecycle.State.RESUMED))
+    // Not while a video plays, which needs the graphics chip more, nor while nobody looks. Who wants them to move always only gets a rest on the page of a video.
+    val busy = if (state.settings.current.movingLights == MovingLights.MOVING) state.watch != null && state.expanded else state.watch != null || state.preview != null
+    DriftingLights(resting = busy || state.page is Page.Shorts || !seen.isAtLeast(Lifecycle.State.RESUMED))
     BackHandler(state.searching || state.fullscreen || !state.atStart || state.expanded) { if (state.searching) state.searching = false else state.back() }
     val inside = if (whole) Modifier else Modifier.systemBarsPadding()
     Box(if (whole) Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black) else Modifier.fillMaxSize()) {
