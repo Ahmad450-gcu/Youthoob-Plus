@@ -197,7 +197,7 @@ Chosen in Settings under "Look"; YouTube's look stays the default. `Skin.kt` in 
 - **Panes on the page** (cards, details, settings) blur nothing, so scrolling costs little.
 - **Floating panes** exist in Glass only (the side menu, the drawer, the mini player, the phone's buttons). They blur the page below them. `keptFor` keeps the page as a layer for that. A pane must not be inside the page it blurs.
 - **Glass effects:** Full blurs, Lite uses a nearly solid pane instead. Auto blurs on Windows if the graphics chip draws the app, and on phones with Android 12 or newer and 6 GB of memory. Android cannot blur before version 12, so those phones always show Lite.
-- **Aurora's lights** move slowly on devices that are strong enough, and rest while a video plays or the window is not in use.
+- **Aurora's lights** drift around once in 26 seconds on devices that are strong enough, and rest while a video plays or the window is not in use. "Moving" lets them move on every device, except on the page of a video.
 - **Paper** has three text sizes, which change the font scale for the whole app.
 - **Cinema** starts Home with one large picture and has three picture sizes. On Windows the page names are in the top bar instead of a side menu, and videos open in theater mode.
 - Menus and lists that open in a window of their own cannot see the page, so they are solid in the same color.

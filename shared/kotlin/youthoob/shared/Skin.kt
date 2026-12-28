@@ -77,7 +77,7 @@ enum class GlassEffects(val title: String, val about: String) {
 /** Whether the northern lights of the Aurora look drift. */
 enum class MovingLights(val title: String, val about: String) {
     AUTO("Auto", "The lights move where it runs smoothly, and rest while a video plays"),
-    MOVING("Moving", "The lights always move, except while a video plays"),
+    MOVING("Moving", "The lights always move, except on the page of a video"),
     STILL("Still", "The same lights, without movement"),
 }
 
@@ -106,7 +106,7 @@ class Skin(val kind: Kind, val shade: Shade, accent: Color?, val blurs: Boolean 
     }
 
     /** What the look uses when no color is picked. */
-    val ownAccent = pick(RED, Color(0xFF3FE0B8), Color(0xFF1F5F8B), RED)
+    val ownAccent = pick(Color(0xFF3EA6FF), Color(0xFF3FE0B8), Color(0xFF1F5F8B), RED)
     val accent = (accent ?: ownAccent).legible(onLight)
 
     private val picked = accent != null
@@ -181,7 +181,7 @@ class Skin(val kind: Kind, val shade: Shade, accent: Color?, val blurs: Boolean 
     internal var drift by mutableFloatStateOf(0f)
 
     private val lights = if (!glass) emptyList() else run {
-        // The usual red would make a harsh light.
+        // One warm light among the blue ones, until a color is picked.
         val warm = if (!picked) Color(0xFFB0502F) else lerp(this.accent, base, 0.35f)
         val strength = when (shade) { Shade.LIGHT -> 0.34f; Shade.DARK -> 0.56f; Shade.BLACK -> 0.26f }
         listOf(
@@ -227,7 +227,7 @@ class Skin(val kind: Kind, val shade: Shade, accent: Color?, val blurs: Boolean 
             if (kind != Kind.AURORA) return@translate drawImage(image, dstSize = page, filterQuality = FilterQuality.Medium)
             // Larger than the page, so that there is more of it wherever it drifts.
             val turn = drift * 2 * PI.toFloat()
-            val spare = Size(page.width * 0.35f, page.height * 0.12f)
+            val spare = Size(page.width * 0.8f, page.height * 0.28f)
             val at = Offset(-spare.width * (0.5f + 0.5f * sin(turn)), -spare.height * (0.5f + 0.5f * sin(turn * 2 + 1)))
             drawImage(image, dstOffset = IntOffset(at.x.toInt(), at.y.toInt()), dstSize = IntSize((page.width + spare.width).toInt() + 1, (page.height + spare.height).toInt() + 1), filterQuality = FilterQuality.Medium)
         }
@@ -243,7 +243,7 @@ class Skin(val kind: Kind, val shade: Shade, accent: Color?, val blurs: Boolean 
     }
 }
 
-/** Lets the lights drift as long as [resting] is false. So slow that a few steps in a second look smooth. */
+/** Lets the lights drift as long as [resting] is false. Slow enough that half of the usual pictures in a second look smooth. */
 @Composable
 fun DriftingLights(resting: Boolean) {
     val skin = LocalSkin.current?.takeIf { it.moves } ?: return
@@ -252,13 +252,13 @@ fun DriftingLights(resting: Boolean) {
         val begun = skin.drift
         val first = withFrameNanos { it }
         while (true) {
-            delay(45)
+            delay(25)
             withFrameNanos { skin.drift = (begun + (it - first) / 1e9f / ROUND_TRIP_SECONDS) % 1f }
         }
     }
 }
 
-private const val ROUND_TRIP_SECONDS = 90f
+private const val ROUND_TRIP_SECONDS = 26f
 
 /** The same colors as a Material theme. The background stays solid, because the window and all fades use it. */
 fun ColorScheme.asSkin(skin: Skin) = copy(
