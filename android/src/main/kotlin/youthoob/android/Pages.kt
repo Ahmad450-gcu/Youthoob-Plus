@@ -97,6 +97,10 @@ class Watch(val video: VideoSummary, val queue: List<VideoSummary> = emptyList()
     var dislikes by mutableStateOf<Long?>(null)
     var panel by mutableStateOf<Panel?>(null)
     var skips: List<Skip> = emptyList()
+    /** Parts that were jumped over once. Whoever goes back to one wants to see it. */
+    val skipped = mutableSetOf<Skip>()
+    /** The jump to tell the user about, or null once that is over. */
+    var lastSkip by mutableStateOf<Skip?>(null)
     /** The part that repeats or gets saved, while one is chosen. */
     var section by mutableStateOf<Section?>(null)
     var transcript by mutableStateOf<Transcript?>(null)

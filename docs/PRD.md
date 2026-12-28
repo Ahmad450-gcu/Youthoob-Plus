@@ -78,7 +78,7 @@ Priority: **P0** = required for v1. **P1** = planned after v1. **P2** = later, i
 | P-06 | Background audio with lock-screen controls, with or without a small window (built on Android) | P0 |
 | P-07 | Picture-in-picture (Android, built) and mini player (built on both) | P1 |
 | P-08 | Playlists and autoplay, with autoplay on by default as on YouTube, and a switch to turn it off | P1 |
-| P-09 | Skip creator sponsor segments using SponsorBlock (built on Windows) | P1 |
+| P-09 | Skip creator sponsor segments: times from SponsorBlock, or found by what is said in English and Hindi videos, with a button to go back (built) | P1 |
 | P-10 | Gestures (Android) and keyboard shortcuts (Windows) | P1 |
 | P-11 | Livestream playback | P1 |
 | P-12 | Chapters, and preview pictures over the timeline (built on Windows) | P0 |

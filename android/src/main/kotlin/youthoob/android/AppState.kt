@@ -533,9 +533,14 @@ class AppState(private val app: YouthoobApp) {
                 val now = player.position / 1000.0
                 target.section?.let { if (it.isOver(before, now, player.duration / 1000.0)) player.seekTo((it.from * 1000).toLong()) }
                 before = now
-                if (settings.current.skipSponsors) target.skips.firstOrNull { now >= it.from && now < it.to - 0.5 }?.let {
+                if (settings.current.skipSponsors) target.skips.firstOrNull { now >= it.from && now < it.to - 0.5 && it !in target.skipped }?.let {
+                    target.skipped += it
                     player.seekTo((it.to * 1000).toLong())
-                    say("Sponsor skipped")
+                    target.lastSkip = it
+                    scope.launch {
+                        delay(6_000)
+                        if (target.lastSkip === it) target.lastSkip = null
+                    }
                 }
                 if (++seconds % 4 != 0) continue
                 if (now > 30) recovered = null
@@ -566,7 +571,7 @@ class AppState(private val app: YouthoobApp) {
 
     /** What depends on the user: sponsors to skip, and what the account thinks of the video. */
     private fun loadAccount(target: Watch) {
-        if (settings.current.skipSponsors) scope.launch { target.skips = withContext(Dispatchers.IO) { runCatching { sources.sponsors.sponsors(target.id) }.getOrDefault(emptyList()) } }
+        if (settings.current.skipSponsors) scope.launch { loadSponsors(target) }
         if (signedIn) scope.launch {
             target.rating = withContext(Dispatchers.IO) { runCatching { sources.actions.ratingOf(target.id) }.getOrDefault(Rating.NONE) }
             target.channelId?.let { id -> target.subscribed = withContext(Dispatchers.IO) { runCatching { sources.actions.isSubscribed(id) }.getOrNull() } }
@@ -691,6 +696,18 @@ class AppState(private val app: YouthoobApp) {
     fun switchSubtitles(on: Boolean) {
         settings.update { it.copy(subtitles = on) }
         if (on) watch?.let(::loadSubtitles)
+    }
+
+    /** The times that viewers marked, or else what the app finds by listening. That waits until the video plays, so that it cannot slow down the start. */
+    private suspend fun loadSponsors(target: Watch) {
+        target.skips = withContext(Dispatchers.IO) { runCatching { sources.sponsors.sponsors(target.id) } }.onFailure { log("Sponsor times failed: $it") }.getOrDefault(emptyList())
+        if (target.skips.isNotEmpty()) return
+        while (watch === target && (target.page == null || !player.hasPicture)) delay(200)
+        val details = target.details ?: return
+        if (watch !== target) return
+        target.skips = withContext(Dispatchers.IO) { runCatching { youthoob.core.SponsorFinder.listen(sources.videos, details, target.page?.description.orEmpty()) } }
+            .onSuccess { log("Sponsors found by listening: ${it.joinToString { part -> "${part.from.toInt()}-${part.to.toInt()}" }.ifEmpty { "none" }}") }
+            .onFailure { log("Listening for sponsors failed: $it") }.getOrDefault(emptyList())
     }
 
     private fun loadSubtitles(target: Watch) {

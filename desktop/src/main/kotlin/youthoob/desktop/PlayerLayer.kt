@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.drop
 
 /** Keeps the open video going, whichever screen is showing. */
@@ -87,7 +88,14 @@ fun PlaybackSession(watch: Screen.Watch, state: AppState, player: PlayerControll
     LaunchedEffect(watch) { state.reportWatching(watch, player) }
     val skipSponsors = state.settings.current.skipSponsors
     val isLive = stream?.details?.isLive
-    LaunchedEffect(skipSponsors, isLive) { player.skipOver(if (skipSponsors && isLive == false) state.sponsors(watch.videoId) else emptyList()) }
+    LaunchedEffect(watch, skipSponsors, isLive) {
+        val marked = if (skipSponsors && isLive == false) state.sponsors(watch.videoId) else emptyList()
+        player.skipOver(marked)
+        if (!skipSponsors || isLive != false || marked.isNotEmpty()) return@LaunchedEffect
+        // Only once the video plays, so that this cannot slow down its start.
+        snapshotFlow { player.playingId == watch.videoId && !player.playback.waiting }.first { it }
+        player.skipOver(state.findSponsors(watch))
+    }
     val sound = state.settings.current.sound
     LaunchedEffect(sound, isLive) { player.tune(sound, isLive == true) }
     LaunchedEffect(watch.section) { player.loop(watch.section?.takeIf { it.loops }) }
