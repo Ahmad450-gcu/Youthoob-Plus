@@ -1,5 +1,6 @@
 package youthoob.desktop
 
+import youthoob.shared.TextSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -114,7 +115,7 @@ class LooksTest {
                         val watching = state.screen is Screen.Watch
                         TopBar(state, onMenu = {}.takeIf { look.layout != LayoutChoice.SIMPLE }, onTyping = {})
                         Row(Modifier.fillMaxSize()) {
-                            if (look.layout != LayoutChoice.SIMPLE && !watching) SideMenu(state, wide = name.startsWith("settings"))
+                            if (look.layout != LayoutChoice.SIMPLE && look.layout != LayoutChoice.CINEMA && !watching) SideMenu(state, wide = name.startsWith("settings"))
                             Box(Modifier.weight(1f)) {
                                 when (val screen = state.screen) {
                                     Screen.SettingsPage -> SettingsScreen(state)
@@ -173,4 +174,16 @@ class LooksTest {
 
     @Test
     fun `black glass`() = all("glassblack", Settings(LayoutChoice.GLASS, ThemeChoice.BLACK))
+
+    @Test
+    fun aurora() = all("aurora", Settings(LayoutChoice.AURORA))
+
+    @Test
+    fun paper() = all("paper", Settings(LayoutChoice.PAPER))
+
+    @Test
+    fun `paper with the largest words`() = all("paperlarger", Settings(LayoutChoice.PAPER, textSize = TextSize.LARGER))
+
+    @Test
+    fun cinema() = all("cinema", Settings(LayoutChoice.CINEMA))
 }

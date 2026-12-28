@@ -30,9 +30,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
-import youthoob.shared.Glass
+import youthoob.shared.Skin
 import youthoob.shared.GlassEffects
-import youthoob.shared.floatingGlass
+import youthoob.shared.floatingPane
 import youthoob.shared.keptFor
 import youthoob.shared.rememberPageBehind
 
@@ -50,7 +50,7 @@ class GlassTest {
                     Column(Modifier.fillMaxSize().keptFor(behind).verticalScroll(scroll)) {
                         repeat(6) { Box(Modifier.fillMaxWidth().height(400.dp).background(if (it % 2 == 0) Color.Red else Color.Blue)) }
                     }
-                    Box(Modifier.offset(50.dp, 150.dp).size(200.dp, 100.dp).floatingGlass(glassOf(look) as Glass, behind, RoundedCornerShape(20.dp)))
+                    Box(Modifier.offset(50.dp, 150.dp).size(200.dp, 100.dp).floatingPane(skinOf(look) as Skin, behind, RoundedCornerShape(20.dp)))
                 }
             }
         }
