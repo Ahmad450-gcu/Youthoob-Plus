@@ -1,5 +1,6 @@
 package youthoob.desktop
 
+import youthoob.shared.ColorChoice
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.TextButton
 import youthoob.shared.PictureSize
@@ -415,22 +416,18 @@ fun SettingsScreen(state: AppState, updates: AppUpdates? = null) {
             }
         }
 
-        SettingsPart("Accent color") {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                AccentColors.forEach { (name, rgb) ->
-                    // The first one is the color that the look brings.
-                    val own = LocalSkin.current?.ownAccent?.takeIf { rgb == Settings().accent }
-                    val color = own ?: accentColor(rgb)
-                    Box(
-                        Modifier.size(40.dp).clip(CircleShape).background(color)
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                            .clickable(onClickLabel = if (own != null) "The color of this look" else name) { store.update { it.copy(accent = rgb) } },
-                        Alignment.Center,
-                    ) {
-                        if (settings.accent == rgb) Icon(Icons.Default.Check, "$name, selected", tint = Color.Black)
+        SettingsPart("Color") {
+            // The two YouTube styles share one color. Every other look keeps the one that was picked for it.
+            val layout = settings.layout
+            val shared = layout == LayoutChoice.YOUTUBE || layout == LayoutChoice.SIMPLE
+            androidx.compose.runtime.key(layout) {
+                ColorChoice(if (shared) settings.accent.takeIf { it != Settings().accent } else settings.colors[layout], LocalSkin.current?.ownAccent ?: accentColor(Settings().accent), AccentColors) { rgb ->
+                    store.update {
+                        if (shared) it.copy(accent = rgb ?: Settings().accent) else it.copy(colors = if (rgb == null) it.colors - layout else it.colors + (layout to rgb))
                     }
                 }
             }
+            if (!shared) Text("Only for ${layout.label}. Every look keeps its own color.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
 
         SettingsPart("Best quality to play") {

@@ -26,9 +26,9 @@ import youthoob.shared.Section
 import kotlinx.coroutines.Deferred
 
 /** A list that grows as the user scrolls. [first] loads its beginning. */
-class Listing(val first: () -> SearchPage) {
+class Listing(/** Where the list begins, as a row and the pixels above it. */ val place: Pair<Int, Int> = 0 to 0, val first: () -> SearchPage) {
     val entries = mutableStateListOf<Entry>()
-    val scroll = LazyListState()
+    val scroll = LazyListState(place.first, place.second)
     var next: (() -> SearchPage)? = null
     var started = false
     var loading by mutableStateOf(false)
@@ -93,6 +93,8 @@ class Watch(val video: VideoSummary, queue: List<VideoSummary> = emptyList()) {
     var surrounded = false
     var pageAsked = false
     val since: Long = System.nanoTime()
+    /** Whether suggestions follow after the last video of the queue. True when the user lined it up, and not for a playlist. */
+    var goesOn = false
     var page by mutableStateOf<VideoPage?>(null)
     var error by mutableStateOf<String?>(null)
     var rating by mutableStateOf(Rating.NONE)
@@ -111,6 +113,7 @@ class Watch(val video: VideoSummary, queue: List<VideoSummary> = emptyList()) {
     var moreComments: (() -> CommentPage)? = null
     var commentCount by mutableStateOf<Long?>(null)
     var newestComments by mutableStateOf(false)
+    var commentsJob: kotlinx.coroutines.Job? = null
     var commentsState by mutableStateOf(Loading.NOT_YET)
     val title get() = stream?.details?.title?.ifEmpty { null } ?: video.title
     val channel get() = stream?.details?.channel?.ifEmpty { null } ?: video.channel
