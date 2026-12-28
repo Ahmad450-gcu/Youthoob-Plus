@@ -50,7 +50,12 @@ Resting the mouse on a video for a quarter of a second starts the search for lin
 - Comments load when the reader gets near them, and more load further down.
 - **Writing comments** uses Google's official YouTube Data API (`CommentAccount`, `CommentService`). The TV sign-in cannot do it: YouTube answers 403, and its Google project has the official API switched off. So the user creates a free key in their own Google project once, and signs in for comments in the browser (`LocalReturn` receives the answer). The key and sign-in are stored encrypted in `comments.bin`. The free limit is 10,000 units a day, and a comment costs 50.
 - **Liking a comment** is not offered by Google's API, and YouTube refused it with the TV sign-in, so the button opens the comment on youtube.com.
-- **Sponsors:** `SponsorBlock` gets the times that viewers sent in. It sends only the first 4 characters of a fingerprint of the video ID, so the service cannot tell which video is watched.
+- **Sponsors:** `SponsorBlock` gets the times that viewers sent in. It sends only the first 4 characters of a fingerprint of the video ID, so the service cannot tell which video is watched. When nobody marked a video, `SponsorFinder` listens for sponsors on the device: once the video plays, it loads the subtitles in the video's own language, scores every 5 seconds of speech for how much it sounds like an advertisement, and divides the video where the scores change. It learned that from about 350 English and Hindi videos with marked sponsors (`tools/sponsors/learn.py` measures it and writes `sponsors.bin`). It prefers to miss a sponsor over skipping the real video, and each part is skipped only once, with a button to go back.
+- **Intros and reminders:** come from the same request, each with a switch of its own. Unlike sponsors, they are never guessed.
+- **Honest titles:** `HonestTitles` asks DeArrow, which belongs to SponsorBlock and gets the same short fingerprint. Off at first. `titleOf` asks only for cards that stay in view for a moment, four at a time, and stops after three failures.
+- **Most replayed:** the graph is part of the answer that `loadPage` gets anyway, so it costs no request.
+- **Hidden channels:** `HiddenChannels` keeps them in a file on the device and takes them out of Home and suggestions. YouTube is told too when the feed came with a key for it, which is not certain (see "Not solved yet").
+- **Incognito** stops the watch reports, also for a video that is still open when it is switched off again. Home stays the user's own.
 - **Dislikes:** `ReturnYouTubeDislike` asks a free outside project, once the video plays. Unlike SponsorBlock, that project learns the ID of each opened video, but nothing about the account. It sends zeros for videos it does not know, which the app treats as no count.
 - **Transcript:** `Transcript` reads the WebVTT subtitles that the player uses too. Automatic subtitles repeat each line while they scroll, so repeats are taken out. Searching ignores capitals, accents, Arabic and Urdu vowel marks, and punctuation, and finds words that go on in the next line.
 - **Audio tools:** `Sound` turns the settings into mpv filters, with a limiter last so that louder sound does not crackle. Plain sound has no filters. For silence, a small script inside mpv (`SilenceScript.kt`) plays quiet parts at 5x. It is loaded only when switched on. The app keeps the speed the user chose apart from mpv's own, which changes during silence.
@@ -178,13 +183,30 @@ Measured on the development laptop (Ryzen 5 PRO 2500U), December 2026.
 - **The menu and the mini player use the same trick.** The menu (`MenuDrawer`) is part of the page, and the page draws the video under it. A window of its own took over 0.1 s to appear, in which most of the movement was lost. Its icons and words are drawn once, almost invisibly, before it moves. Only when the video cannot be lifted does it get its own window. `MiniPlayer` lifts the video while it is dragged (`MiniDrag`).
 - **The video's controls stay open** and are only not drawn while they are away. Opening their window took about 0.55 s, and now they appear in about 0.2 s. Waiting outside the screen does not work: Compose moves a popup back inside, to the top left corner. They keep still while the page scrolls, and are opened again when the size of the window changes. Comments and suggestions are built a few per frame.
 - **Previews on Home** (`PreviewSession`) have their buttons and their line in a popup above the video. The video, the popup and the card below each see the mouse leave when it goes to another of them, so the app looks 20 times per second where the mouse is. Subtitles are only loaded once CC is on.
+- **In full screen the window does not count as maximized** (`BorderlessWindow`). Otherwise Windows does not maximize it anew afterwards, and Java misses its new size: the video sat too high by the height of the title bar, and the end of the page was cut off.
 - **The title bar keeps its color when a menu opens** (`SteadyTitleBar`). A menu is a window of its own, so Windows painted the title bar as inactive for a moment.
 - Turning off `skiko.vsync.enabled` is no way out: the page then stopped reacting to the wheel.
+
+## The looks
+
+Chosen in Settings under "Look"; YouTube's look stays the default. `Skin.kt` in `shared` serves Glass, Aurora, Paper and Cinema in both apps.
+
+- **`LocalSkin` is null in YouTube's look.** Each screen asks for it and otherwise draws exactly what it drew before. `LooksTest` draws ten pages in each look into `desktop/build/looks`, so that pictures from before and after a change can be compared.
+- **A `Skin` knows** its colors, shapes, background, and what surrounds a pane: a thin edge (Glass), a glow (Aurora), a shadow (Paper) or nothing (Cinema). Only YouTube's look and Glass follow the chosen theme. Paper is always bright, Aurora and Cinema always dark. The accent is the look's own until the user picks one.
+- **The background** is one small picture with soft lights, stretched over the page. `coverBackground` draws the part of it that belongs to a place, for headers that stay while the page moves below them.
+- **Panes on the page** (cards, details, settings) blur nothing, so scrolling costs little.
+- **Floating panes** exist in Glass only (the side menu, the drawer, the mini player, the phone's buttons). They blur the page below them. `keptFor` keeps the page as a layer for that. A pane must not be inside the page it blurs.
+- **Glass effects:** Full blurs, Lite uses a nearly solid pane instead. Auto blurs on Windows if the graphics chip draws the app, and on phones with Android 12 or newer and 6 GB of memory. Android cannot blur before version 12, so those phones always show Lite.
+- **Aurora's lights** move slowly on devices that are strong enough, and rest while a video plays or the window is not in use.
+- **Paper** has three text sizes, which change the font scale for the whole app.
+- **Cinema** starts Home with one large picture and has three picture sizes. On Windows the page names are in the top bar instead of a side menu, and videos open in theater mode.
+- Menus and lists that open in a window of their own cannot see the page, so they are solid in the same color.
+- The player's controls and full screen are the same in every look.
 
 ## Not solved yet
 
 - Creating playlists on a real account: YouTube refused it through the TV sign-in (error 400, "Precondition check failed"; five other client types gave "invalid argument"). It now goes through Google's official service (`CommentAccount`), which needs the user's one-time setup. Tested only against stand-ins
-- "Not interested" on a real account: tested only against stand-ins
+- "Not interested" and "Don't recommend channel" on a real account: tested only against stand-ins. Whether YouTube's TV feed offers the second one at all is not known; hiding on the device works either way
 - Posting a comment: tested against a stand-in for Google's service, not yet with a real comment
 
 ## Sizes of the Home page

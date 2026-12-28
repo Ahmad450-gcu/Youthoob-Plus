@@ -173,6 +173,8 @@ class NewPipeVideoSource : VideoSource {
             return CommentsInfo.getMoreItems(YouTube, url, Page(url, key)).let { comments(url, it.items, it.nextPage) }
         }
         val info = CommentsInfo.getInfo(YouTube, url)
+        // Showing them in another order than the one that was asked for would look like a mistake.
+        if (newestFirst && info.nextPage?.let(Page::isValid) == true) throw IOException("YouTube did not send the newest comments. Try again.")
         return comments(url, info.relatedItems, info.nextPage, info.commentsCount.toLong().takeIf { it > 0 }, info.isCommentsDisabled)
     }
 
@@ -291,6 +293,7 @@ class NewPipeVideoSource : VideoSource {
                     subscribers = full.uploaderSubscriberCount.takeIf { it > 0 },
                     likes = full.likeCount.takeIf { it > 0 },
                     chapters = full.streamSegments.orEmpty().map { Chapter(it.title, it.startTimeSeconds.toLong(), it.previewUrl) },
+                    replayed = recording.page?.let { replayedIn(it.responseBody()) }.orEmpty().also { recording.page = null },
                 )
             },
         )
@@ -332,3 +335,12 @@ class NewPipeVideoSource : VideoSource {
     private fun StreamType.isLive() =
         this == StreamType.LIVE_STREAM || this == StreamType.AUDIO_LIVE_STREAM
 }
+
+/** The "most replayed" graph in YouTube's answer. It is searched as text, because the answer is large and the graph is all that is needed. */
+internal fun replayedIn(page: String): List<Float> {
+    val start = page.indexOf("MARKER_TYPE_HEATMAP").takeIf { it >= 0 } ?: return emptyList()
+    val end = page.indexOf(']', start).takeIf { it >= 0 } ?: return emptyList()
+    return REPLAYED.findAll(page.substring(start, end)).mapNotNull { it.groupValues[1].toFloatOrNull() }.toList()
+}
+
+private val REPLAYED = Regex("\"intensityScoreNormalized\":\\s*([\\d.eE-]+)")

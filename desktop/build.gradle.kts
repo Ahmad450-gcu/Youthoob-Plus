@@ -99,7 +99,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Exe)
             packageName = "Youthoob"
-            packageVersion = "1.2.0"
+            packageVersion = "1.4.0"
             description = "Youthoob+"
             vendor = "Youthoob+"
             licenseFile = rootProject.file("LICENSE")
@@ -120,4 +120,6 @@ compose.desktop {
 
 tasks.test {
     useJUnitPlatform()
+    // The classes do not share anything.
+    maxParallelForks = 2
 }

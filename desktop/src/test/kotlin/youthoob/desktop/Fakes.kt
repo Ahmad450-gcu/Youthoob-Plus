@@ -1,5 +1,6 @@
 package youthoob.desktop
 
+import youthoob.core.SkipKind
 import youthoob.shared.Downloads
 import youthoob.core.AccountOwner
 import youthoob.core.CardDetails
@@ -184,4 +185,4 @@ fun appState(source: FakeSource, account: FakeAccount = FakeAccount(), feeds: Fe
     dislikes: DislikeSource = DislikeSource { 1_234 }, saveClip: (PlayableStream, Section, File) -> Unit = { _, _, _ -> },
     downloads: Downloads = Downloads(File(tempDir(), "downloads.json"), tempDir(), VideoDownloader(source))) =
     AppState(source, StreamResolver(source), SettingsStore(File(tempDir(), "settings.properties")), feeds, account, { null }, actions,
-        { listOf(Skip(5.0, 9.0)) }, dislikes, downloads, Uploads(File(tempDir(), "uploads.json")), commenting, saveClip, File(tempDir(), "channels.json"))
+        { _, kinds -> listOf(Skip(5.0, 9.0), Skip(1.0, 3.0, SkipKind.INTRO)).filter { it.kind in kinds } }, dislikes, downloads, Uploads(File(tempDir(), "uploads.json")), commenting, saveClip, File(tempDir(), "channels.json"))

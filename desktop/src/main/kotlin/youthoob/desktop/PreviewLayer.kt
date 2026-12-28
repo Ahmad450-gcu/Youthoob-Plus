@@ -1,5 +1,6 @@
 package youthoob.desktop
 
+import youthoob.shared.LocalSkin
 import youthoob.core.Storyboard
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
@@ -158,7 +159,7 @@ private fun PreviewLine(playback: Playback, storyboard: Storyboard?, corner: Dp,
     var pointed by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
     val active = inside || dragging
-    val color = MaterialTheme.colorScheme.primary
+    val color = LocalSkin.current?.accentOverVideo ?: MaterialTheme.colorScheme.primary
     val duration = playback.duration
     val density = LocalDensity.current
     fun time() = (pointed / width).coerceIn(0f, 1f) * duration

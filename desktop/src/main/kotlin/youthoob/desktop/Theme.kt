@@ -1,5 +1,16 @@
 package youthoob.desktop
 
+import youthoob.shared.legible
+import youthoob.shared.MovingLights
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.remember
+import youthoob.shared.asSkin
+import youthoob.shared.LocalSkin
+import youthoob.shared.GlassEffects
+import youthoob.shared.Skin
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -29,17 +40,55 @@ fun accentColor(rgb: Int) = Color(0xFF000000 or rgb.toLong())
 
 @Composable
 fun AppTheme(settings: Settings, content: @Composable () -> Unit) {
-    val accent = accentColor(settings.accent)
-    val colors = when (settings.theme) {
+    val skin = skinOf(settings)
+    val picked = accentColor(settings.accent)
+    val accent = skin?.accent ?: if (settings.theme == ThemeChoice.LIGHT) picked else picked.legible(onLight = false)
+    val usual = when (if (skin == null || skin.kind == Skin.Kind.GLASS) settings.theme else if (skin.shade == Skin.Shade.LIGHT) ThemeChoice.LIGHT else ThemeChoice.DARK) {
         ThemeChoice.LIGHT -> light(accent)
         ThemeChoice.DARK -> dark(accent)
         ThemeChoice.BLACK -> black(accent)
         ThemeChoice.SYSTEM -> if (isSystemInDarkTheme()) dark(accent) else light(accent)
     }
+    val colors = if (skin != null) usual.asSkin(skin) else usual
+    val density = LocalDensity.current
+    val words = if (skin?.kind == Skin.Kind.PAPER) Density(density.density, density.fontScale * settings.textSize.scale) else density
     MaterialTheme(colors, typography = YouTubeType) {
-        CompositionLocalProvider(LocalIndication provides HoverLight(colors.onBackground), LocalRippleConfiguration provides YouTubeHover, content = content)
+        CompositionLocalProvider(LocalDensity provides words, LocalIndication provides HoverLight(colors.onBackground), LocalRippleConfiguration provides YouTubeHover, LocalSkin provides skin, content = content)
     }
 }
+
+/** The look that [settings] ask for, or null in the YouTube styles. */
+@Composable
+fun skinOf(settings: Settings): Skin? {
+    val systemDark = isSystemInDarkTheme()
+    val strong = LocalCanBlur.current
+    return remember(settings.layout, settings.theme, settings.colors, settings.glassEffects, settings.movingLights, systemDark, strong) {
+        val accent = settings.colors[settings.layout]?.let(::accentColor)
+        when (settings.layout) {
+            LayoutChoice.YOUTUBE, LayoutChoice.SIMPLE -> null
+            LayoutChoice.GLASS -> Skin(
+                Skin.Kind.GLASS,
+                when (settings.theme) {
+                    ThemeChoice.LIGHT -> Skin.Shade.LIGHT
+                    ThemeChoice.DARK -> Skin.Shade.DARK
+                    ThemeChoice.BLACK -> Skin.Shade.BLACK
+                    ThemeChoice.SYSTEM -> if (systemDark) Skin.Shade.DARK else Skin.Shade.LIGHT
+                },
+                accent, blurs = settings.glassEffects == GlassEffects.FULL || settings.glassEffects == GlassEffects.AUTO && strong,
+            )
+            LayoutChoice.AURORA -> Skin(Skin.Kind.AURORA, Skin.Shade.DARK, accent, moves = settings.movingLights == MovingLights.MOVING || settings.movingLights == MovingLights.AUTO && strong)
+            LayoutChoice.PAPER -> Skin(Skin.Kind.PAPER, Skin.Shade.LIGHT, accent)
+            LayoutChoice.CINEMA -> Skin(Skin.Kind.CINEMA, Skin.Shade.BLACK, accent)
+        }
+    }
+}
+
+/** Whether this computer draws with its graphics card. Without one, a blur takes too long. */
+val LocalCanBlur = staticCompositionLocalOf { true }
+
+/** The space between cards. Where each card has a pane around it, that needs some of it. */
+@Composable
+fun cardGap() = if (LocalSkin.current?.cards == true) 24.dp else 16.dp
 
 private val Roboto = FontFamily(
     listOf("Regular" to FontWeight.Normal, "Medium" to FontWeight.Medium, "Bold" to FontWeight.Bold)

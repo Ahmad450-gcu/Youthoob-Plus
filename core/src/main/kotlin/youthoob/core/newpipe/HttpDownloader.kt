@@ -67,7 +67,7 @@ internal class HttpDownloader : Downloader() {
         val path = request.url().substringBefore('?')
         if (path.endsWith("/youtubei/v1/visitor_id")) return visitor(request)
         val mode = mode.get() ?: return download(request)
-        if (mode.replay) return mode.recording.take(path) ?: download(request)
+        if (mode.replay) return mode.recording.take(path) ?: download(request).also { if (path.endsWith("/youtubei/v1/next")) mode.recording.page = it }
         if (path.endsWith("/youtubei/v1/next")) return Response(200, "", emptyMap(), EMPTY_PAGE, request.url())
         // The website is asked about the same video a second time, only for its exact date. That can wait for the page.
         if (path == WEB_PLAYER) mode.recording.player?.let { return it }
@@ -105,6 +105,9 @@ internal class Recording {
 
     /** The answer with the video's links. */
     @Volatile var player: Response? = null
+
+    /** The answer with everything around the video. */
+    @Volatile var page: Response? = null
 
     @Synchronized
     fun add(path: String, response: Response) {

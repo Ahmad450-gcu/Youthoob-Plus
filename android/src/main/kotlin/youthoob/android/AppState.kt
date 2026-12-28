@@ -1,5 +1,13 @@
 package youthoob.android
 
+import youthoob.shared.TitleBook
+import youthoob.shared.SleepTimer
+import youthoob.core.HonestTitles
+import youthoob.core.SkipKind
+import youthoob.core.PlaylistChoice
+import youthoob.shared.lineUp
+import youthoob.shared.HiddenChannels
+import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.runtime.mutableStateMapOf
 import android.net.ConnectivityManager
 import youthoob.shared.AppUpdates
@@ -178,7 +186,8 @@ class AppState(private val app: YouthoobApp) {
             is Page.Subscriptions -> root.list
             else -> return
         }
-        if (list.scroll.firstVisibleItemIndex > 0) scope.launch { list.scroll.animateScrollToItem(0) } else refresh(list)
+        // An animation needs the screen's own clock, which the usual scope does not have. Without it the app crashes.
+        if (list.scroll.firstVisibleItemIndex > 0) scope.launch(AndroidUiDispatcher.Main) { list.scroll.animateScrollToItem(0) } else refresh(list)
     }
 
     fun go(page: Page) {
@@ -231,10 +240,11 @@ class AppState(private val app: YouthoobApp) {
                 val found = withContext(Dispatchers.IO) { load() }
                 if (again) list.entries.clear()
                 // Without this, the list would stay at its end, which was all it had until now.
-                if (list.entries.isEmpty()) list.scroll.requestScrollToItem(0)
+                if (list.entries.isEmpty()) list.scroll.requestScrollToItem(list.place.first, list.place.second)
                 val known = list.entries.mapTo(HashSet()) { it.key }
                 val fresh: List<Entry> = found.entries.ifEmpty { found.channels + found.playlists + found.videos }
-                list.entries += fresh.filter { known.add(it.key) }
+                val suggested = list in suggestions()
+                list.entries += fresh.filter { known.add(it.key) && !(suggested && it is VideoSummary && hiddenChannels.has(it)) }
                 list.next = found.next
                 list.notice = found.notice
                 if (found.filters.isNotEmpty()) list.filters = found.filters
@@ -256,6 +266,9 @@ class AppState(private val app: YouthoobApp) {
             }
         }
     }
+
+    /** The lists that YouTube fills by itself. The others hold what the user asked for. */
+    private fun suggestions() = trails.values.flatten().filterIsInstance<Page.Home>().map { it.list } + topicLists.values
 
     fun startHome() {
         val home = trails.getValue(Tab.HOME).first() as Page.Home
@@ -279,7 +292,7 @@ class AppState(private val app: YouthoobApp) {
     }
 
     private val topicLists = HashMap<HomeTopic, Listing>()
-    fun listOf(topic: HomeTopic) = topicLists.getOrPut(topic) { Listing(topic.load) }
+    fun listOf(topic: HomeTopic) = topicLists.getOrPut(topic) { Listing(first = topic.load) }
     fun choose(topic: HomeTopic?) {
         this.topic = topic
     }
@@ -295,14 +308,18 @@ class AppState(private val app: YouthoobApp) {
     fun sort(page: Page.ChannelPage, code: String) {
         val load = page.channel?.sorted ?: return
         val tab = page.tab
-        page.lists[tab] = Listing { load(tab, code) }.also { it.filters = page.lists[tab]?.filters.orEmpty() }
+        page.lists[tab] = Listing(placeOf(page.lists[tab])) { load(tab, code) }.also { it.filters = page.lists[tab]?.filters.orEmpty() }
     }
+
+    /** So that the page does not jump when its videos come in another order. */
+    private fun placeOf(list: Listing?) = list?.scroll?.run { firstVisibleItemIndex to firstVisibleItemScrollOffset } ?: (0 to 0)
 
     /** Shows the videos or Shorts of a channel in another order. */
     fun sort(page: Page.ChannelPage, order: VideoOrder) {
         val tab = page.tab
+        if ((page.orders[tab] ?: VideoOrder.LATEST) == order && page.lists[tab]?.error == null) return
         page.orders[tab] = order
-        page.lists[tab] = Listing { sources.videos.channelVideos(page.id, order, tab) }
+        page.lists[tab] = Listing(placeOf(page.lists[tab])) { sources.videos.channelVideos(page.id, order, tab) }
     }
 
     fun openPlaylist(playlist: PlaylistSummary) = go(Page.Playlist(playlist, Listing { if (playlist.isOwn) sources.feeds.ownPlaylist(playlist.id) else sources.videos.playlist(playlist.id) }))
@@ -383,7 +400,7 @@ class AppState(private val app: YouthoobApp) {
         scope.launch {
             try {
                 val channel = withContext(Dispatchers.IO) { sources.videos.channel(page.id) }
-                channel.tabs.forEach { (tab, load) -> page.lists[tab] = Listing(load) }
+                channel.tabs.forEach { (tab, load) -> page.lists[tab] = Listing(first = load) }
                 page.tab = channel.tabs.keys.firstOrNull() ?: ChannelTab.VIDEOS
                 page.channel = channel
                 if (signedIn) page.subscribed = withContext(Dispatchers.IO) { runCatching { sources.actions.isSubscribed(page.id) }.getOrNull() }
@@ -444,6 +461,59 @@ class AppState(private val app: YouthoobApp) {
         endPreview()
         begin(Watch(video, queue), shown?.details, from)
         expanded = true
+    }
+
+    /** Lines [video] up as the last one, or right after the one that is playing. Opens it when nothing is. */
+    fun addToQueue(video: VideoSummary, next: Boolean) {
+        val now = watch ?: return openVideo(video, listOf(video)).also { watch?.goesOn = true }
+        if (now.queue.isEmpty()) now.goesOn = true
+        now.queue = now.queue.ifEmpty { listOf(now.video) }.lineUp(video, now.id, next)
+        say(if (next) "Plays next" else "Added to the queue")
+    }
+
+    /** The video whose playlists are being chosen. */
+    var saving by mutableStateOf<SaveChoice?>(null)
+
+    fun chooseSaving(videoId: String) {
+        if (!signedIn) return go(Page.SignIn)
+        val choice = SaveChoice(videoId)
+        saving = choice
+        scope.launch {
+            withContext(Dispatchers.IO) { runCatching { sources.actions.playlistsFor(videoId) } }
+                .onSuccess { choice.playlists = it }.onFailure { log("Playlists failed: $it"); choice.error = friendlyError(it) }
+        }
+    }
+
+    fun setInPlaylist(choice: SaveChoice, playlist: PlaylistChoice, on: Boolean) {
+        fun show(value: Boolean) {
+            choice.playlists = choice.playlists?.map { if (it.id == playlist.id) it.copy(contains = value) else it }
+        }
+        show(on)
+        edit(if (on) "Saved to ${playlist.title}" else "Removed from ${playlist.title}", { show(!on) }) { sources.actions.setInPlaylist(choice.videoId, playlist.id, on) }
+    }
+
+    val sleep = SleepTimer()
+    val titles = TitleBook(scope, log) { HonestTitles().of(it) }
+
+    /** While this is on, nothing that is watched goes into the history of the account. It ends with the app. */
+    var incognito by mutableStateOf(false)
+        private set
+
+    fun switchIncognito() {
+        incognito = !incognito
+        if (!incognito) say("Incognito is off")
+    }
+
+    val hiddenChannels = HiddenChannels(File(app.filesDir, "hidden channels.json"))
+
+    /** Takes everything of the video's channel out of the suggestions, and tells YouTube where it lets us. */
+    fun hideChannel(video: VideoSummary) {
+        hiddenChannels.hide(video)
+        suggestions().forEach { list -> list.entries.removeAll { it is VideoSummary && hiddenChannels.has(it) } }
+        shelf.removeAll(hiddenChannels::has)
+        say("${video.channel} will not be suggested anymore. You can undo this in Settings.")
+        val key = video.hideChannelKey ?: return
+        scope.launch(Dispatchers.IO) { runCatching { sources.actions.notInterested(key) }.onFailure { log("Hiding a channel on YouTube failed: $it") } }
     }
 
     fun openComments(video: VideoSummary) {
@@ -527,19 +597,32 @@ class AppState(private val app: YouthoobApp) {
         try {
             var seconds = 0
             var before = 0.0
+            // What was opened incognito stays out of the history, also when incognito ends before the video does.
+            var hidden = false
             while (scope.isActive) {
                 delay(250)
                 player.refresh()
                 val now = player.position / 1000.0
                 target.section?.let { if (it.isOver(before, now, player.duration / 1000.0)) player.seekTo((it.from * 1000).toLong()) }
                 before = now
-                if (settings.current.skipSponsors) target.skips.firstOrNull { now >= it.from && now < it.to - 0.5 }?.let {
+                val skips = settings.current.skips
+                target.skips.firstOrNull { it.kind in skips && now >= it.from && now < it.to - 0.5 && it !in target.skipped }?.let {
+                    target.skipped += it
                     player.seekTo((it.to * 1000).toLong())
-                    say("Sponsor skipped")
+                    target.lastSkip = it
+                    scope.launch {
+                        delay(6_000)
+                        if (target.lastSkip === it) target.lastSkip = null
+                    }
                 }
                 if (++seconds % 4 != 0) continue
+                if (incognito) hidden = true
+                if (sleep.isOver() && player.playing) {
+                    player.toggle()
+                    say("Sleep timer: the video is paused")
+                }
                 if (now > 30) recovered = null
-                if (signedIn && settings.current.reportWatching) tracker.update(now, player.speed.toDouble(), player.playing && !player.waiting) else tracker.stop()
+                if (signedIn && settings.current.reportWatching && !hidden) tracker.update(now, player.speed.toDouble(), player.playing && !player.waiting) else tracker.stop()
             }
         } finally {
             tracker.finish()
@@ -566,7 +649,7 @@ class AppState(private val app: YouthoobApp) {
 
     /** What depends on the user: sponsors to skip, and what the account thinks of the video. */
     private fun loadAccount(target: Watch) {
-        if (settings.current.skipSponsors) scope.launch { target.skips = withContext(Dispatchers.IO) { runCatching { sources.sponsors.sponsors(target.id) }.getOrDefault(emptyList()) } }
+        if (settings.current.skips.isNotEmpty()) scope.launch { loadSkips(target) }
         if (signedIn) scope.launch {
             target.rating = withContext(Dispatchers.IO) { runCatching { sources.actions.ratingOf(target.id) }.getOrDefault(Rating.NONE) }
             target.channelId?.let { id -> target.subscribed = withContext(Dispatchers.IO) { runCatching { sources.actions.isSubscribed(id) }.getOrNull() } }
@@ -575,14 +658,15 @@ class AppState(private val app: YouthoobApp) {
 
     private fun ended() {
         val now = watch ?: return
-        if (!settings.current.autoplay || now.video.isShort) return
+        if (sleep.endsHere() || !settings.current.autoplay || now.video.isShort) return
         next()
     }
 
     val upNext: VideoSummary? get() {
         val now = watch ?: return null
         val place = now.queue.indexOfFirst { it.id == now.id }
-        return if (now.queue.isNotEmpty()) now.queue.getOrNull(place + 1) else now.page?.related?.firstOrNull { !it.isShort && !it.isLive && passed.none { old -> old.id == it.id } }
+        now.queue.getOrNull(place + 1)?.let { return it }
+        return if (now.queue.isNotEmpty() && !now.goesOn) null else now.page?.related?.firstOrNull { !it.isShort && !it.isLive && !hiddenChannels.has(it) && passed.none { old -> old.id == it.id } }
     }
 
     /** Plays on in the small window. A video that failed has nothing to show there. */
@@ -592,13 +676,16 @@ class AppState(private val app: YouthoobApp) {
         val now = watch ?: return
         upNext?.let {
             passed.addLast(now.video)
-            begin(Watch(it, now.queue))
+            val inQueue = now.queue.any { video -> video.id == it.id }
+            begin(Watch(it, if (inQueue) now.queue else emptyList()).also { next -> next.goesOn = inQueue && now.goesOn })
         }
     }
 
     fun previous() {
         if (player.position > 5_000 || passed.isEmpty()) return player.seekTo(0)
-        begin(Watch(passed.removeLast(), watch?.queue.orEmpty()))
+        val last = passed.removeLast()
+        val queue = watch?.queue.orEmpty().takeIf { list -> list.any { it.id == last.id } }.orEmpty()
+        begin(Watch(last, queue).also { it.goesOn = queue.isNotEmpty() && watch?.goesOn == true })
     }
 
     fun closePlayer() {
@@ -693,6 +780,18 @@ class AppState(private val app: YouthoobApp) {
         if (on) watch?.let(::loadSubtitles)
     }
 
+    /** The times that viewers marked, or else what the app finds by listening. That waits until the video plays, so that it cannot slow down the start. */
+    private suspend fun loadSkips(target: Watch) {
+        target.skips = withContext(Dispatchers.IO) { runCatching { sources.sponsors.parts(target.id, settings.current.skips) } }.onFailure { log("Sponsor times failed: $it") }.getOrDefault(emptyList())
+        if (!settings.current.skipSponsors || target.skips.any { it.kind == SkipKind.SPONSOR }) return
+        while (watch === target && (target.page == null || !player.hasPicture)) delay(200)
+        val details = target.details ?: return
+        if (watch !== target) return
+        target.skips += withContext(Dispatchers.IO) { runCatching { youthoob.core.SponsorFinder.listen(sources.videos, details, target.page?.description.orEmpty()) } }
+            .onSuccess { log("Sponsors found by listening: ${it.joinToString { part -> "${part.from.toInt()}-${part.to.toInt()}" }.ifEmpty { "none" }}") }
+            .onFailure { log("Listening for sponsors failed: $it") }.getOrDefault(emptyList())
+    }
+
     private fun loadSubtitles(target: Watch) {
         if (target.transcript != null) return
         val details = target.stream?.details
@@ -710,9 +809,9 @@ class AppState(private val app: YouthoobApp) {
     fun loadComments(target: Watch, more: Boolean = false) {
         if (target.commentsState == Loading.NOW || more && target.moreComments == null) return
         target.commentsState = Loading.NOW
-        scope.launch {
+        target.commentsJob = scope.launch {
             try {
-                val load = target.moreComments?.takeIf { more } ?: { sources.videos.comments(target.id) }
+                val load = target.moreComments?.takeIf { more } ?: { sources.videos.comments(target.id, target.newestComments) }
                 val found = withContext(Dispatchers.IO) { load() }
                 if (!more) target.comments.clear()
                 val known = target.comments.mapTo(HashSet()) { it.id }
@@ -729,7 +828,19 @@ class AppState(private val app: YouthoobApp) {
         }
     }
 
-    suspend fun repliesOf(load: () -> CommentPage): List<Comment> = withContext(Dispatchers.IO) { runCatching { load().comments }.onFailure { log("Replies failed: $it") }.getOrDefault(emptyList()) }
+    /** Loads the comments again in the other order. */
+    fun sortComments(target: Watch, newestFirst: Boolean) {
+        if (target.newestComments == newestFirst) return
+        target.commentsJob?.cancel()
+        target.commentsState = Loading.NOT_YET
+        target.newestComments = newestFirst
+        target.comments.clear()
+        target.moreComments = null
+        loadComments(target)
+    }
+
+    /** Null when they could not be loaded. */
+    suspend fun repliesOf(load: () -> CommentPage): CommentPage? = withContext(Dispatchers.IO) { runCatching { load() }.onFailure { log("Replies failed: $it") }.getOrNull() }
 
     // ---- Videos that play by themselves in a list ----
 

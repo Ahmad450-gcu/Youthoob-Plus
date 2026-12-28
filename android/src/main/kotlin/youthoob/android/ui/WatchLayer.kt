@@ -1,5 +1,23 @@
 package youthoob.android.ui
 
+import youthoob.shared.titleOf
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.Dp
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.automirrored.outlined.Comment
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import youthoob.shared.threadStart
+import youthoob.shared.threadBranch
+import youthoob.shared.skinPanel
+import youthoob.shared.pageBackground
+import youthoob.shared.LocalSkin
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
@@ -52,6 +70,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -114,7 +133,8 @@ fun WatchLayer(state: AppState) {
         val smallWide = with(density) { 200.dp.roundToPx() }
         val smallHigh = smallWide * 9 / 16
         val gap = with(density) { 10.dp.roundToPx() }
-        val bar = with(density) { NAVIGATION.roundToPx() }
+        val room = maxOf(NAVIGATION, roomBelow())
+        val bar = with(density) { room.roundToPx() }
         // Upright videos get more room, as on YouTube, but leave space for the page.
         val largeHigh = (wide / player.shape.coerceIn(0.9f, 16f / 9)).toInt()
         val shown by remember { derivedStateOf { open.value > 0.01f } }
@@ -124,7 +144,7 @@ fun WatchLayer(state: AppState) {
         if (shown && !whole) Box(Modifier.fillMaxSize().graphicsLayer {
             alpha = ((open.value - 0.3f) / 0.7f).coerceIn(0f, 1f)
             translationY = (1 - open.value) * high * 0.6f
-        }.background(MaterialTheme.colorScheme.background)) {
+        }.pageBackground(MaterialTheme.colorScheme.background)) {
             Column(Modifier.fillMaxSize().padding(top = with(density) { largeHigh.toDp() })) { WatchPage(watch, state) }
         }
 
@@ -173,7 +193,19 @@ fun WatchLayer(state: AppState) {
             if (state.inPictureInPicture) return@Box
             if (settled || whole) SlowHold { PlayerControls(watch, state) }
             else if (!shown) SmallControls(state)
+            if (settled || whole) watch.lastSkip?.let { SkipNotice(state, watch, it, Modifier.align(Alignment.TopCenter)) }
         }
+    }
+}
+
+@Composable
+private fun SkipNotice(state: AppState, watch: Watch, skip: youthoob.core.Skip, modifier: Modifier) {
+    Row(modifier.padding(top = 8.dp).clip(CircleShape).background(Color(0xEE202020)).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(skip.kind.notice, color = Color.White, style = MaterialTheme.typography.bodyMedium)
+        TextButton({
+            state.player.seekTo((skip.from * 1000).toLong())
+            watch.lastSkip = null
+        }) { Text("Watch it") }
     }
 }
 
@@ -199,7 +231,7 @@ private fun WatchPage(watch: Watch, state: AppState) {
         }
         LazyColumn(Modifier.fillMaxSize(), scroll, contentPadding = PaddingValues(bottom = 24.dp)) {
             if (watch.title.isNotEmpty() || watch.error == null) item("about") { About(watch, state) }
-            val related = watch.page?.related.orEmpty()
+            val related = watch.page?.related.orEmpty().filterNot(state.hiddenChannels::has)
             val upNext = watch.queue.dropWhile { it.id != watch.id }.drop(1).take(20)
             if (upNext.isNotEmpty()) {
                 item("queue") { Text("Up next in this playlist", Modifier.padding(12.dp), style = MaterialTheme.typography.titleMedium) }
@@ -215,7 +247,7 @@ private fun WatchPage(watch: Watch, state: AppState) {
         AnimatedVisibility(watch.panel != null, enter = slideInVertically(tween(240)) { it }, exit = slideOutVertically(tween(200)) { it }) {
             // Keeps what it shows while it slides away.
             val panel = remember { watch.panel }
-            Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).clickable(enabled = false) {}) {
+            Column(Modifier.fillMaxSize().pageBackground(MaterialTheme.colorScheme.background).clickable(enabled = false) {}) {
                 Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp).size(40.dp, 4.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)))
                 Row(Modifier.fillMaxWidth().height(64.dp).padding(start = 12.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (panel == Panel.COMMENTS) "Comments" else "Description", style = MaterialTheme.typography.titleLarge)
@@ -234,6 +266,10 @@ private fun WatchPage(watch: Watch, state: AppState) {
                         }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    if (watch.commentsState != Loading.OFF) Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp), Arrangement.spacedBy(8.dp)) {
+                        Chip("Top", !watch.newestComments) { state.sortComments(watch, newestFirst = false) }
+                        Chip("Newest", watch.newestComments) { state.sortComments(watch, newestFirst = true) }
+                    }
                     Comments(watch, state)
                 } else Description(watch, state)
             }
@@ -248,11 +284,11 @@ private fun About(watch: Watch, state: AppState) {
     val context = LocalContext.current
     val page = watch.page
     var menu by remember { mutableStateOf(false) }
-    Column {
+    Column(if (LocalSkin.current == null) Modifier else Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 14.dp).skinPanel().clip(LocalSkin.current!!.shape())) {
         Column(Modifier.fillMaxWidth().clickable { watch.panel = Panel.DESCRIPTION }.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
             // YouTube lets a long title fade at the right edge.
             var cut by remember { mutableStateOf(false) }
-            Text(watch.title, if (cut) Modifier.fadeAtEnd() else Modifier, style = type.titleLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, onTextLayout = { cut = it.hasVisualOverflow })
+            Text(titleOf(watch.id, watch.title), if (cut) Modifier.fadeAtEnd() else Modifier, style = type.titleLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, onTextLayout = { cut = it.hasVisualOverflow })
             Row(Modifier.padding(top = 3.dp)) {
                 val facts = listOfNotNull(
                     page?.likes?.let { "${formatCount(it)} likes" }, watch.dislikes?.let { "${formatCount(it)} dislikes" }, (page?.viewCount ?: watch.video.viewCount)?.let(::formatViews),
@@ -325,7 +361,7 @@ private fun Act(icon: ImageVector, name: String, onClick: () -> Unit) = Box(Modi
 private fun Description(watch: Watch, state: AppState) {
     val page = watch.page
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(16.dp)) {
-        Text(watch.title, style = MaterialTheme.typography.titleLarge)
+        Text(titleOf(watch.id, watch.title), style = MaterialTheme.typography.titleLarge)
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
             for ((value, name) in listOfNotNull(page?.likes?.let { formatCount(it) to "Likes" }, page?.viewCount?.let { formatCount(it) to "Views" }, page?.published?.let { formatPublished(it) to "Published" })) Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(value, style = MaterialTheme.typography.titleMedium)
@@ -369,7 +405,7 @@ fun Comments(watch: Watch, state: AppState) {
     val nearEnd by remember { derivedStateOf { scroll.layoutInfo.let { (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - 5 } } }
     LaunchedEffect(nearEnd, watch.commentsState) { if (nearEnd && watch.commentsState == Loading.DONE) state.loadComments(watch, more = true) }
     LazyColumn(Modifier.fillMaxSize(), scroll, contentPadding = PaddingValues(vertical = 8.dp)) {
-        items(watch.comments, key = { it.id }) { OneComment(it, state) }
+        items(watch.comments, key = { it.id }) { OneComment(it, watch, state) }
         // Another name for the first wait. Otherwise the list would stay with it, below the comments that come in above.
         item(if (watch.comments.isEmpty()) "start" else "end") {
             when (watch.commentsState) {
@@ -382,38 +418,94 @@ fun Comments(watch: Watch, state: AppState) {
     }
 }
 
+/** Colors and sizes are those of YouTube's own app. [back] is how far to the left the line of the comment above runs, for a reply. */
 @Composable
-private fun OneComment(comment: Comment, state: AppState, isReply: Boolean = false) {
+private fun OneComment(comment: Comment, watch: Watch, state: AppState, back: Dp? = null, last: Boolean = false) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val small = MaterialTheme.typography.bodySmall
+    val line = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.2f)
+    val context = LocalContext.current
     var long by remember { mutableStateOf(false) }
+    var isLong by remember { mutableStateOf(false) }
     val replies = remember { mutableStateListOf<Comment>() }
+    var open by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    var more by remember { mutableStateOf(comment.replies) }
+    var repliesAt by remember { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
-    Row(Modifier.fillMaxWidth().padding(start = if (isReply) 0.dp else 16.dp, end = if (isReply) 0.dp else 16.dp, top = 10.dp, bottom = 6.dp)) {
-        ChannelPicture(comment.avatarUrl, comment.author, if (isReply) 24.dp else 32.dp, Modifier.clip(CircleShape).clickable { comment.authorId?.let { state.openChannel(it, comment.author) } })
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            if (comment.pinned) Text("Pinned", color = muted, style = MaterialTheme.typography.labelSmall)
-            Text(listOfNotNull(comment.author, comment.published?.let(::shortAge)).joinToString(" • "), color = muted, style = MaterialTheme.typography.bodySmall)
-            Text(linked(comment.text, state), Modifier.padding(top = 3.dp).clickable { long = !long }, style = MaterialTheme.typography.bodyMedium, maxLines = if (long) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis)
-            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(LikeIcon, "Likes", Modifier.size(15.dp), tint = muted)
-                if (comment.likes > 0) Text(formatCount(comment.likes), Modifier.padding(start = 6.dp), color = muted, style = MaterialTheme.typography.bodySmall)
+    fun load() {
+        val next = more ?: return
+        if (loading) return
+        loading = true
+        scope.launch {
+            val found = state.repliesOf(next)
+            failed = found == null
+            if (found != null) {
+                val known = replies.mapTo(HashSet()) { it.id }
+                replies += found.comments.filter { known.add(it.id) }
+                more = found.next
             }
-            val load = comment.replies
-            if (load != null && replies.isEmpty()) Text(
-                if (loading) "Loading…" else if (comment.replyCount == 1) "1 reply" else if (comment.replyCount > 1) "${comment.replyCount} replies" else "Replies",
-                Modifier.clickable(enabled = !loading) {
-                    loading = true
-                    scope.launch {
-                        val found = state.repliesOf(load)
-                        val known = HashSet<String>()
-                        replies += found.filter { known.add(it.id) }
-                        loading = false
-                    }
-                }.padding(vertical = 8.dp),
-                color = Color(0xFF3EA6FF), style = MaterialTheme.typography.labelLarge,
+            loading = false
+        }
+    }
+    val picture = if (back == null) 32.dp else 24.dp
+    val author = Modifier.clip(CircleShape).clickable { comment.authorId?.let { state.openChannel(it, comment.author) } }
+    // Changing something in a comment needs a key that the phone does not have, so YouTube's own page opens.
+    val onYouTube = { state.openInBrowser(context, "https://m.youtube.com/watch?v=${watch.id}&lc=${comment.id}") }
+    Row(
+        (if (back == null) Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp) else Modifier.threadBranch(line, back, 12.dp + picture / 2, last).padding(top = 12.dp))
+            .fillMaxWidth().then(if (comment.replies != null) Modifier.threadStart(line, picture, button = 40.dp) { if (open) repliesAt else null } else Modifier),
+    ) {
+        ChannelPicture(comment.avatarUrl, comment.author.removePrefix("@"), picture, author)
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            if (comment.pinned) Row(Modifier.padding(bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.PushPin, null, Modifier.size(13.dp), tint = muted)
+                Text(" Pinned", color = muted, style = small)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    comment.author, Modifier.weight(1f, fill = false).then(if (comment.byCreator) Modifier.background(MaterialTheme.colorScheme.outlineVariant, CircleShape).padding(horizontal = 7.dp, vertical = 1.dp) else Modifier),
+                    color = if (comment.byCreator) MaterialTheme.colorScheme.onBackground else muted, style = small, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                comment.published?.let { Text(" · ${shortAge(it)}", color = muted, style = small, maxLines = 1) }
+            }
+            Text(
+                linked(comment.text, state), Modifier.padding(top = 3.dp).clickable(enabled = isLong) { long = !long }, style = MaterialTheme.typography.bodyMedium,
+                maxLines = if (long) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis, onTextLayout = { if (it.hasVisualOverflow) isLong = true },
             )
-            replies.forEach { OneComment(it, state, isReply = true) }
+            if (isLong) Text(if (long) "Show less" else "Read more", Modifier.clickable { long = !long }.padding(vertical = 3.dp), color = muted, style = MaterialTheme.typography.bodyMedium)
+            Row(Modifier.offset(x = (-10).dp).height(36.dp), verticalAlignment = Alignment.CenterVertically) {
+                @Composable
+                fun action(icon: ImageVector, name: String, text: String = "") = Row(Modifier.fillMaxHeight().clip(CircleShape).clickable(onClickLabel = name, onClick = onYouTube).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(icon, name, Modifier.size(16.dp))
+                    if (text.isNotEmpty()) Text(text, Modifier.padding(start = 6.dp), color = muted, style = small)
+                }
+                action(LikeIcon, "Like on YouTube", if (comment.likes > 0) formatCount(comment.likes) else "")
+                action(DislikeIcon, "Dislike on YouTube")
+                action(Icons.AutoMirrored.Outlined.Comment, "Reply on YouTube")
+                if (comment.hearted) Icon(Icons.Default.Favorite, "Liked by the creator", Modifier.padding(start = 8.dp).size(14.dp), tint = Color(0xFFFF0033))
+            }
+            if (comment.replies == null) return@Column
+            val count = if (comment.replyCount == 1) "1 reply" else if (comment.replyCount > 1) "${formatCount(comment.replyCount.toLong())} replies" else "Replies"
+            Row(Modifier.offset(x = (-2).dp).height(40.dp).clip(CircleShape).clickable {
+                open = !open
+                if (open && replies.isEmpty()) load()
+            }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(count, style = MaterialTheme.typography.labelLarge)
+                Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, Modifier.padding(start = 4.dp).size(18.dp))
+            }
+            if (!open) return@Column
+            val gap = picture / 2 + 12.dp
+            Column(Modifier.fillMaxWidth().onPlaced { repliesAt = it.positionInParent().y }) {
+                val end = more == null && !loading
+                replies.forEachIndexed { place, reply -> key(reply.id) { OneComment(reply, watch, state, gap, last = end && place == replies.lastIndex) } }
+                if (loading) Spinner(Modifier.padding(vertical = 12.dp), 22.dp)
+                else if (more != null) Text(
+                    if (failed) "The replies could not be loaded. Tap to try again." else "Show more replies",
+                    Modifier.threadBranch(line, gap, 20.dp, last = true).clickable(onClick = ::load).padding(vertical = 10.dp, horizontal = 4.dp), color = Color(0xFF3EA6FF), style = MaterialTheme.typography.labelLarge,
+                )
+            }
         }
     }
 }

@@ -1,5 +1,10 @@
 package youthoob.desktop
 
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.runtime.mutableFloatStateOf
+import youthoob.shared.threadStart
+import youthoob.shared.threadBranch
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material3.HorizontalDivider
@@ -114,26 +119,16 @@ internal fun SortMenu(watch: Screen.Watch, state: AppState, named: Boolean = tru
 }
 
 @Composable
-private fun CommentItems(list: CommentList, state: AppState, pictureSize: Dp, onTime: (Long) -> Unit) {
-    list.comments.take(fewAtATime(list.comments.size, first = 2)).forEach { comment -> key(comment.id) { CommentItem(comment, list, state, pictureSize, onTime) } }
-}
-
-/** The line that leads from a picture down to the replies. When they are [open] it goes on beside them. */
-private fun Modifier.threadLine(color: Color, picture: Dp, open: Boolean) = drawBehind {
-    val x = picture.toPx() / 2
-    val top = picture.toPx() + 8.dp.toPx()
-    val turn = 12.dp.toPx()
-    val stroke = Stroke(2.dp.toPx())
-    if (open) return@drawBehind drawLine(color, Offset(x, top), Offset(x, size.height - 8.dp.toPx()), stroke.width)
-    // The button with the number of replies is the last thing, and 40 dp high.
-    val middle = size.height - 20.dp.toPx()
-    if (middle - turn <= top) return@drawBehind
-    drawPath(Path().apply {
-        moveTo(x, top)
-        lineTo(x, middle - turn)
-        quadraticTo(x, middle, x + turn, middle)
-        lineTo(picture.toPx() + 10.dp.toPx(), middle)
-    }, color, style = stroke)
+private fun CommentItems(list: CommentList, state: AppState, pictureSize: Dp, onTime: (Long) -> Unit, back: Dp? = null) {
+    val color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.2f)
+    val shown = list.comments.take(fewAtATime(list.comments.size, first = 2))
+    shown.forEachIndexed { place, comment ->
+        key(comment.id) {
+            // The line to the next reply runs through the space between them, so that belongs to the reply.
+            if (back == null) CommentItem(comment, list, state, pictureSize, onTime)
+            else Box(Modifier.threadBranch(color, back, 14.dp + pictureSize / 2, last = place == shown.lastIndex && !list.hasMore && !list.loading).padding(top = 14.dp)) { CommentItem(comment, list, state, pictureSize, onTime) }
+        }
+    }
 }
 
 @Composable
@@ -142,10 +137,12 @@ private fun CommentItem(comment: Comment, list: CommentList, state: AppState, pi
     val small = MaterialTheme.typography.bodySmall
     var replying by remember { mutableStateOf(false) }
     val openAuthor = Modifier.channelLink(comment.authorId, state)
-    val thread = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.2f)
-    Row(if (comment.replies == null) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().threadLine(thread, pictureSize, list.threads[comment.id] != null)) {
+    val line = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.2f)
+    var repliesAt by remember { mutableFloatStateOf(0f) }
+    val gap = if (pictureSize < 30.dp) 12.dp else 16.dp
+    Row(if (comment.replies == null) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().threadStart(line, pictureSize, button = 40.dp) { if (list.threads[comment.id] != null) repliesAt else null }) {
         Box(openAuthor) { ChannelPicture(comment.avatarUrl, comment.author.removePrefix("@"), pictureSize) }
-        Spacer(Modifier.width(if (pictureSize < 30.dp) 12.dp else 16.dp))
+        Spacer(Modifier.width(gap))
         Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
             if (comment.pinned) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -207,13 +204,14 @@ private fun CommentItem(comment: Comment, list: CommentList, state: AppState, pi
                 }
             }
             if (thread != null) {
-                Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp)) {
-                    CommentItems(thread, state, 24.dp, onTime)
+                val back = pictureSize / 2 + gap
+                Column(Modifier.fillMaxWidth().onPlaced { repliesAt = it.positionInParent().y }.padding(bottom = 10.dp)) {
+                    CommentItems(thread, state, 24.dp, onTime, back)
                     val error = thread.error
                     when {
-                        thread.loading -> CircularProgressIndicator(Modifier.size(24.dp))
+                        thread.loading -> CircularProgressIndicator(Modifier.padding(top = 14.dp).size(24.dp))
                         error != null -> ErrorMessage(error) { state.loadMore(thread) }
-                        thread.hasMore -> TextButton({ state.loadMore(thread) }) { Text("Show more replies") }
+                        thread.hasMore -> TextButton({ state.loadMore(thread) }, Modifier.threadBranch(line, back, 24.dp, last = true)) { Text("Show more replies", color = Color(0xFF3EA6FF)) }
                     }
                 }
             }

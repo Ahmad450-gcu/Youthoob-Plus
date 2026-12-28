@@ -1,5 +1,6 @@
 package youthoob.android
 
+import youthoob.core.PlaylistChoice
 import youthoob.core.FilterGroup
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.getValue
@@ -25,9 +26,9 @@ import youthoob.shared.Section
 import kotlinx.coroutines.Deferred
 
 /** A list that grows as the user scrolls. [first] loads its beginning. */
-class Listing(val first: () -> SearchPage) {
+class Listing(/** Where the list begins, as a row and the pixels above it. */ val place: Pair<Int, Int> = 0 to 0, val first: () -> SearchPage) {
     val entries = mutableStateListOf<Entry>()
-    val scroll = LazyListState()
+    val scroll = LazyListState(place.first, place.second)
     var next: (() -> SearchPage)? = null
     var started = false
     var loading by mutableStateOf(false)
@@ -79,7 +80,9 @@ class Preview(val video: VideoSummary) {
 }
 
 /** One open video. */
-class Watch(val video: VideoSummary, val queue: List<VideoSummary> = emptyList()) {
+class Watch(val video: VideoSummary, queue: List<VideoSummary> = emptyList()) {
+    /** The playlist it was opened from, or what the user lined up. */
+    var queue by mutableStateOf(queue)
     val id get() = video.id
     var stream by mutableStateOf<PlayableStream?>(null)
     /** Known a little before [stream]. For a Short that comes next, long before it. */
@@ -90,6 +93,8 @@ class Watch(val video: VideoSummary, val queue: List<VideoSummary> = emptyList()
     var surrounded = false
     var pageAsked = false
     val since: Long = System.nanoTime()
+    /** Whether suggestions follow after the last video of the queue. True when the user lined it up, and not for a playlist. */
+    var goesOn = false
     var page by mutableStateOf<VideoPage?>(null)
     var error by mutableStateOf<String?>(null)
     var rating by mutableStateOf(Rating.NONE)
@@ -97,16 +102,28 @@ class Watch(val video: VideoSummary, val queue: List<VideoSummary> = emptyList()
     var dislikes by mutableStateOf<Long?>(null)
     var panel by mutableStateOf<Panel?>(null)
     var skips: List<Skip> = emptyList()
+    /** Parts that were jumped over once. Whoever goes back to one wants to see it. */
+    val skipped = mutableSetOf<Skip>()
+    /** The jump to tell the user about, or null once that is over. */
+    var lastSkip by mutableStateOf<Skip?>(null)
     /** The part that repeats or gets saved, while one is chosen. */
     var section by mutableStateOf<Section?>(null)
     var transcript by mutableStateOf<Transcript?>(null)
     val comments = mutableStateListOf<Comment>()
     var moreComments: (() -> CommentPage)? = null
     var commentCount by mutableStateOf<Long?>(null)
+    var newestComments by mutableStateOf(false)
+    var commentsJob: kotlinx.coroutines.Job? = null
     var commentsState by mutableStateOf(Loading.NOT_YET)
     val title get() = stream?.details?.title?.ifEmpty { null } ?: video.title
     val channel get() = stream?.details?.channel?.ifEmpty { null } ?: video.channel
     val channelId get() = stream?.details?.channelId ?: video.channelId
+}
+
+/** The playlists to save a video in, while the user picks. */
+class SaveChoice(val videoId: String) {
+    var playlists by mutableStateOf<List<PlaylistChoice>?>(null)
+    var error by mutableStateOf<String?>(null)
 }
 
 enum class Loading { NOT_YET, NOW, DONE, FAILED, OFF }

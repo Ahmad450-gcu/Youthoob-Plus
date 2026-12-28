@@ -8,8 +8,8 @@ A YouTube app for Windows and Android without ads. It looks and works like YouTu
 - **Your account:** sign in on Google's own page for your Home feed, subscriptions, history, likes and comments
 - **Speed:** 0.25x to 4x
 - **Sound:** volume boost, equalizer, skipping of silence
-- **Extras:** sponsor skipping, dislike counts, transcript search, looping a section, clips and screenshots, downloads with your own playlists, and a notice with a download button when a new version is out
-- **Look:** YouTube's design by default, or a true black theme and accent colors
+- **Extras:** skipping of sponsors, intros and "please subscribe" reminders, a sleep timer, incognito, the most replayed graph, honest titles, dislike counts, transcript search, looping a section, clips and screenshots, downloads with your own playlists, and a notice with a download button when a new version is out
+- **Look:** YouTube's design by default. In Settings: four more looks for every screen (Glass, Aurora, Paper, Cinema), a true black theme and accent colors
 - **Hover previews:** play in the list, with sound, subtitles and a timeline
 - **Mini player:** keeps playing while you browse, and can be dragged anywhere in the window
 
@@ -62,7 +62,7 @@ More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/PRD.md](docs/PRD.
 
 ## Built with
 
-[NewPipe Extractor](https://github.com/TeamNewPipe/NewPipeExtractor), [mpv](https://mpv.io), [yt-dlp](https://github.com/yt-dlp/yt-dlp), [Compose Multiplatform](https://github.com/JetBrains/compose-multiplatform), [SponsorBlock](https://sponsor.ajay.app), [Return YouTube Dislike](https://returnyoutubedislike.com)
+[NewPipe Extractor](https://github.com/TeamNewPipe/NewPipeExtractor), [mpv](https://mpv.io), [yt-dlp](https://github.com/yt-dlp/yt-dlp), [Compose Multiplatform](https://github.com/JetBrains/compose-multiplatform), [SponsorBlock](https://sponsor.ajay.app), [DeArrow](https://dearrow.ajay.app), [Return YouTube Dislike](https://returnyoutubedislike.com)
 
 ## License
 

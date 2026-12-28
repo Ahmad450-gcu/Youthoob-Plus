@@ -64,7 +64,7 @@ Priority: **P0** = required for v1. **P1** = planned after v1. **P2** = later, i
 | F-07 | Topic feeds: music, gaming, news, sports, live, and podcasts | P0 |
 | F-09 | Shorts in an upright player, one after another (built on Windows) | P0 |
 | F-10 | Sort comments by top or newest, and channel videos by latest, popular, or oldest (built on Windows) | P0 |
-| F-11 | Menu on each video: queue, Watch later, playlist, download, share, not interested (built on Windows) | P0 |
+| F-11 | Menu on each video: play next or last in the queue, Watch later, playlist, download, share, not interested, don't recommend channel, report on YouTube (built) | P0 |
 
 ### 4.2 Playback
 
@@ -78,7 +78,7 @@ Priority: **P0** = required for v1. **P1** = planned after v1. **P2** = later, i
 | P-06 | Background audio with lock-screen controls, with or without a small window (built on Android) | P0 |
 | P-07 | Picture-in-picture (Android, built) and mini player (built on both) | P1 |
 | P-08 | Playlists and autoplay, with autoplay on by default as on YouTube, and a switch to turn it off | P1 |
-| P-09 | Skip creator sponsor segments using SponsorBlock (built on Windows) | P1 |
+| P-09 | Skip creator sponsor segments: times from SponsorBlock, or found by what is said in English and Hindi videos, with a button to go back (built) | P1 |
 | P-10 | Gestures (Android) and keyboard shortcuts (Windows) | P1 |
 | P-11 | Livestream playback | P1 |
 | P-12 | Chapters, and preview pictures over the timeline (built on Windows) | P0 |
@@ -91,6 +91,13 @@ Priority: **P0** = required for v1. **P1** = planned after v1. **P2** = later, i
 | P-19 | Save a screenshot of the video (built on Windows) | P1 |
 | P-20 | When YouTube refuses the ad-free player, play the video in YouTube's own player inside the app, with its ads, and say so. The app does not get around YouTube's bot check (built on Windows) | P1 |
 | P-21 | Keep the backup tool yt-dlp up to date, with an off switch (built on Windows) | P1 |
+| P-22 | Skip intros and "please subscribe" reminders that viewers marked, each with its own switch (built on both) | P1 |
+| P-23 | Sleep timer: pauses after a chosen time or when the video ends (built on both) | P1 |
+| P-24 | Show the most replayed parts above the progress bar, when YouTube has data (built on both) | P2 |
+| P-25 | Honest titles, written by viewers for DeArrow. Off at first (built on both) | P2 |
+| P-26 | Incognito: nothing that is watched goes into the history (built on both) | P1 |
+| P-27 | A color of its own for every look, picked or mixed, also for the lights behind Glass and Aurora (built on both) | P1 |
+| P-28 | Sort a channel's videos, Shorts and livestreams by latest, popular and oldest, also where YouTube offers no order (built on both) | P1 |
 
 ### 4.3 Library
 
@@ -120,6 +127,8 @@ Priority: **P0** = required for v1. **P1** = planned after v1. **P2** = later, i
 | A-02 | Choose the accent color | P0 |
 | A-03 | Hide Shorts throughout the app | P0 |
 | A-04 | Hide related videos or comments | P1 |
+| A-09 | A Glass look for every screen, with real blur only where the device is fast enough (built) | P1 |
+| A-10 | Three more looks for every screen: Aurora (moving colors), Paper (bright and calm, with text sizes) and Cinema (black, with large pictures) (built) | P1 |
 | A-05 | Adjust layout density and thumbnail size | P1 |
 | A-06 | Switch themes on a schedule | P1 |
 | A-07 | Daily watch-time reminder | P2 |
@@ -154,7 +163,8 @@ Details belong in the architecture document. This is the starting position:
 | Service | Use | If unavailable |
 |---|---|---|
 | YouTube | Search, metadata, and video | App shows an error; library and downloads still work |
-| SponsorBlock | Sponsor segment times | Video plays normally without skipping |
+| SponsorBlock | Times of sponsors, intros and reminders | Video plays normally without skipping |
+| DeArrow | Titles written by viewers | The original titles stay |
 | Return YouTube Dislike | Estimated dislike counts | No count beside the dislike button |
 
 ## 8. Risks

@@ -1,5 +1,31 @@
 package youthoob.android
 
+import androidx.compose.material.icons.outlined.VisibilityOff
+import youthoob.shared.LocalTitles
+import youthoob.android.ui.SaveSheet
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import youthoob.shared.DriftingLights
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.shape.RoundedCornerShape
+import youthoob.shared.rememberPageBehind
+import youthoob.shared.pageBackground
+import youthoob.shared.keptFor
+import youthoob.shared.floatingPane
+import youthoob.shared.PageBehind
+import youthoob.shared.LocalSkin
+import youthoob.shared.Skin
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -95,7 +121,7 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(style, style)
             }
             ScreenRules()
-            AppTheme(state.settings.current) { CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+            AppTheme(state.settings.current) { CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground, LocalTitles provides state.titles.takeIf { state.settings.current.honestTitles }) {
                 App(state)
                 if (splash) Splash {
                     splash = false
@@ -174,16 +200,32 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun App(state: AppState) {
     val whole = state.watch != null && (state.fullscreen || state.inPictureInPicture)
+    val skin = LocalSkin.current
+    val behind = rememberPageBehind()
+    val seen by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    // Not while a video plays, which needs the graphics chip more, nor while nobody looks.
+    DriftingLights(resting = state.watch != null || state.preview != null || state.page is Page.Shorts || !seen.isAtLeast(Lifecycle.State.RESUMED))
     BackHandler(state.searching || state.fullscreen || !state.atStart || state.expanded) { if (state.searching) state.searching = false else state.back() }
-    Box(Modifier.fillMaxSize().background(if (whole) androidx.compose.ui.graphics.Color.Black else MaterialTheme.colorScheme.background).then(if (whole) Modifier else Modifier.systemBarsPadding())) {
-        if (!whole) Column(Modifier.fillMaxSize()) {
+    val inside = if (whole) Modifier else Modifier.systemBarsPadding()
+    Box(if (whole) Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black) else Modifier.fillMaxSize()) {
+        // What floats over the page blurs this, so nothing that floats may be in it.
+        if (!whole) Column(Modifier.fillMaxSize().keptFor(behind).pageBackground(MaterialTheme.colorScheme.background).then(inside)) {
+            if (state.incognito) Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = state::switchIncognito).padding(vertical = 5.dp), Arrangement.Center, Alignment.CenterVertically) {
+                Icon(Icons.Outlined.VisibilityOff, null, Modifier.size(14.dp))
+                Text("  You're incognito. Tap to turn off.", style = MaterialTheme.typography.labelMedium)
+            }
             if (state.page !is Page.Shorts) UpdateNotice(state)
             Box(Modifier.weight(1f)) { key(state.page) { PageContent(state.page, state) } }
-            Navigation(state)
+            // A Short fills its page, so there the buttons stay below it.
+            if (skin?.floats != true) Navigation(state) else if (state.page is Page.Shorts) FloatingNavigation(state, skin, null, Modifier.padding(top = 6.dp))
         }
-        WatchLayer(state)
-        if (state.searching) SearchScreen(state)
-        state.choosingDownload?.let { DownloadSheet(it, state) }
+        Box(Modifier.fillMaxSize().then(inside)) {
+            if (!whole && skin?.floats == true && state.page !is Page.Shorts) FloatingNavigation(state, skin, behind, Modifier.align(Alignment.BottomCenter))
+            WatchLayer(state)
+            if (state.searching) SearchScreen(state)
+            state.choosingDownload?.let { DownloadSheet(it, state) }
+            state.saving?.let { SaveSheet(it, state) }
+        }
     }
 }
 
@@ -204,20 +246,43 @@ private fun PageContent(page: Page, state: AppState) = when (page) {
 
 @Composable
 private fun Navigation(state: AppState) = Column {
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-    Row(Modifier.fillMaxWidth().height(NAVIGATION).background(MaterialTheme.colorScheme.background)) {
-        for (tab in Tab.entries) {
-            if (tab == Tab.SHORTS && state.settings.current.hideShorts) continue
-            val on = state.tab == tab
-            Column(Modifier.weight(1f).fillMaxSize().clickable { state.open(tab) }, Arrangement.Center, Alignment.CenterHorizontally) {
-                val size = Modifier.size(24.dp)
-                when (tab) {
-                    Tab.HOME -> Icon(if (on) Icons.Filled.Home else Icons.Outlined.Home, null, size)
-                    Tab.SHORTS -> Icon(if (on) ShortsMark else ShortsIcon, null, size)
-                    Tab.SUBSCRIPTIONS -> Icon(if (on) Icons.Filled.Subscriptions else SubscriptionsIcon, null, size)
-                    Tab.YOU -> if (state.owner?.pictureUrl != null) ChannelPicture(state.owner?.pictureUrl, "", 24.dp, if (on) Modifier.border(1.dp, MaterialTheme.colorScheme.onBackground, CircleShape) else Modifier) else Icon(if (on) Icons.Filled.AccountCircle else Icons.Outlined.AccountCircle, null, size)
-                }
-                Text(tab.title, style = MaterialTheme.typography.labelSmall)
+    val skin = LocalSkin.current
+    // Paper has round corners and a shadow in place of the line.
+    val paper = skin?.kind == Skin.Kind.PAPER
+    val shape = if (paper) RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp) else RectangleShape
+    if (!paper) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    Row(Modifier.then(if (paper) Modifier.shadow(12.dp, shape) else Modifier).fillMaxWidth().height(NAVIGATION).background(skin?.bar ?: MaterialTheme.colorScheme.background, shape)) {
+        Tabs(state) { on -> if (on && skin != null && !paper) Modifier.drawBehind { drawRoundRect(skin.accent, Offset(size.width / 2 - 14.dp.toPx(), 0f), Size(28.dp.toPx(), 3.dp.toPx()), CornerRadius(2.dp.toPx())) } else Modifier }
+    }
+}
+
+/** The same buttons on a pane that floats over the end of the page. */
+@Composable
+private fun FloatingNavigation(state: AppState, skin: Skin, behind: PageBehind?, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(26.dp)
+    // Taps between the buttons must not reach the page below.
+    Row(modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp).fillMaxWidth().height(NAVIGATION + 3.dp).floatingPane(skin, behind, shape).clip(shape).pointerInput(Unit) { detectTapGestures { } }.padding(5.dp)) {
+        Tabs(state) { on -> Modifier.clip(RoundedCornerShape(21.dp)).then(if (on) Modifier.background(skin.button) else Modifier) }
+    }
+}
+
+@Composable
+private fun RowScope.Tabs(state: AppState, look: (on: Boolean) -> Modifier) {
+    for (tab in Tab.entries) {
+        if (tab == Tab.SHORTS && state.settings.current.hideShorts) continue
+        val on = state.tab == tab
+        Column(Modifier.weight(1f).fillMaxSize().then(look(on)).clickable { state.open(tab) }, Arrangement.Center, Alignment.CenterHorizontally) {
+            val size = Modifier.size(24.dp)
+            val skin = LocalSkin.current?.takeIf { !it.floats }
+            CompositionLocalProvider(LocalContentColor provides if (skin == null) LocalContentColor.current else if (on) skin.onHere else skin.muted) {
+            when (tab) {
+                Tab.HOME -> Icon(if (on) Icons.Filled.Home else Icons.Outlined.Home, null, size)
+                Tab.SHORTS -> Icon(if (on) ShortsMark else ShortsIcon, null, size)
+                Tab.SUBSCRIPTIONS -> Icon(if (on) Icons.Filled.Subscriptions else SubscriptionsIcon, null, size)
+                Tab.YOU -> if (state.owner?.pictureUrl != null) ChannelPicture(state.owner?.pictureUrl, "", 24.dp, if (on) Modifier.border(1.dp, MaterialTheme.colorScheme.onBackground, CircleShape) else Modifier) else Icon(if (on) Icons.Filled.AccountCircle else Icons.Outlined.AccountCircle, null, size)
+            }
+            // The bar has room for one size only, also when the words of the pages are larger.
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, minOf(LocalDensity.current.fontScale, 1.15f))) { Text(tab.title, style = MaterialTheme.typography.labelSmall) }
             }
         }
     }

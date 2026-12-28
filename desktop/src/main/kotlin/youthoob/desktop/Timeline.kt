@@ -1,5 +1,9 @@
 package youthoob.desktop
 
+import youthoob.shared.LocalSkin
+import androidx.compose.foundation.layout.offset
+import youthoob.core.SkipKind
+import youthoob.shared.drawReplayed
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -66,16 +70,16 @@ private const val PICTURE_WIDTH = 208
 
 /**
  * The line under a video. Pointing at it shows the picture, chapter, and time of that moment, and pressing jumps there.
- * [skips] are drawn in green, and the [section] in yellow with ends that can be dragged. All times are in seconds.
+ * [skips] are drawn in colors of their own, and the [section] in yellow with ends that can be dragged. All times are in seconds.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun Timeline(
     position: Double, duration: Double, buffered: Double, chapters: List<Chapter>, skips: List<Skip>, storyboard: Storyboard?,
     onMove: () -> Unit, onSeek: (Double) -> Unit, section: Section? = null, pointer: MutableInteractionSource = remember { MutableInteractionSource() },
-    onSection: (Section) -> Unit = {},
+    replayed: List<Float> = emptyList(), onSection: (Section) -> Unit = {},
 ) {
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = LocalSkin.current?.accentOverVideo ?: MaterialTheme.colorScheme.primary
     var width by remember { mutableIntStateOf(1) }
     var pointed by remember { mutableStateOf<Float?>(null) }
     var dragging by remember { mutableStateOf(false) }
@@ -85,7 +89,8 @@ fun Timeline(
     val reach = with(LocalDensity.current) { 9.dp.toPx() }
     fun time(x: Float) = (x / width).coerceIn(0f, 1f) * duration
     Column(Modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().height(PreviewRoom)) {
+        // The graph stands between the picture and the line.
+        Box(Modifier.fillMaxWidth().height(PreviewRoom).offset(y = if (replayed.isEmpty()) 0.dp else -HILLS)) {
             pointed?.takeIf { (inside || dragging) && duration > 0 }?.let { MomentPreview(time(it), it, width, chapters, storyboard) }
         }
         val active = inside || dragging
@@ -128,6 +133,7 @@ fun Timeline(
             fun bar(from: Float, to: Float, color: Color) {
                 if (to > from) drawRect(color, Offset(from, top), Size(to - from, thick))
             }
+            if (active) drawReplayed(replayed, top, HILLS.toPx())
             // Chapters are pieces of the line with small gaps between them.
             val starts = chapters.map { it.startSeconds.toDouble() }.filter { it > 0 && it < duration }
             val gap = 2.dp.toPx()
@@ -136,7 +142,7 @@ fun Timeline(
                 val right = at(to) - if (to < duration) gap else 0f
                 bar(left, right, Color.White.copy(alpha = 0.25f))
                 bar(left, minOf(right, at(buffered)), Color.White.copy(alpha = 0.3f))
-                for (skip in skips) bar(maxOf(left, at(skip.from)), minOf(right, at(skip.to)), Color(0xFF00D400))
+                for (skip in skips) bar(maxOf(left, at(skip.from)), minOf(right, at(skip.to)), skip.kind.color)
                 bar(left, minOf(right, at(now)), accent)
             }
             if (section != null) {
@@ -189,3 +195,13 @@ private fun StoryboardPicture(picture: Storyboard.Picture, board: Storyboard, mo
         }
     }
 }
+
+/** The colors that SponsorBlock uses for them too. */
+private val SkipKind.color get() = when (this) {
+    SkipKind.SPONSOR -> Color(0xFF00D400)
+    SkipKind.INTRO -> Color(0xFF00FFFF)
+    SkipKind.REMINDER -> Color(0xFFCC00FF)
+}
+
+/** How high the graph of the most replayed parts is. */
+private val HILLS = 30.dp

@@ -1,5 +1,9 @@
 package youthoob.desktop
 
+import org.jetbrains.skia.IRect
+import org.jetbrains.skia.Bitmap
+import androidx.compose.ui.graphics.asComposeImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,11 +22,33 @@ import kotlin.math.exp
  * The way of choosing, and the strengths below, are fitted to the colors that YouTube sends for 181 videos.
  */
 class PictureColor {
-    var picture: Image? = null
+    private var shown by mutableStateOf<Image?>(null)
+    var picture: Image?
+        get() = shown
         set(value) {
-            field = value
+            shown = value
             found = null
+            light = null
         }
+
+    /** The picture in a few pixels, which shines through the glass of its card. */
+    var light by mutableStateOf<ImageBitmap?>(null)
+        private set
+
+    fun findLight() {
+        val bitmap = (picture as? BitmapImage)?.bitmap ?: return
+        val small = Bitmap().apply { allocN32Pixels(WIDE, HIGH) }
+        for (y in 0 until HIGH) for (x in 0 until WIDE) {
+            // The average of some places in this part, because a single one could be an odd color.
+            var (r, g, b) = Triple(0, 0, 0)
+            for (j in 0 until 3) for (i in 0 until 3) {
+                val color = bitmap.getColor(((x * 3 + i) * 2 + 1) * bitmap.width / (WIDE * 6), ((y * 3 + j) * 2 + 1) * bitmap.height / (HIGH * 6))
+                r += color shr 16 and 255; g += color shr 8 and 255; b += color and 255
+            }
+            small.erase(0xFF shl 24 or (r / 9 shl 16) or (g / 9 shl 8) or (b / 9), IRect.makeXYWH(x, y, 1, 1))
+        }
+        light = small.asComposeImageBitmap()
+    }
     private var found: Tint? = null
 
     /** From 0 to 1 while the video lights up. */
@@ -51,6 +77,8 @@ class PictureColor {
     }
 
     companion object {
+        private const val WIDE = 8
+        private const val HIGH = 5
         private const val COLUMNS = 48
         private const val ROWS = 27
 

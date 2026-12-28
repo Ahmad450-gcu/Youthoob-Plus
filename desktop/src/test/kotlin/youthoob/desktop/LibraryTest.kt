@@ -1,5 +1,9 @@
 package youthoob.desktop
 
+import youthoob.shared.PictureSize
+import youthoob.shared.TextSize
+import youthoob.shared.MovingLights
+import youthoob.core.SkipKind
 import youthoob.shared.Downloads
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.performMouseInput
@@ -273,15 +277,19 @@ class LibraryTest {
         val watch = open("a")
         val player = player()
         setContent { AppTheme(state.settings.current) { PlaybackSession(watch, state, player) } }
-        waitUntil { player.skips.size == 1 }
+        fun kinds() = player.skips.map { it.kind }.toSet()
+        waitUntil { kinds() == setOf(SkipKind.SPONSOR, SkipKind.INTRO) }
         runOnUiThread { state.settings.update { it.copy(skipSponsors = false) } }
+        waitUntil { kinds() == setOf(SkipKind.INTRO) }
+        runOnUiThread { state.settings.update { it.copy(skipIntros = false) } }
         waitUntil { player.skips.isEmpty() }
     }
 
     @Test
     fun `every new setting is saved`() {
         val file = File(tempDir(), "settings.properties")
-        val changed = Settings(miniPlayer = false, skipSponsors = false, notifyUploads = false, keepRunning = true)
+        val changed = Settings(miniPlayer = false, skipSponsors = false, notifyUploads = false, keepRunning = true, skipIntros = false, skipReminders = false, honestTitles = true,
+            layout = LayoutChoice.PAPER, colors = mapOf(LayoutChoice.GLASS to 0x3EA6FF, LayoutChoice.AURORA to 0x0000FF), movingLights = MovingLights.STILL, textSize = TextSize.LARGER, pictureSize = PictureSize.SMALL)
         SettingsStore(file).update { changed }
         assertEquals(changed, SettingsStore(file).current)
     }

@@ -1,5 +1,8 @@
 package youthoob.android.ui
 
+import youthoob.shared.LocalSkin
+import youthoob.shared.drawReplayed
+import youthoob.shared.SleepTimer
 import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.runtime.CompositionLocalProvider
@@ -187,7 +190,7 @@ fun PlayerControls(watch: Watch, state: AppState) {
         // On the edge of the video, where a thin line stays when the buttons are gone.
         if (watch.stream != null && !live && watch.error == null && (shown || player.ended || !state.fullscreen)) Timeline(
             player, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = if (state.fullscreen) 24.dp else 0.dp).padding(bottom = if (state.fullscreen) 24.dp else 0.dp),
-            active = shown || player.ended,
+            active = shown || player.ended, replayed = watch.page?.replayed.orEmpty(),
         ) { touches++ }
         if (loading) CircularProgressIndicator(Modifier.align(Alignment.Center).size(44.dp), color = Color.White, strokeWidth = 3.dp)
     }
@@ -219,14 +222,14 @@ private fun Round(icon: ImageVector, name: String, size: Int, onClick: () -> Uni
 
 /** With [inside], nothing hangs below the picture, and the dot only shows while it is touched. */
 @Composable
-fun Timeline(player: PhonePlayer, modifier: Modifier = Modifier, active: Boolean = true, inside: Boolean = false, onTouch: () -> Unit) {
+fun Timeline(player: PhonePlayer, modifier: Modifier = Modifier, active: Boolean = true, inside: Boolean = false, replayed: List<Float> = emptyList(), onTouch: () -> Unit) {
     var wanted by remember { mutableFloatStateOf(-1f) }
     val touched by rememberUpdatedState(onTouch)
-    val red = MaterialTheme.colorScheme.primary
+    val red = LocalSkin.current?.accentOverVideo ?: MaterialTheme.colorScheme.primary
     Box(modifier) {
         if (wanted >= 0) Text(
             formatDuration((wanted * player.duration / 1000).toLong()),
-            Modifier.align(Alignment.TopCenter).offset(y = (-18).dp).clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(alpha = 0.8f)).padding(horizontal = 6.dp, vertical = 2.dp),
+            Modifier.align(Alignment.TopCenter).offset(y = if (replayed.isEmpty()) (-18).dp else (-50).dp).clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(alpha = 0.8f)).padding(horizontal = 6.dp, vertical = 2.dp),
             color = Color.White, style = MaterialTheme.typography.labelMedium,
         )
         Canvas(Modifier.fillMaxWidth().height(if (inside) 32.dp else 24.dp).pointerInput(player, active) {
@@ -251,6 +254,7 @@ fun Timeline(player: PhonePlayer, modifier: Modifier = Modifier, active: Boolean
             val thick = (if (wanted >= 0) 5.dp else if (active && !inside) 3.dp else 2.dp).toPx()
             val y = size.height - if (inside && wanted >= 0) 9.dp.toPx() else thick / 2
             fun bar(part: Float, color: Color) = drawRect(color, Offset(0f, y - thick / 2), Size(size.width * part, thick))
+            if (wanted >= 0) drawReplayed(replayed, y, 40.dp.toPx())
             bar(1f, Color.White.copy(alpha = 0.3f))
             bar((player.buffered / length).coerceIn(0f, 1f), Color.White.copy(alpha = 0.45f))
             bar(seen, red)
@@ -295,6 +299,8 @@ private fun PlayerSheet(watch: Watch, state: AppState, onClose: () -> Unit) {
                 val offered = watch.stream?.details?.video.orEmpty().map { it.quality }.filter { it > 0 }.distinct().ifEmpty { listOf(1080, 720, 480, 360, 144) }
                 for (quality in offered) Chip("${quality}p", chosen == quality) { state.changeQuality(quality) }
             }
+            Text("Sleep timer: ${state.sleep.state()}", style = MaterialTheme.typography.titleMedium)
+            Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { for (choice in SleepTimer.Choices) Chip(SleepTimer.nameOf(choice), state.sleep.choice == choice) { state.sleep.set(choice) } }
             Text("Louder", style = MaterialTheme.typography.titleMedium)
             Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { for (more in listOf(0, 25, 50, 100, 200)) Chip("${100 + more}%", player.boost == more) { player.boost(more) } }
             Text("Equalizer", style = MaterialTheme.typography.titleMedium)

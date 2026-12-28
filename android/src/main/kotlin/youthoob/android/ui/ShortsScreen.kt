@@ -1,5 +1,6 @@
 package youthoob.android.ui
 
+import youthoob.shared.titleOf
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material.icons.outlined.Download
@@ -125,7 +126,7 @@ private fun Overlay(watch: Watch, state: AppState) {
                 Text(watch.channel, Modifier.weight(1f, fill = false).clickable { state.openChannel(watch.channelId, watch.channel) }.padding(horizontal = 8.dp), color = Color.White, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 SubscribeButton(watch.subscribed, { state.subscribe(watch, it) }, height = 40.dp)
             }
-            Text(watch.title, color = Color.White, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(titleOf(watch.id, watch.title), color = Color.White, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (player.duration > 0) Timeline(player, Modifier.align(Alignment.BottomCenter).fillMaxWidth(), inside = true) {}
     }

@@ -1,5 +1,7 @@
 package youthoob.desktop
 
+import androidx.compose.foundation.layout.PaddingValues
+import youthoob.shared.LocalSkin
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -132,7 +134,8 @@ private fun HistoryRow(history: Screen.VideoList, state: AppState) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val width = cardWidth(maxWidth)
         if (history.videos.isEmpty()) return@BoxWithConstraints Status(history, "Videos you watch will show up here.")
-        LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        val skin = LocalSkin.current != null
+        LazyRow(if (skin) Modifier.reaching(8.dp) else Modifier, row, if (skin) PaddingValues(8.dp) else PaddingValues(), horizontalArrangement = Arrangement.spacedBy(cardGap())) {
             items(history.videos, key = { it.id }) { Box(Modifier.width(width)) { VideoCard(it, state) } }
         }
     }
@@ -140,7 +143,11 @@ private fun HistoryRow(history: Screen.VideoList, state: AppState) {
 }
 
 /** As many cards as fit, at the width they have on youtube.com. */
-private fun cardWidth(space: Dp): Dp = columnsIn(space, 320.dp, 16.dp).let { (space - 16.dp * (it - 1)) / it }
+@Composable
+private fun cardWidth(space: Dp): Dp {
+    val gap = cardGap()
+    return columnsIn(space, 320.dp, gap).let { (space - gap * (it - 1)) / it }
+}
 
 @Composable
 private fun Arrow(icon: ImageVector, name: String, enabled: Boolean, onClick: () -> Unit) = Box(
@@ -176,10 +183,10 @@ private fun Library(page: Screen.You, state: AppState) {
 @Composable
 private fun <T> Grid(all: List<T>, card: @Composable (T) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
     val width = cardWidth(maxWidth)
-    val columns = columnsIn(maxWidth, 320.dp, 16.dp)
+    val columns = columnsIn(maxWidth, 320.dp, cardGap())
     Column {
         all.chunked(columns).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { row.forEach { key(it) { Box(Modifier.width(width)) { card(it) } } } }
+            Row(horizontalArrangement = Arrangement.spacedBy(cardGap())) { row.forEach { key(it) { Box(Modifier.width(width)) { card(it) } } } }
         }
     }
 }

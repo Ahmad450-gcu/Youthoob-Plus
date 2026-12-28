@@ -1,5 +1,8 @@
 package youthoob.desktop
 
+import youthoob.shared.LocalSkin
+import youthoob.shared.skinEdge
+import youthoob.shared.coverBackground
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
@@ -106,7 +109,7 @@ fun ChannelScreen(page: Screen.ChannelPage, state: AppState) {
                 LaunchedEffect(Unit) { if (list.isEmpty && list.error == null) state.loadMore(list) }
                 VideoGrid(
                     list, state, asRows = false, sticky = { ChannelTabs(page, channel, state) },
-                    above = if (page.found == null && (page.tab == ChannelTab.VIDEOS || page.tab == ChannelTab.SHORTS)) ({
+                    above = if (page.found == null && page.tab.hasOrders) ({
                         Box(Modifier.padding(top = 4.dp, bottom = 12.dp)) { Chips(VideoOrder.entries, page.orders[page.tab] ?: VideoOrder.LATEST, { it.title }, start = 8.dp) { state.changeOrder(page, it) } }
                     }) else if (page.found == null && list.filters.isNotEmpty()) ({ SortBy(list.filters.first()) { state.sortTab(page, page.tab, it) } }) else null,
                     header = { ChannelHeader(page, channel, state) },
@@ -199,7 +202,8 @@ private fun Fact(icon: ImageVector, what: String, number: String) {
 private fun ChannelTabs(page: Screen.ChannelPage, channel: Channel, state: AppState) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
-    Column(Modifier.fillMaxWidth().background(colors.background)) {
+    // The page moves under it.
+    Column(Modifier.fillMaxWidth().coverBackground(colors.background)) {
         Aligned {
             Row(Modifier.height(47.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(24.dp), Alignment.CenterVertically) {
                 channel.tabs.keys.forEach { tab ->
@@ -327,7 +331,7 @@ fun SubscribeButton(channelId: String, state: AppState) {
     }
     PillButton(
         "Subscribe", { state.toggleSubscription(channelId) },
-        background = colors.onBackground, content = colors.background,
+        background = LocalSkin.current?.strong ?: colors.onBackground, content = LocalSkin.current?.onStrong ?: colors.background,
     )
 }
 
@@ -342,7 +346,7 @@ fun PillButton(
     icon: (@Composable () -> Unit)? = null,
 ) {
     Row(
-        Modifier.height(height).clip(CircleShape).background(background).then(if (outlined) Modifier.border(1.dp, content.copy(alpha = 0.2f), CircleShape) else Modifier).clickable(onClick = onClick).padding(horizontal = 16.dp),
+        Modifier.height(height).clip(LocalSkin.current?.buttonShape ?: CircleShape).background(background).then(if (background == MaterialTheme.colorScheme.surfaceVariant) Modifier.skinEdge(LocalSkin.current?.buttonShape ?: CircleShape) else Modifier).then(if (outlined) Modifier.border(1.dp, content.copy(alpha = 0.2f), CircleShape) else Modifier).clickable(onClick = onClick).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (icon != null) CompositionLocalProvider(LocalContentColor provides content) { icon() }

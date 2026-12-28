@@ -1,5 +1,10 @@
 package youthoob.desktop
 
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import youthoob.shared.LocalTitles
+import youthoob.shared.TitleBook
+import youthoob.shared.SleepTimer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -116,7 +121,32 @@ class YouTubeFeaturesTest {
         assertEquals("b", state.nextAfter(first)?.id)
         runOnUiThread { state.playNext(first) }
         assertEquals("b", state.playing?.videoId)
-        assertNull(state.nextAfter(state.playing!!))
+        assertNull(state.nextAfter(state.playing!!.apply { page = youthoob.core.VideoPage() }))
+        // Suggestions go on where the user's own queue ends, but not after a playlist.
+        val last = state.playing!!
+        last.page = youthoob.core.VideoPage(related = listOf(summary("z")))
+        assertEquals("z", state.nextAfter(last)?.id)
+        last.goesOn = false
+        assertNull(state.nextAfter(last))
+    }
+
+    @Test
+    fun `each look keeps the color that is picked for it`() = runComposeUiTest {
+        runOnUiThread { state.settings.update { it.copy(layout = LayoutChoice.AURORA) } }
+        setContent { AppTheme(state.settings.current) { SettingsScreen(state) } }
+        onNodeWithContentDescription("Purple").performScrollTo().performClick()
+        assertEquals(mapOf(LayoutChoice.AURORA to 0xA78BFA), state.settings.current.colors)
+        onNodeWithContentDescription("Mix your own color").performClick()
+        onNodeWithContentDescription("Color").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(1 / 3f) }
+        waitForIdle()
+        val mixed = state.settings.current.colors.getValue(LayoutChoice.AURORA)
+        assertTrue(mixed shr 8 and 0xFF > 0xC0 && mixed shr 16 == mixed and 0xFF, "Not green: ${mixed.toString(16)}")
+        runOnUiThread { state.settings.update { it.copy(layout = LayoutChoice.PAPER) } }
+        onNodeWithContentDescription("Blue").performScrollTo().performClick()
+        assertEquals(setOf(LayoutChoice.AURORA, LayoutChoice.PAPER), state.settings.current.colors.keys)
+        onNodeWithContentDescription("The color of this look").performClick()
+        assertEquals(mapOf(LayoutChoice.AURORA to mixed), state.settings.current.colors)
+        assertEquals(Settings().accent, state.settings.current.accent)
     }
 
     @Test
@@ -129,10 +159,64 @@ class YouTubeFeaturesTest {
         onNodeWithText("Save to Watch later").performClick()
         waitUntil { state.toast == "Saved to Watch later" }
         onNodeWithContentDescription("More actions").performClick()
+        onNodeWithText("Report on YouTube").assertExists()
         onNodeWithText("Not interested").performClick()
         waitUntil { "dismiss KEY" in actions.sent }
         assertTrue(home.videos.isEmpty())
         assertTrue("save a true" in actions.sent)
+    }
+
+    @Test
+    fun `the next one in the queue goes before those that wait`() = runComposeUiTest {
+        runOnUiThread { state.addToQueue(summary("a")); state.addToQueue(summary("b")); state.addToQueue(summary("c")); state.addToQueue(summary("d"), next = true) }
+        assertEquals(listOf("a", "d", "b", "c"), state.playing!!.queue.map { it.id })
+        runOnUiThread { state.addToQueue(summary("c"), next = true); state.addToQueue(summary("a"), next = true) }
+        assertEquals(listOf("a", "c", "d", "b"), state.playing!!.queue.map { it.id })
+    }
+
+    @Test
+    fun `a channel that is not recommended leaves Home and can come back`() = runComposeUiTest {
+        val video = summary("a").copy(channel = "Loud", channelId = "UC1", hideChannelKey = "CHANNEL")
+        val home = state.screen as Screen.FeedPage
+        home.videos += listOf(video, summary("b").copy(channel = "Quiet", channelId = "UC2"), summary("c").copy(channel = "Loud", channelId = null))
+        setContent { AppTheme(state.settings.current) { Box(Modifier.width(300.dp)) { VideoCard(video, state) } } }
+        onNodeWithContentDescription("More actions").performClick()
+        onNodeWithText("Don't recommend channel").performClick()
+        waitUntil { "dismiss CHANNEL" in actions.sent }
+        assertEquals(listOf("b"), home.videos.map { it.id })
+        assertEquals(listOf("UC1" to "Loud"), state.hiddenChannels.all)
+        runOnUiThread { state.hiddenChannels.show("UC1") }
+        assertFalse(state.hiddenChannels.has(video))
+    }
+
+    @Test
+    fun `the sleep timer goes off once, and not hours later`() {
+        val timer = SleepTimer()
+        timer.set(10, now = 0)
+        assertEquals("10 min left", timer.state(now = 1_000))
+        assertFalse(timer.isOver(now = 599_000))
+        assertTrue(timer.isOver(now = 600_000))
+        assertFalse(timer.isOver(now = 601_000))
+        timer.set(10, now = 0)
+        assertFalse(timer.isOver(now = 9_000_000))
+        assertNull(timer.choice)
+        timer.set(SleepTimer.VIDEO_END)
+        assertFalse(timer.isOver())
+        assertTrue(timer.endsHere())
+        assertFalse(timer.endsHere())
+    }
+
+    @Test
+    fun `honest titles replace only those that have one`() = runComposeUiTest {
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main)
+        val book = TitleBook(scope, {}) { id -> if (id == "a") "What really happens" else null }
+        setContent {
+            AppTheme(state.settings.current) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalTitles provides book) { androidx.compose.foundation.layout.Row { for (id in listOf("a", "b")) Box(Modifier.width(300.dp)) { VideoCard(summary(id), state) } } }
+            }
+        }
+        waitUntilShown("What really happens")
+        onNodeWithText(summary("b").title).assertExists()
     }
 
     @Test
