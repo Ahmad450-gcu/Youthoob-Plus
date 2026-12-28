@@ -47,6 +47,19 @@ fun main(args: Array<String>) {
                 }.onFailure { println("$id failed after ${millis()} ms: $it") }
             }
         }
+        "said" -> {
+            // Saves what is said in videos, to try the search for sponsors with: said <folder> <file with ids>
+            for (id in File(args[2]).readLines()) if (!File(args[1], "$id.txt").exists()) runCatching {
+                val details = primary.load(id)
+                val language = details.audio.firstOrNull { it.isOriginal }?.language?.substringBefore('-')
+                val automatic = details.subtitles.filter { it.automatic }
+                val spoken = automatic.firstOrNull { it.language.substringBefore('-') == language } ?: automatic.firstOrNull()
+                val track = spoken?.let { auto -> details.subtitles.firstOrNull { !it.automatic && it.language.substringBefore('-') == auto.language.substringBefore('-') } ?: auto } ?: details.subtitles.firstOrNull()
+                if (track != null) File(args[1], "$id.${track.language}.vtt").writeText(primary.subtitleText(track))
+                File(args[1], "$id.txt").writeText(details.loadPage().description)
+                println("$id ${details.subtitles.joinToString { it.language + if (it.automatic) "*" else "" }}")
+            }.onFailure { println("$id failed: $it") }
+        }
         "save" -> {
             val target = java.io.File(args[3])
             var shown = -1
