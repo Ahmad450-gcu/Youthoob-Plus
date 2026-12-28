@@ -1,6 +1,9 @@
 package youthoob.desktop
 
-import youthoob.shared.glassEdge
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.RemoveCircleOutline
+import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
+import youthoob.shared.skinEdge
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -92,16 +95,19 @@ fun VideoMenu(video: VideoSummary, state: AppState, onRemove: (() -> Unit)? = nu
                 open = false
                 action()
             }
-            if (!video.isShort && !video.isLive) entry("Add to queue", Icons.AutoMirrored.Outlined.PlaylistPlay) { state.addToQueue(video) }
+            if (!video.isShort && !video.isLive) {
+                entry("Play next in queue", Icons.AutoMirrored.Outlined.PlaylistPlay) { state.addToQueue(video, next = true) }
+                entry("Play last in queue", Icons.AutoMirrored.Outlined.PlaylistAdd) { state.addToQueue(video) }
+            }
             entry("Save to Watch later", Icons.Outlined.WatchLater) { state.saveForLater(video) }
             entry("Save to playlist", Icons.Outlined.BookmarkBorder) { state.chooseSaving(video.id) }
             if (!video.isLive) entry("Download", Icons.Outlined.Download) { state.downloadLater(video) }
             entry("Share", Icons.Outlined.Share) { state.copyLink(video.id) }
             if (onRemove != null) entry("Remove from this list", Icons.Outlined.Delete, onRemove)
-            if (video.dismissKey != null) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                entry("Not interested", Icons.Outlined.NotInterested) { state.notInterested(video) }
-            }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            if (video.dismissKey != null) entry("Not interested", Icons.Outlined.NotInterested) { state.notInterested(video) }
+            if (video.channel.isNotBlank() && onRemove == null) entry("Don't recommend channel", Icons.Outlined.RemoveCircleOutline) { state.hideChannel(video) }
+            entry("Report on YouTube", Icons.Outlined.Flag) { state.report(video.id) }
         }
     }
 }
@@ -167,7 +173,7 @@ private val TopLeft = object : PopupPositionProvider {
 @Composable
 internal fun Card(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Dialog(onDismissRequest = onClose, properties = DialogProperties()) {
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-        Column(Modifier.background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(12.dp)).glassEdge(RoundedCornerShape(12.dp)).padding(24.dp)) {
+        Column(Modifier.background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(12.dp)).skinEdge(RoundedCornerShape(12.dp)).padding(24.dp)) {
             Text(title, Modifier.padding(bottom = 16.dp), style = MaterialTheme.typography.titleLarge)
             content()
         }

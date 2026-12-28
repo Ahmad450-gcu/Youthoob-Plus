@@ -1,10 +1,13 @@
 package youthoob.desktop
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import youthoob.shared.Skin
 import androidx.compose.foundation.shape.RoundedCornerShape
-import youthoob.shared.glassPanel
-import youthoob.shared.floatingGlass
+import youthoob.shared.skinPanel
+import youthoob.shared.floatingPane
 import youthoob.shared.PageBehind
-import youthoob.shared.LocalGlass
+import youthoob.shared.LocalSkin
 import youthoob.shared.MadeBy
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.withFrameNanos
@@ -106,8 +109,13 @@ fun SideMenu(state: AppState, wide: Boolean, onDrawer: Boolean = false, onMore: 
     val open = (state.screen as? Screen.FeedPage)?.feed
     val shortsShown = !state.settings.current.hideShorts
     if (!wide) {
-        // In Glass it is a pane of its own that ends below the last button.
-        val strip = if (LocalGlass.current == null) Modifier.width(72.dp).fillMaxHeight() else Modifier.padding(start = 12.dp).width(72.dp).glassPanel(28.dp)
+        // In Glass and Paper it is a pane of its own that ends below the last button.
+        val strip = when (LocalSkin.current?.kind) {
+            null, Skin.Kind.CINEMA -> Modifier.width(72.dp).fillMaxHeight()
+            Skin.Kind.AURORA -> Modifier.width(72.dp).fillMaxHeight().besideThePage()
+            Skin.Kind.GLASS -> Modifier.padding(start = 12.dp).width(72.dp).skinPanel(28.dp)
+            Skin.Kind.PAPER -> Modifier.padding(start = 12.dp, top = 12.dp).width(72.dp).skinPanel(28.dp)
+        }
         Column(strip.padding(12.dp), Arrangement.spacedBy(2.dp)) {
             NarrowEntry("Home", if (open == Feed.HOME) Icons.Filled.Home else Feed.HOME.icon, open == Feed.HOME) { state.openFeed(Feed.HOME) }
             if (shortsShown) NarrowEntry("Shorts", ShortsIcon, state.screen is Screen.Shorts) { state.openShorts() }
@@ -121,7 +129,12 @@ fun SideMenu(state: AppState, wide: Boolean, onDrawer: Boolean = false, onMore: 
         }
         return
     }
-    val pane = if (LocalGlass.current == null || onDrawer) Modifier.width(240.dp) else Modifier.padding(start = 12.dp, bottom = 12.dp).width(240.dp).glassPanel(24.dp)
+    val pane = if (onDrawer) Modifier.width(240.dp) else when (LocalSkin.current?.kind) {
+        null, Skin.Kind.CINEMA -> Modifier.width(240.dp)
+        Skin.Kind.AURORA -> Modifier.width(240.dp).besideThePage()
+        Skin.Kind.GLASS -> Modifier.padding(start = 12.dp, bottom = 12.dp).width(240.dp).skinPanel(24.dp)
+        Skin.Kind.PAPER -> Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp).width(240.dp).skinPanel(24.dp)
+    }
     Column(
         pane.fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 24.dp, top = 12.dp, bottom = 12.dp),
     ) {
@@ -213,7 +226,7 @@ fun MenuDrawer(state: AppState, player: PlayerController, behind: PageBehind? = 
 
 @Composable
 private fun DrawerContent(state: AppState, open: () -> Float, ready: () -> Boolean, onClose: () -> Unit, modifier: Modifier, behind: PageBehind? = null) {
-    val glass = LocalGlass.current
+    val skin = LocalSkin.current
     Box(
         modifier.clipToBounds().drawBehind { drawRect(Color.Black, alpha = 0.5f * open()) }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClose),
@@ -225,9 +238,9 @@ private fun DrawerContent(state: AppState, open: () -> Float, ready: () -> Boole
                     // happens before, in place but too faint to see.
                     if (ready()) translationX = (open() - 1) * 240.dp.toPx() else alpha = 0.004f
                 }.width(240.dp).fillMaxHeight()
-                    .then(if (glass == null) Modifier.background(MaterialTheme.colorScheme.background) else Modifier.floatingGlass(glass, behind, RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp))).clickable(remember { MutableInteractionSource() }, indication = null) {},
+                    .then(if (skin == null) Modifier.background(MaterialTheme.colorScheme.background) else Modifier.floatingPane(skin, behind, skin.corner(24.dp).let { RoundedCornerShape(topEnd = it, bottomEnd = it) })).clickable(remember { MutableInteractionSource() }, indication = null) {},
             ) {
-                Row((if (glass == null) Modifier.height(56.dp).padding(horizontal = 16.dp) else Modifier.height(72.dp).padding(horizontal = 24.dp)), verticalAlignment = Alignment.CenterVertically) { MenuAndLogo(state, onClose) }
+                Row((if (skin?.floats != true) Modifier.height(56.dp).padding(horizontal = 16.dp) else Modifier.height(72.dp).padding(horizontal = 24.dp)), verticalAlignment = Alignment.CenterVertically) { MenuAndLogo(state, onClose) }
                 SideMenu(state, wide = true, onDrawer = true)
             }
         }
@@ -264,10 +277,11 @@ private fun WideEntry(title: String, selected: Boolean, onClick: () -> Unit, ico
             .clickableRow(onClick = onClick).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        icon()
+        val color = pageColor(selected)
+        CompositionLocalProvider(LocalContentColor provides color) { icon() }
         Spacer(Modifier.width(24.dp))
         Text(
-            title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            title, color = color, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             fontWeight = if (selected) FontWeight.Medium else null,
         )
     }
@@ -276,9 +290,19 @@ private fun WideEntry(title: String, selected: Boolean, onClick: () -> Unit, ico
 @Composable
 private fun NarrowEntry(title: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
     Box(Modifier.size(48.dp, 40.dp).clip(CircleShape).background(selectedColor(selected)).clickableRow(onClick = onClick), Alignment.Center) {
-        Icon(icon, title)
+        Icon(icon, title, tint = pageColor(selected))
     }
 }
 
 @Composable
-private fun selectedColor(selected: Boolean) = if (selected) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent
+private fun selectedColor(selected: Boolean) = if (selected) LocalSkin.current?.here ?: MaterialTheme.colorScheme.surfaceVariant else Color.Transparent
+
+@Composable
+private fun pageColor(selected: Boolean) = if (selected) LocalSkin.current?.onHere ?: LocalContentColor.current else LocalContentColor.current
+
+/** The menu of the Aurora look, which goes on from the bar at the top. */
+@Composable
+private fun Modifier.besideThePage(): Modifier {
+    val skin = LocalSkin.current ?: return this
+    return background(skin.panel).drawBehind { drawRect(skin.edge, Offset(size.width - 1.dp.toPx(), 0f), Size(1.dp.toPx(), size.height)) }
+}

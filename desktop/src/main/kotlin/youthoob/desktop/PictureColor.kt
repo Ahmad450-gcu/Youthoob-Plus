@@ -31,7 +31,7 @@ class PictureColor {
             light = null
         }
 
-    /** The picture in a few pixels, which shines through the glass around it. */
+    /** The picture in a few pixels, which shines through the glass of its card. */
     var light by mutableStateOf<ImageBitmap?>(null)
         private set
 

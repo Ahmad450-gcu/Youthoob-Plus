@@ -1,6 +1,7 @@
 package youthoob.desktop
 
-import youthoob.shared.LocalGlass
+import youthoob.shared.titleOf
+import youthoob.shared.LocalSkin
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -120,8 +121,8 @@ private fun ShelfRow(shelf: Shelf, state: AppState) {
         }
         Spacer(Modifier.height(16.dp))
         Box {
-            val glass = LocalGlass.current != null
-            LazyRow(Modifier.fillMaxWidth().then(if (glass) Modifier.reaching(8.dp) else Modifier), row, horizontalArrangement = Arrangement.spacedBy(if (glass) 24.dp else 8.dp), contentPadding = if (glass) PaddingValues(8.dp, 0.dp, 16.dp, 8.dp) else PaddingValues(end = 8.dp)) {
+            val skin = LocalSkin.current != null
+            LazyRow(Modifier.fillMaxWidth().then(if (skin) Modifier.reaching(8.dp) else Modifier), row, horizontalArrangement = Arrangement.spacedBy(if (skin) 24.dp else 8.dp), contentPadding = if (skin) PaddingValues(8.dp, 0.dp, 16.dp, 8.dp) else PaddingValues(end = 8.dp)) {
                 items(shelf.entries, key = { it.key }, contentType = { it::class }) { entry ->
                     when (entry) {
                         is VideoSummary -> if (entry.isShort) ShortCard(entry, state, shelf.entries.filterIsInstance<VideoSummary>(), Modifier.width(210.dp)) else SmallCard(entry, state, Modifier.width(210.dp).padding(top = 1.dp))
@@ -167,7 +168,7 @@ private fun TrailerRow(trailer: Trailer, state: AppState) {
     Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 32.dp)) {
         PlainPicture(video, state, Modifier.width(424.dp))
         Column(Modifier.padding(start = 24.dp).weight(1f)) {
-            Text(video.title, Modifier.pointerHoverIcon(PointerIcon.Hand).clickableRow { state.openVideo(video.id, video) }, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(titleOf(video.id, video.title), Modifier.pointerHoverIcon(PointerIcon.Hand).clickableRow { state.openVideo(video.id, video) }, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(listOfNotNull(video.viewCount?.let { "%,d views".format(it) }, video.published).joinToString(" • "), Modifier.padding(vertical = 8.dp), muted, style = MaterialTheme.typography.bodySmall)
             Text(linkedText(trailer.description, state::openLink) {}, style = MaterialTheme.typography.bodyMedium, maxLines = 7, overflow = TextOverflow.Ellipsis)
             Text("Read more", Modifier.padding(top = 8.dp).clickableRow { state.openVideo(video.id, video) }, muted, style = MaterialTheme.typography.titleSmall)
@@ -200,7 +201,7 @@ private fun PostCard(post: Post, state: AppState, modifier: Modifier, short: Boo
                 Row(Modifier.padding(top = 12.dp).fillMaxWidth().border(1.dp, muted.copy(alpha = 0.3f), corner).clip(corner)) {
                     PlainPicture(video, state, Modifier.width(if (short) 110.dp else 246.dp), 0.dp)
                     Column(Modifier.padding(12.dp).weight(1f)) {
-                        Text(video.title, style = small.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(titleOf(video.id, video.title), style = small.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(video.channel, Modifier.padding(top = 4.dp), muted, style = small.bodySmall, maxLines = 1)
                         Text(video.statsLine(), color = muted, style = small.bodySmall, maxLines = 1)
                     }

@@ -1,5 +1,11 @@
 package youthoob.desktop
 
+import youthoob.shared.TitleBook
+import youthoob.shared.SleepTimer
+import youthoob.core.HonestTitles
+import youthoob.core.SkipKind
+import youthoob.shared.lineUp
+import youthoob.shared.HiddenChannels
 import youthoob.shared.DownloadPlaylist
 import youthoob.shared.Download
 import youthoob.shared.Downloads
@@ -231,6 +237,9 @@ val Feed.isPlaylist get() = this == Feed.WATCH_LATER || this == Feed.LIKED
 /** A video that plays in its place in a list. */
 class Preview(val video: VideoSummary, val stream: PlayableStream, val place: VideoPlace)
 
+/** Lists that the user made or chose. Only the others are suggestions. */
+private val OwnFeeds = setOf(Feed.SUBSCRIPTIONS, Feed.HISTORY, Feed.WATCH_LATER, Feed.LIKED)
+
 /** The playlists to save a video in, while the user picks. */
 class SaveChoice(val videoId: String) {
     var playlists by mutableStateOf<List<PlaylistChoice>?>(null)
@@ -321,6 +330,9 @@ class AppState(
 
     /** True when the video takes the full width of the window. */
     var theater by mutableStateOf(false)
+
+    /** Whether the video is as wide as the window. In Cinema that is the usual way, and [theater] is the exception. */
+    val wideVideo get() = theater != (settings.current.layout == LayoutChoice.CINEMA)
 
     var signInCode by mutableStateOf<SignInCode?>(null)
         private set
@@ -449,8 +461,8 @@ class AppState(
     }
 
     /** Sponsor times for the video, or none when nobody has sent any or they cannot be loaded. */
-    suspend fun sponsors(videoId: String): List<Skip> = withContext(Dispatchers.IO) {
-        runCatching { skipSource.sponsors(videoId) }.onFailure { log("Sponsor times failed: $it") }.getOrDefault(emptyList())
+    suspend fun partsToSkip(videoId: String, kinds: Set<SkipKind>): List<Skip> = withContext(Dispatchers.IO) {
+        runCatching { skipSource.parts(videoId, kinds) }.onFailure { log("Sponsor times failed: $it") }.getOrDefault(emptyList())
     }
 
     /** Sponsors found by what is said, for videos where nobody marked them. */
@@ -698,7 +710,8 @@ class AppState(
                 for (attempt in 1..5) {
                     val next = results.next
                     val page = withContext(Dispatchers.IO) { if (next != null) next() else firstPage(results) }
-                    val new = page.videos.filter { known.add(it.id) }
+                    val suggested = results is Screen.FeedPage && results.feed !in OwnFeeds
+                    val new = page.videos.filter { known.add(it.id) && !(suggested && hiddenChannels.has(it)) }
                     val newChannels = page.channels.filter { known.add(it.id) }
                     val newPlaylists = page.playlists.filter { known.add(it.id) }
                     results.videos += new
@@ -728,6 +741,19 @@ class AppState(
         }
     }
 
+    val sleep = SleepTimer()
+    val titles = TitleBook(scope, log) { HonestTitles().of(it) }
+
+    /** While this is on, nothing that is watched goes into the history of the account. It ends with the app. */
+    var incognito by mutableStateOf(false)
+        private set
+
+    fun switchIncognito() {
+        incognito = !incognito
+        toast = if (incognito) "You're incognito. What you watch is not added to your history." else "Incognito is off"
+    }
+
+    val hiddenChannels = HiddenChannels(File(channelFile.absoluteFile.parentFile, "hidden channels.json"))
     private val book = ChannelBook(channelFile, scope, source::cardDetails, { source.isRefused }, log)
 
     /** Asks for the picture of the channel, unless it is known. Call it for videos on screen only. */
@@ -833,8 +859,8 @@ class AppState(
         if (screen !is Screen.You) history.add(Screen.You())
     }
 
-    /** Lines [video] up after the one that is playing. Starts it in the corner when nothing is. */
-    fun addToQueue(video: VideoSummary) {
+    /** Lines [video] up as the last one, or right after the one that is playing. Starts it in the corner when nothing is. */
+    fun addToQueue(video: VideoSummary, next: Boolean = false) {
         val now = playing?.takeIf { !it.isShort }
         if (now == null) {
             if (screen is Screen.Shorts) back()
@@ -844,9 +870,9 @@ class AppState(
         } else {
             val details = now.stream?.details
             val current = now.summary ?: VideoSummary(now.videoId, details?.title.orEmpty(), details?.channel.orEmpty(), details?.durationSeconds ?: 0, isLive = false, isShort = false)
-            now.queue = now.queue.ifEmpty { listOf(current) }.filter { it.id != video.id || it.id == now.videoId } + listOf(video).filter { it.id != now.videoId }
+            now.queue = now.queue.ifEmpty { listOf(current) }.lineUp(video, now.videoId, next)
         }
-        toast = "Added to queue"
+        toast = if (next) "Plays next" else "Added to queue"
     }
 
     fun removeFromQueue(watch: Screen.Watch, video: VideoSummary) {
@@ -880,6 +906,18 @@ class AppState(
         history.filterIsInstance<Screen.VideoList>().forEach { list -> list.videos.removeAll { it.id == video.id } }
         edit("Got it. Home will show fewer videos like this.") { actions.notInterested(key) }
     }
+
+    /** Takes everything of the video's channel out of the suggestions, and tells YouTube where it lets us. */
+    fun hideChannel(video: VideoSummary) {
+        hiddenChannels.hide(video)
+        history.filterIsInstance<Screen.FeedPage>().filter { it.feed !in OwnFeeds }.forEach { list -> list.videos.removeAll(hiddenChannels::has) }
+        toast = "${video.channel} will not be suggested anymore. You can undo this in Settings."
+        val key = video.hideChannelKey ?: return
+        scope.launch(Dispatchers.IO) { runCatching { actions.notInterested(key) }.onFailure { log("Hiding a channel on YouTube failed: $it") } }
+    }
+
+    /** Reports are made on YouTube's own page, where the user can choose the reason. */
+    fun report(videoId: String) = openInBrowser("https://www.youtube.com/watch?v=$videoId")
 
     fun chooseSaving(videoId: String) {
         if (!signedIn) return openSignIn()
@@ -1084,7 +1122,7 @@ class AppState(
         if (watch.isShort) return null
         if (watch.queue.isNotEmpty()) return watch.queue.getOrNull(watch.queue.indexOfFirst { it.id == watch.videoId } + 1)
         val seen = history.filterIsInstance<Screen.Watch>().mapTo(HashSet()) { it.videoId } + watch.videoId
-        return watch.page.related.firstOrNull { it.id !in seen && !it.isLive && !it.isShort }
+        return watch.page.related.firstOrNull { !hiddenChannels.has(it) && it.id !in seen && !it.isLive && !it.isShort }
     }
 
     fun playNext(watch: Screen.Watch) {
@@ -1414,6 +1452,8 @@ class AppState(
     /** Reports what is watched until the video closes. Does nothing while signed out or switched off. */
     suspend fun reportWatching(watch: Screen.Watch, player: PlayerController) {
         val tracker = WatchTracker(watch.videoId, watchReporter, reports, log)
+        // What was opened incognito stays out of the history, also when incognito ends before the video does.
+        var hidden = false
         try {
             while (true) {
                 delay(1_000)
@@ -1422,7 +1462,12 @@ class AppState(
                     watch.position = if (now.ended || now.duration - now.position < 5) 0.0 else now.position
                 }
                 val playing = !now.paused && !now.waiting && !now.ended && player.playingId == watch.videoId
-                if (signedIn && settings.current.reportWatching) {
+                if (incognito) hidden = true
+                if (sleep.isOver() && !now.paused) {
+                    player.togglePause()
+                    toast = "Sleep timer: the video is paused"
+                }
+                if (signedIn && settings.current.reportWatching && !hidden) {
                     tracker.update(now.position, now.speed, playing)
                 } else {
                     tracker.stop()

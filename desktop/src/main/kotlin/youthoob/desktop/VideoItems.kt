@@ -1,7 +1,8 @@
 package youthoob.desktop
 
+import youthoob.shared.titleOf
 import youthoob.shared.drawPane
-import youthoob.shared.LocalGlass
+import youthoob.shared.LocalSkin
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.border
@@ -118,7 +119,7 @@ fun VideoCard(listed: VideoSummary, state: AppState, onRemove: (() -> Unit)? = n
     val video = state.complete(listed)
     val simple = state.settings.current.layout == LayoutChoice.SIMPLE
     val color = remember(video.id) { PictureColor() }
-    Column(Modifier.padding(bottom = if (simple || LocalGlass.current != null) 24.dp else 36.dp).videoLink(video, state, color)) {
+    Column(Modifier.padding(bottom = if (simple || LocalSkin.current != null) 24.dp else 36.dp).videoLink(video, state, color)) {
         Thumbnail(video, state, Modifier.fillMaxWidth(), color = color)
         Spacer(Modifier.height(if (simple) 8.dp else 12.dp))
         Row {
@@ -138,7 +139,7 @@ fun VideoCard(listed: VideoSummary, state: AppState, onRemove: (() -> Unit)? = n
 @Composable
 private fun CardText(video: VideoSummary, state: AppState, color: PictureColor) {
     val style = MaterialTheme.typography.bodyMedium
-    Text(video.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Text(titleOf(video.id, video.title), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
     Spacer(Modifier.height(2.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (video.channel.isNotEmpty()) {
@@ -168,7 +169,7 @@ private fun Numbers(video: VideoSummary, color: PictureColor, style: TextStyle) 
 @Composable
 private fun SmallText(video: VideoSummary, state: AppState, color: PictureColor, lines: Int = 2, title: TextStyle = MaterialTheme.typography.titleSmall) {
     val small = MaterialTheme.typography.bodySmall
-    Text(video.title, color = MaterialTheme.colorScheme.onSurface, style = title, maxLines = lines, overflow = TextOverflow.Ellipsis)
+    Text(titleOf(video.id, video.title), color = MaterialTheme.colorScheme.onSurface, style = title, maxLines = lines, overflow = TextOverflow.Ellipsis)
     Spacer(Modifier.height(3.dp))
     if (video.channel.isNotEmpty()) Row(Modifier.padding(bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) { ChannelName(video, state, color, small, Modifier.weight(1f, fill = false)) }
     Row(verticalAlignment = Alignment.CenterVertically) { Numbers(video, color, small) }
@@ -236,7 +237,7 @@ fun ShortCard(video: VideoSummary, state: AppState, others: List<VideoSummary>, 
         )
         Row(Modifier.padding(top = 8.dp)) {
             Column(Modifier.weight(1f)) {
-                Text(video.title, Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(titleOf(video.id, video.title), Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val about = video.viewCount?.let(::formatViews) ?: video.channel
                 Text(about, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -274,7 +275,7 @@ fun ShortsShelf(shorts: List<VideoSummary>, state: AppState, cardWidth: Dp = 200
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(if (cardWidth < 150.dp && LocalGlass.current == null) 8.dp else cardGap())) {
+            Row(horizontalArrangement = Arrangement.spacedBy(if (cardWidth < 150.dp && LocalSkin.current == null) 8.dp else cardGap())) {
                 shorts.take(fitting).forEach { key(it.id) { ShortCard(it, state, shorts, Modifier.weight(1f)) } }
                 repeat(fitting - shorts.size) { Spacer(Modifier.weight(1f)) }
             }
@@ -286,8 +287,8 @@ fun ShortsShelf(shorts: List<VideoSummary>, state: AppState, cardWidth: Dp = 200
 @Composable
 fun LoadingCard() {
     val grey = MaterialTheme.colorScheme.surfaceVariant
-    val glass = LocalGlass.current
-    Column(if (glass == null) Modifier.padding(bottom = 36.dp) else Modifier.padding(bottom = 24.dp).drawPane(glass, 20.dp, PaneEdge)) {
+    val skin = LocalSkin.current
+    Column(if (skin == null) Modifier.padding(bottom = 36.dp) else Modifier.padding(bottom = 24.dp).drawPane(skin, skin.corner(20.dp), PaneEdge)) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(grey, RoundedCornerShape(12.dp)))
         Row(Modifier.padding(top = 12.dp)) {
             Box(Modifier.size(36.dp).background(grey, CircleShape))
@@ -326,7 +327,7 @@ fun SearchResult(listed: VideoSummary, state: AppState, thumbnailWidth: Dp? = nu
         Thumbnail(video, state, if (thumbnailWidth != null) Modifier.width(thumbnailWidth) else Modifier.share(0.46f, 500.dp), color = color)
         Spacer(Modifier.width(16.dp))
         Column(if (thumbnailWidth != null) Modifier.weight(1f).widthIn(max = 600.dp) else Modifier.weight(1f)) {
-            Text(video.title, style = MaterialTheme.typography.bodyLarge, fontSize = 18.sp, lineHeight = 26.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(titleOf(video.id, video.title), style = MaterialTheme.typography.bodyLarge, fontSize = 18.sp, lineHeight = 26.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (thumbnailWidth != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ChannelName(video, state, color, small)
@@ -500,10 +501,10 @@ private fun Modifier.highlight(pointer: MutableInteractionSource, color: Picture
             }
         }
     }
-    val glass = LocalGlass.current
-    if (glass != null && pane != null) {
-        LaunchedEffect(color.picture, glass) { if (color.light == null && color.picture != null) withContext(Dispatchers.Default) { color.findLight() } }
-        return hovers(pointer).drawPane(glass, 12.dp + pane, pane, { color.light }) { color.strength.value }
+    val skin = LocalSkin.current
+    if (skin != null && pane != null) {
+        LaunchedEffect(color.picture, skin) { if (color.light == null && color.picture != null) withContext(Dispatchers.Default) { color.findLight() } }
+        return hovers(pointer).drawPane(skin, skin.corner(12.dp + pane), pane, { color.light }) { color.strength.value }
     }
     return hovers(pointer).drawBehind {
         val strength = color.strength.value
@@ -517,7 +518,7 @@ private fun Modifier.highlight(pointer: MutableInteractionSource, color: Picture
     }
 }
 
-/** How far the glass around a video reaches beyond it. */
+/** How far the pane around a video reaches beyond it. */
 private val PaneEdge = 8.dp
 
 private val HighlightEasing = CubicBezierEasing(0.05f, 0f, 0f, 1f)
@@ -597,7 +598,7 @@ private class PlaceHolder {
 
 @Composable
 private fun VideoText(video: VideoSummary, state: AppState, color: PictureColor, titleStyle: TextStyle = MaterialTheme.typography.titleSmall, textStyle: TextStyle = MaterialTheme.typography.bodySmall) {
-    Text(video.title, color = MaterialTheme.colorScheme.onSurface, style = titleStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Text(titleOf(video.id, video.title), color = MaterialTheme.colorScheme.onSurface, style = titleStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
     Spacer(Modifier.height(4.dp))
     if (video.channel.isNotEmpty()) {
         TintedText(video.channel, color, textStyle, Modifier.channelLink(video.channelId, state))

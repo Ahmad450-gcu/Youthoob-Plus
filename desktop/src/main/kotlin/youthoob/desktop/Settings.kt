@@ -1,5 +1,9 @@
 package youthoob.desktop
 
+import youthoob.core.SkipKind
+import youthoob.shared.PictureSize
+import youthoob.shared.TextSize
+import youthoob.shared.MovingLights
 import youthoob.shared.GlassEffects
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +23,12 @@ enum class LayoutChoice(val label: String) {
     YOUTUBE("YouTube style"),
     SIMPLE("Youthoob+ style"),
     GLASS("Glass"),
+    AURORA("Aurora"),
+    PAPER("Paper"),
+    CINEMA("Cinema");
+
+    /** Paper is always bright, and Aurora and Cinema are always dark. */
+    val hasThemes get() = this == YOUTUBE || this == SIMPLE || this == GLASS
 }
 
 data class Settings(
@@ -26,6 +36,12 @@ data class Settings(
     val theme: ThemeChoice = ThemeChoice.DARK,
     /** Only matters in the Glass look. */
     val glassEffects: GlassEffects = GlassEffects.AUTO,
+    /** Only matters in the Aurora look. */
+    val movingLights: MovingLights = MovingLights.AUTO,
+    /** Only matters in the Paper look. */
+    val textSize: TextSize = TextSize.NORMAL,
+    /** Only matters in the Cinema look. */
+    val pictureSize: PictureSize = PictureSize.LARGE,
     /** Accent color as 0xRRGGBB. */
     val accent: Int = 0xFF0033,
     val quality: Int = 1080,
@@ -39,6 +55,11 @@ data class Settings(
     /** Keeps a video playing in the corner after leaving its page. */
     val miniPlayer: Boolean = true,
     val skipSponsors: Boolean = true,
+    val skipIntros: Boolean = true,
+    /** Requests to like and to subscribe. */
+    val skipReminders: Boolean = true,
+    /** Shows titles that viewers wrote, where there are any. */
+    val honestTitles: Boolean = false,
     /** Asks Return YouTube Dislike about each opened video. */
     val showDislikes: Boolean = true,
     val sound: Sound = Sound(),
@@ -52,7 +73,9 @@ data class Settings(
     val keepRunning: Boolean = false,
     /** Gets a new version of the backup tool once a day, when there is one. */
     val updateBackup: Boolean = true,
-)
+) {
+    val skips get() = setOfNotNull(SkipKind.SPONSOR.takeIf { skipSponsors }, SkipKind.INTRO.takeIf { skipIntros }, SkipKind.REMINDER.takeIf { skipReminders })
+}
 
 /** Keeps settings in a small text file and saves every change. */
 class SettingsStore(private val file: File) {
@@ -65,6 +88,9 @@ class SettingsStore(private val file: File) {
             setProperty("layout", current.layout.name)
             setProperty("theme", current.theme.name)
             setProperty("glassEffects", current.glassEffects.name)
+            setProperty("movingLights", current.movingLights.name)
+            setProperty("textSize", current.textSize.name)
+            setProperty("pictureSize", current.pictureSize.name)
             setProperty("accent", current.accent.toString(16))
             setProperty("quality", current.quality.toString())
             setProperty("hideShorts", current.hideShorts.toString())
@@ -75,6 +101,9 @@ class SettingsStore(private val file: File) {
             setProperty("miniPlayer", current.miniPlayer.toString())
             setProperty("hoverPreviews", current.hoverPreviews.toString())
             setProperty("skipSponsors", current.skipSponsors.toString())
+            setProperty("skipIntros", current.skipIntros.toString())
+            setProperty("skipReminders", current.skipReminders.toString())
+            setProperty("honestTitles", current.honestTitles.toString())
             setProperty("boost", current.sound.boost.toString())
             setProperty("equalizer", current.sound.bands.joinToString(","))
             setProperty("skipSilence", current.sound.skipSilence.toString())
@@ -97,6 +126,9 @@ class SettingsStore(private val file: File) {
             layout = LayoutChoice.entries.find { it.name == values.getProperty("layout") } ?: default.layout,
             theme = ThemeChoice.entries.find { it.name == values.getProperty("theme") } ?: default.theme,
             glassEffects = GlassEffects.entries.find { it.name == values.getProperty("glassEffects") } ?: default.glassEffects,
+            movingLights = MovingLights.entries.find { it.name == values.getProperty("movingLights") } ?: default.movingLights,
+            textSize = TextSize.entries.find { it.name == values.getProperty("textSize") } ?: default.textSize,
+            pictureSize = PictureSize.entries.find { it.name == values.getProperty("pictureSize") } ?: default.pictureSize,
             accent = values.getProperty("accent")?.toIntOrNull(16) ?: default.accent,
             quality = values.getProperty("quality")?.toIntOrNull() ?: default.quality,
             hideShorts = values.getProperty("hideShorts")?.toBooleanStrictOrNull() ?: default.hideShorts,
@@ -108,6 +140,9 @@ class SettingsStore(private val file: File) {
             miniPlayer = flag("miniPlayer", default.miniPlayer),
             hoverPreviews = flag("hoverPreviews", default.hoverPreviews),
             skipSponsors = flag("skipSponsors", default.skipSponsors),
+            skipIntros = flag("skipIntros", default.skipIntros),
+            skipReminders = flag("skipReminders", default.skipReminders),
+            honestTitles = flag("honestTitles", false),
             sound = Sound(
                 boost = values.getProperty("boost")?.toIntOrNull()?.coerceIn(100, Boosts.last()) ?: 100,
                 bands = bandsFrom(values.getProperty("equalizer")),

@@ -1,7 +1,7 @@
 package youthoob.desktop
 
-import youthoob.shared.glassPanel
-import youthoob.shared.LocalGlass
+import youthoob.shared.skinPanel
+import youthoob.shared.LocalSkin
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -94,7 +94,7 @@ private fun PanelButton(icon: ImageVector, name: String, on: Boolean, onClick: (
 @Composable
 internal fun OpenPanel(watch: Screen.Watch, state: AppState, player: PlayerController, modifier: Modifier) {
     val seek = { time: Long -> player.seekTo(time.toDouble()) }
-    val frame = if (LocalGlass.current != null) modifier.glassPanel(12.dp).clip(PanelShape) else modifier.clip(PanelShape).background(panelColor())
+    val frame = if (LocalSkin.current != null) modifier.skinPanel(12.dp).clip(PanelShape) else modifier.clip(PanelShape).background(panelColor())
     val transcript = watch.transcript
     when {
         transcript != null -> key(transcript) { TranscriptPanel(transcript, watch, state, player, frame) }

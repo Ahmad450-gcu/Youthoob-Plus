@@ -1,11 +1,18 @@
 package youthoob.desktop
 
-import youthoob.shared.glassPanel
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.TextButton
+import youthoob.shared.PictureSize
+import youthoob.shared.TextSize
+import youthoob.shared.MovingLights
+import youthoob.shared.chipText
+import youthoob.shared.chip
+import youthoob.shared.skinPanel
 import youthoob.shared.LookTile
 import youthoob.shared.GlassEffects
 import youthoob.shared.fadesAtEnds
-import youthoob.shared.glassEdge
-import youthoob.shared.LocalGlass
+import youthoob.shared.skinEdge
+import youthoob.shared.LocalSkin
 import youthoob.shared.MadeBy
 import youthoob.shared.AppUpdates
 import androidx.compose.ui.layout.layout
@@ -164,20 +171,19 @@ fun <T> Chips(options: List<T>, selected: T?, name: (T) -> String, start: Dp = 2
     val colors = MaterialTheme.colorScheme
     val row = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    val glass = LocalGlass.current
-    val shape = if (glass == null) RoundedCornerShape(8.dp) else CircleShape
+    val skin = LocalSkin.current
     Box(Modifier.fillMaxWidth()) {
         LazyRow(
-            Modifier.fillMaxWidth().then(if (glass == null) Modifier else Modifier.fadesAtEnds({ row.canScrollBackward }, { row.canScrollForward }, 80.dp)), row, contentPadding = PaddingValues(horizontal = start, vertical = 12.dp),
+            Modifier.fillMaxWidth().then(if (skin == null) Modifier else Modifier.fadesAtEnds({ row.canScrollBackward }, { row.canScrollForward }, 80.dp)), row, contentPadding = PaddingValues(horizontal = start, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(options) { option ->
                 val on = option == selected
                 Text(
                     name(option),
-                    Modifier.clip(shape).background(if (on) colors.onBackground else colors.surfaceVariant).glassEdge(shape)
+                    Modifier.chip(on, colors.surfaceVariant, colors.onBackground)
                         .clickableRow { onPick(option) }.height(32.dp).padding(horizontal = 12.dp).wrapContentHeight(),
-                    color = if (on) colors.background else colors.onBackground,
+                    color = chipText(on, colors.onBackground, colors.background),
                     style = MaterialTheme.typography.labelLarge,
                 )
             }
@@ -185,7 +191,7 @@ fun <T> Chips(options: List<T>, selected: T?, name: (T) -> String, start: Dp = 2
         /** The arrow at an end that has more buttons, on a background that they fade into. */
         @Composable
         fun arrow(name: String, icon: ImageVector, end: Alignment, fade: List<Color>, by: Int) = Box(
-            Modifier.align(end).width(64.dp).height(56.dp).then(if (glass == null) Modifier.background(Brush.horizontalGradient(fade)) else Modifier), end,
+            Modifier.align(end).width(64.dp).height(56.dp).then(if (skin == null) Modifier.background(Brush.horizontalGradient(fade)) else Modifier), end,
         ) {
             IconButton({ scope.launch { row.animateScrollBy(by * row.layoutInfo.viewportSize.width * 0.6f) } }, Modifier.size(40.dp)) { Icon(icon, name) }
         }
@@ -227,7 +233,9 @@ fun VideoGrid(
     // Shorts between other videos get a row of their own, as on YouTube. A list with an order of its own keeps it.
     val grouped = !simple && !onlyShorts && row == null && !mixed
     val shorts = remember(shown, grouped, shelf.size, hideShorts) { if (grouped) (shown.filter { it.isShort } + if (hideShorts) emptyList() else shelf).distinctBy { it.id } else emptyList() }
-    val videos = remember(shown, grouped) { if (grouped) shown.filter { !it.isShort } else shown }
+    val cinemaHome = inCinema() && (list as? Screen.FeedPage)?.feed == Feed.HOME
+    val poster = if (cinemaHome) shown.firstOrNull { !it.isShort } else null
+    val videos = remember(shown, grouped, poster?.id) { shown.filter { (!grouped || !it.isShort) && it.id != poster?.id } }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val smallLists = tab != null && list.playlists.isNotEmpty() && tab.tab == ChannelTab.PLAYLISTS
         val shortsTab = tab?.tab == ChannelTab.SHORTS
@@ -237,7 +245,7 @@ fun VideoGrid(
         val place = channelPlace(maxWidth)
         val left = if (tab != null) place.start + (if (shortsTab) 16.dp else 0.dp) else 24.dp
         val space = if (tab == null) maxWidth - 48.dp - scrollbar else if (smallLists || mixed) place.width else if (shortsTab) place.width - 32.dp else place.width - 16.dp
-        val cardWidth = if (onlyShorts) 195.dp else if (smallLists) 200.dp else if (simple) 270.dp else 300.dp
+        val cardWidth = if (onlyShorts) 195.dp else if (smallLists) 200.dp else if (simple) 270.dp else if (cinemaHome) state.settings.current.pictureSize.cardWidth() else 300.dp
         val rows = (asRows && list.playlists.isEmpty() && !onlyShorts) || mixed
         val columns = if (rows) 1 else columnsIn(space, cardWidth, gap)
         // youtube.com shows two rows of videos before the Shorts, and one to people it does not know.
@@ -246,10 +254,17 @@ fun VideoGrid(
         val cards = !rows && !simple && !onlyShorts && list.playlists.isEmpty()
         LazyVerticalGrid(
             GridCells.Fixed(columns), Modifier.fillMaxSize(), list.scroll,
-            contentPadding = PaddingValues(left, if (tab != null) 0.dp else if (cards && header == null) 24.dp else 8.dp, maxWidth - left - space, 8.dp),
+            contentPadding = PaddingValues(left, if (tab != null) 0.dp else if (poster != null) 0.dp else if (cards && header == null) 24.dp else 8.dp, maxWidth - left - space, 8.dp),
             horizontalArrangement = Arrangement.spacedBy(gap),
             verticalArrangement = Arrangement.spacedBy(if (tab != null || cards) 0.dp else if (rows) rowGap + (cardGap() - 16.dp) else if (simple) 8.dp else 16.dp),
         ) {
+            if (poster != null) item(key = "poster", span = { GridItemSpan(maxLineSpan) }) {
+                val right = maxWidth - left - space
+                Column {
+                    Box(Modifier.wider(left, right)) { Poster(poster, state) }
+                    Text("For you", Modifier.padding(top = 10.dp, bottom = 14.dp), style = MaterialTheme.typography.titleLarge)
+                }
+            }
             if (header != null) item(key = "header", span = { GridItemSpan(maxLineSpan) }) { if (tab == null) header() else Box(Modifier.wider(left, maxWidth - left - space)) { header() } }
             if (sticky != null) stickyHeader(key = "sticky") { Box(Modifier.wider(left, maxWidth - left - space)) { sticky() } }
             if (tab != null) item(key = "above", span = { GridItemSpan(maxLineSpan) }) { if (above != null) above() else Spacer(Modifier.height(18.dp)) }
@@ -372,25 +387,24 @@ fun SettingsScreen(state: AppState, updates: AppUpdates? = null) {
             val accent = accentColor(settings.accent)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LayoutChoice.entries.forEach { layout ->
-                    val glass = if (layout == LayoutChoice.GLASS) glassOf(settings.copy(layout = layout)) else null
+                    val skin = skinOf(settings.copy(layout = layout))
                     LookTile(
-                        layout.label, settings.layout == layout, if (layout == LayoutChoice.SIMPLE) Color(0xFF1B1B1B) else Color(0xFF0F0F0F), glass?.ink ?: Color.White, accent, glass, Modifier.width(150.dp),
+                        layout.label, settings.layout == layout, if (layout == LayoutChoice.SIMPLE) Color(0xFF1B1B1B) else Color(0xFF0F0F0F), skin?.ink ?: Color.White, accent, skin, Modifier.width(150.dp),
                     ) { store.update { it.copy(layout = layout) } }
                 }
             }
-            if (settings.layout == LayoutChoice.GLASS) {
-                Text("Glass effects", style = MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GlassEffects.entries.forEach { effects ->
-                        FilterChip(settings.glassEffects == effects, { store.update { it.copy(glassEffects = effects) } }, { Text(effects.title) })
-                    }
-                }
-                Text(settings.glassEffects.about, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            when (settings.layout) {
+                LayoutChoice.YOUTUBE, LayoutChoice.SIMPLE -> Unit
+                LayoutChoice.GLASS -> LookOption("Glass effects", GlassEffects.entries, settings.glassEffects, { it.title }, settings.glassEffects.about) { chosen -> store.update { it.copy(glassEffects = chosen) } }
+                LayoutChoice.AURORA -> LookOption("Moving lights", MovingLights.entries, settings.movingLights, { it.title }, settings.movingLights.about) { chosen -> store.update { it.copy(movingLights = chosen) } }
+                LayoutChoice.PAPER -> LookOption("Text size", TextSize.entries, settings.textSize, { it.title }, "Changes every page") { chosen -> store.update { it.copy(textSize = chosen) } }
+                LayoutChoice.CINEMA -> LookOption("Picture size", PictureSize.entries, settings.pictureSize, { it.title }, "How large the pictures are on Home") { chosen -> store.update { it.copy(pictureSize = chosen) } }
             }
         }
 
         SettingsPart("Theme") {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!settings.layout.hasThemes) Text("${settings.layout.label} is always ${if (settings.layout == LayoutChoice.PAPER) "bright" else "dark"}. The other looks keep the theme you chose for them.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ThemeChoice.entries.forEach { theme ->
                     FilterChip(settings.theme == theme, { store.update { it.copy(theme = theme) } }, { Text(theme.label) })
                 }
@@ -404,11 +418,13 @@ fun SettingsScreen(state: AppState, updates: AppUpdates? = null) {
         SettingsPart("Accent color") {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 AccentColors.forEach { (name, rgb) ->
-                    val color = accentColor(rgb)
+                    // The first one is the color that the look brings.
+                    val own = LocalSkin.current?.ownAccent?.takeIf { rgb == Settings().accent }
+                    val color = own ?: accentColor(rgb)
                     Box(
                         Modifier.size(40.dp).clip(CircleShape).background(color)
                             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                            .clickable(onClickLabel = name) { store.update { it.copy(accent = rgb) } },
+                            .clickable(onClickLabel = if (own != null) "The color of this look" else name) { store.update { it.copy(accent = rgb) } },
                         Alignment.Center,
                     ) {
                         if (settings.accent == rgb) Icon(Icons.Default.Check, "$name, selected", tint = Color.Black)
@@ -432,6 +448,13 @@ fun SettingsScreen(state: AppState, updates: AppUpdates? = null) {
         SettingsPart("Playing") {
             SwitchRow("Skip sponsors", "Jumps over paid promotion inside videos. Uses times that viewers sent to SponsorBlock, or finds sponsors by what is said.", settings.skipSponsors) { on ->
                 store.update { it.copy(skipSponsors = on) }
+            }
+            SwitchRow("Skip intros", "Jumps over opening titles that viewers marked in SponsorBlock.", settings.skipIntros) { on -> store.update { it.copy(skipIntros = on) } }
+            SwitchRow("Skip reminders", "Jumps over requests to like and subscribe that viewers marked in SponsorBlock.", settings.skipReminders) { on ->
+                store.update { it.copy(skipReminders = on) }
+            }
+            SwitchRow("Honest titles", "Replaces titles that promise too much with ones that viewers wrote for the free project DeArrow (dearrow.ajay.app). Not every video has one.", settings.honestTitles) { on ->
+                store.update { it.copy(honestTitles = on) }
             }
             SwitchRow(
                 "Show dislikes", "Estimates from the free project Return YouTube Dislike (returnyoutubedislike.com). It is told which video you open, but nothing about your account.",
@@ -464,6 +487,12 @@ fun SettingsScreen(state: AppState, updates: AppUpdates? = null) {
             SwitchRow("Hide Shorts", "Removes Shorts from feeds, search results, and related videos.", settings.hideShorts) { on ->
                 store.update { it.copy(hideShorts = on) }
             }
+            val hidden = state.hiddenChannels.all
+            if (hidden.isNotEmpty()) Text("Channels you hid from Home and suggestions", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyLarge)
+            for ((id, name) in hidden) Row(Modifier.widthIn(max = 420.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                TextButton({ state.hiddenChannels.show(id) }) { Text("Show again") }
+            }
         }
 
         if (updates != null) {
@@ -471,6 +500,14 @@ fun SettingsScreen(state: AppState, updates: AppUpdates? = null) {
         }
         MadeBy()
     }
+}
+
+/** A choice that only one of the looks has. */
+@Composable
+private fun <T> LookOption(title: String, options: List<T>, chosen: T, name: (T) -> String, about: String, onPick: (T) -> Unit) {
+    Text(title, style = MaterialTheme.typography.titleSmall)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { options.forEach { option -> FilterChip(option == chosen, { onPick(option) }, { Text(name(option)) }) } }
+    Text(about, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable
@@ -489,13 +526,13 @@ private fun SectionTitle(text: String) {
     Text(text, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium)
 }
 
-/** Settings that belong together. Each part is a pane in Glass, and just goes on below the last one otherwise. */
+/** Settings that belong together. Each part is a pane in the other looks, and just goes on below the last one otherwise. */
 @Composable
 private fun SettingsPart(title: String, content: @Composable () -> Unit) {
-    if (LocalGlass.current == null) {
+    if (LocalSkin.current == null) {
         SectionTitle(title)
         content()
-    } else Column(Modifier.fillMaxWidth().glassPanel().padding(start = 20.dp, end = 20.dp, bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
+    } else Column(Modifier.fillMaxWidth().skinPanel().padding(start = 20.dp, end = 20.dp, bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
         SectionTitle(title)
         content()
     }

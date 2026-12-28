@@ -1,7 +1,7 @@
 package youthoob.desktop
 
 import androidx.compose.foundation.layout.PaddingValues
-import youthoob.shared.LocalGlass
+import youthoob.shared.LocalSkin
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -134,8 +134,8 @@ private fun HistoryRow(history: Screen.VideoList, state: AppState) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val width = cardWidth(maxWidth)
         if (history.videos.isEmpty()) return@BoxWithConstraints Status(history, "Videos you watch will show up here.")
-        val glass = LocalGlass.current != null
-        LazyRow(if (glass) Modifier.reaching(8.dp) else Modifier, row, if (glass) PaddingValues(8.dp) else PaddingValues(), horizontalArrangement = Arrangement.spacedBy(cardGap())) {
+        val skin = LocalSkin.current != null
+        LazyRow(if (skin) Modifier.reaching(8.dp) else Modifier, row, if (skin) PaddingValues(8.dp) else PaddingValues(), horizontalArrangement = Arrangement.spacedBy(cardGap())) {
             items(history.videos, key = { it.id }) { Box(Modifier.width(width)) { VideoCard(it, state) } }
         }
     }
