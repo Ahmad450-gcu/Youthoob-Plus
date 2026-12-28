@@ -2,6 +2,7 @@ package youthoob.android.ui
 
 import youthoob.shared.glassPanel
 import youthoob.shared.glassEdge
+import youthoob.shared.Glass
 import youthoob.shared.LocalGlass
 import youthoob.android.PreviewChoice
 import youthoob.android.Preview
@@ -174,7 +175,7 @@ fun VideoCard(video: VideoSummary, state: AppState, onOpen: () -> Unit = { state
             // The colors of the picture shine through at the bottom. It is loaded so small that stretching it makes it soft.
             val context = LocalContext.current
             val glow = remember(video.id) { ImageRequest.Builder(context).data("https://i.ytimg.com/vi/${video.id}/mqdefault.jpg").size(8, 5).precision(Precision.EXACT).build() }
-            AsyncImage(glow, null, Modifier.matchParentSize(), alpha = if (glass != null) 0.4f else 0.11f, contentScale = ContentScale.FillBounds)
+            AsyncImage(glow, null, Modifier.matchParentSize(), alpha = if (glass == null) 0.11f else if (glass.shade == Glass.Shade.LIGHT) 0.18f else 0.4f, contentScale = ContentScale.FillBounds)
             if (glass == null) Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.3f to shade, 1f to Color.Transparent)))
             Column(Modifier.padding(top = 11.dp, bottom = 14.dp)) {
                 Text(video.title, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)

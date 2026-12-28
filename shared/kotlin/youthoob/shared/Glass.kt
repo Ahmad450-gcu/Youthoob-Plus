@@ -81,7 +81,7 @@ class Glass(val shade: Shade, accent: Color, val blurs: Boolean) {
     val shine = Color.White.copy(alpha = if (onLight) 0.95f else 0.42f)
 
     /** What the floating panels add to the blurred page, or have instead of it. Enough of it to read what is on them. */
-    val floating = base.copy(alpha = if (blurs) 0.55f else 0.9f)
+    val floating = base.copy(alpha = if (blurs) 0.55f else 0.97f)
 
     val menuEdge = BorderStroke(1.dp, edge)
 
@@ -214,7 +214,7 @@ fun Modifier.floatingGlass(glass: Glass, behind: PageBehind?, shape: Shape): Mod
                 }
                 clipPath(path) { drawLayer(blurred) }
                 drawPath(path, glass.floating)
-            } else drawPath(path, glass.base.copy(alpha = 0.92f))
+            } else drawPath(path, glass.base.copy(alpha = 0.97f))
             drawPath(path, glass.panel)
             drawPath(path, Brush.verticalGradient(0f to glass.shine, 0.35f to glass.edge, 1f to glass.edge), style = Stroke(1.dp.toPx()))
         }
