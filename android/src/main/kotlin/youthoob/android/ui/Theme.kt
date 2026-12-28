@@ -68,7 +68,9 @@ fun AppTheme(settings: Settings, content: @Composable () -> Unit) {
     )
     val density = LocalDensity.current
     val words = if (settings.look == LookChoice.PAPER) Density(density.density, density.fontScale * settings.textSize.scale) else density
-    MaterialTheme(if (skin != null) usual.asSkin(skin) else usual, typography = Sizes) { CompositionLocalProvider(LocalSkin provides skin, LocalDensity provides words, content = content) }
+    val glass = skin?.takeIf { it.kind == Skin.Kind.GLASS }
+    val colors = if (glass != null) usual.copy(secondaryContainer = glass.button) else usual
+    MaterialTheme(if (skin != null) colors.asSkin(skin) else colors, typography = Sizes) { CompositionLocalProvider(LocalSkin provides skin, LocalDensity provides words, content = content) }
 }
 
 /** The look that [settings] ask for, or null in the YouTube look. */

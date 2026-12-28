@@ -117,7 +117,7 @@ import youthoob.core.formatSubscribers
 private fun MainBar(state: AppState, title: String? = null, settings: Boolean = false) {
     Row(Modifier.fillMaxWidth().height(48.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         if (title == null) {
-            AppMark(29.dp, MaterialTheme.colorScheme.primary)
+            AppMark(29.dp, colorOf(state.settings.current.accent))
             Text(buildAnnotatedString {
                 append("Youthoob")
                 withStyle(SpanStyle(MaterialTheme.colorScheme.primary)) { append("+") }
