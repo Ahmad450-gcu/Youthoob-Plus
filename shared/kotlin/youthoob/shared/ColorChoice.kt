@@ -85,7 +85,7 @@ fun ColorChoice(chosen: Int?, own: Color, ready: List<Pair<String, Int>>, modifi
     val mixed = chosen != null && ready.none { it.second == chosen }
     var mixing by remember { mutableStateOf(mixed) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Swatch("The color of this look", chosen == null, Brush.linearGradient(listOf(own, own))) { onChoose(null) }
+        Swatch("The color of this look", chosen == null || chosen == own.rgb(), Brush.linearGradient(listOf(own, own))) { onChoose(null) }
         for ((name, rgb) in ready) if (rgb != own.rgb()) Color(0xFF000000 or rgb.toLong()).let { color -> Swatch(name, chosen == rgb, Brush.linearGradient(listOf(color, color))) { onChoose(rgb) } }
         Swatch("Mix your own color", mixed, Brush.sweepGradient(Rainbow)) { mixing = !mixing }
     }

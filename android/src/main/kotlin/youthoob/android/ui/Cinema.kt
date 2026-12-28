@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,10 +36,12 @@ import youthoob.core.formatViews
 /** The first video of Home, as large as the poster of a film. */
 @Composable
 fun Poster(video: VideoSummary, state: AppState) = Column {
-    Box(Modifier.fillMaxWidth().height(400.dp).clickable { state.openVideo(video) }) {
-        AsyncImage("https://i.ytimg.com/vi/${video.id}/hq720.jpg", null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.5f), 0.2f to Color.Transparent, 0.42f to Color.Transparent, 1f to Color.Black)))
-        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().clickable { state.openVideo(video) }) {
+        // The whole picture, which fades into the page where the words begin.
+        val tall = maxWidth * 9 / 16
+        AsyncImage("https://i.ytimg.com/vi/${video.id}/hq720.jpg", null, Modifier.fillMaxWidth().height(tall), contentScale = ContentScale.Crop)
+        Box(Modifier.fillMaxWidth().height(tall).background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Color.Black)))
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = tall - 14.dp), Arrangement.spacedBy(8.dp)) {
             Text(titleOf(video.id, video.title), color = Color.White, style = MaterialTheme.typography.headlineMedium, fontSize = 29.sp, lineHeight = 32.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
             Text(
                 listOfNotNull(video.channel.ifBlank { null }, video.viewCount?.let(::formatViews), video.published).joinToString(" · "),

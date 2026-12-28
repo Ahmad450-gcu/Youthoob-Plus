@@ -4,6 +4,9 @@ import youthoob.shared.titleOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,7 +23,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -56,13 +58,14 @@ fun PictureSize.cardWidth() = when (this) {
 fun Poster(listed: VideoSummary, state: AppState) {
     LaunchedEffect(listed.id) { state.wantDetails(listed) }
     val video = state.complete(listed)
-    Box(Modifier.fillMaxWidth().height(420.dp).pointerHoverIcon(PointerIcon.Hand).clickableRow { state.openVideo(video.id, video) }) {
-        AsyncImage(
-            "https://i.ytimg.com/vi/${video.id}/hq720.jpg", null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
-            alignment = BiasAlignment(0f, -0.3f), filterQuality = FilterQuality.High,
-        )
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.84f), 0.65f to Color.Black.copy(alpha = 0.08f), 1f to Color.Transparent)))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.55f), 0.22f to Color.Transparent, 0.55f to Color.Transparent, 1f to Color.Black)))
+    BoxWithConstraints(Modifier.fillMaxWidth().pointerHoverIcon(PointerIcon.Hand).clickableRow { state.openVideo(video.id, video) }) {
+        // The whole picture at the right, which fades into the page where the words are.
+        val tall = (maxWidth * 0.3f).coerceIn(420.dp, 540.dp)
+        Spacer(Modifier.height(tall))
+        val picture = Modifier.align(Alignment.TopEnd).size(minOf(maxWidth, tall * 16 / 9), tall)
+        AsyncImage("https://i.ytimg.com/vi/${video.id}/hq720.jpg", null, picture, contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
+        Box(picture.background(Brush.horizontalGradient(0f to Color.Black, 0.55f to Color.Transparent)))
+        Box(picture.background(Brush.verticalGradient(0.72f to Color.Transparent, 1f to Color.Black)))
         Column(Modifier.align(Alignment.BottomStart).padding(start = 36.dp, end = 36.dp, bottom = 34.dp).widthIn(max = 620.dp), Arrangement.spacedBy(12.dp)) {
             Text(titleOf(video.id, video.title), color = Color.White, style = MaterialTheme.typography.headlineLarge, fontSize = 42.sp, lineHeight = 46.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
             Text(

@@ -1,5 +1,11 @@
 package youthoob.desktop
 
+import youthoob.shared.Skin
+import youthoob.shared.LocalSkin
+import youthoob.shared.DriftingLights
+import androidx.compose.ui.test.onRoot
+import kotlin.math.abs
+import kotlin.test.assertEquals
 import youthoob.shared.TextSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -88,11 +94,34 @@ class LooksTest {
     /** Looks with a color that the user mixed. Home and Settings show all there is to it. */
     @Test
     fun `every look in a color of its own`() {
-        val colors = mapOf("purple" to 0xA78BFA, "orange" to 0xFF9F43, "blue" to 0x0000FF)
-        for (layout in listOf(LayoutChoice.GLASS, LayoutChoice.AURORA, LayoutChoice.PAPER, LayoutChoice.CINEMA)) for ((name, color) in colors) for (page in if (name == "purple") listOf("home", "settings", "watch") else listOf("home")) {
+        val colors = mapOf("purple" to 0xA78BFA, "orange" to 0xFF9F43, "blue" to 0x0000FF, "red" to 0xFF0033)
+        for (layout in listOf(LayoutChoice.GLASS, LayoutChoice.AURORA, LayoutChoice.PAPER, LayoutChoice.CINEMA)) for ((name, color) in colors) for (page in if (name == "purple" || name == "red") listOf("home", "settings", "watch") else listOf("home")) {
             runSkikoComposeUiTest(Size(1280f, 800f)) { photograph("$page-color-${layout.name.lowercase()}-$name", Settings(layout, colors = mapOf(layout to color)), pages.getValue(page)) }
         }
         runSkikoComposeUiTest(Size(1280f, 800f)) { photograph("home-color-light-blue", Settings(LayoutChoice.GLASS, ThemeChoice.LIGHT, colors = mapOf(LayoutChoice.GLASS to 0xFF9F43)), pages.getValue("home")) }
+    }
+
+    /** Within a few seconds, so that nobody has to wonder whether they move. */
+    @Test
+    fun `the lights of Aurora move so that it can be seen, unless they are still or resting`() {
+        fun change(moves: Boolean, resting: Boolean): Int {
+            var most = 0
+            runSkikoComposeUiTest(Size(400f, 800f)) {
+                mainClock.autoAdvance = false
+                val skin = Skin(Skin.Kind.AURORA, Skin.Shade.DARK, null, moves = moves)
+                setContent { CompositionLocalProvider(LocalSkin provides skin) { DriftingLights(resting); Box(Modifier.fillMaxSize().pageBackground(androidx.compose.ui.graphics.Color.Black)) } }
+                mainClock.advanceTimeBy(100)
+                val before = onRoot().captureToImage().toPixelMap()
+                mainClock.advanceTimeBy(3000)
+                val after = onRoot().captureToImage().toPixelMap()
+                for (x in 0 until 400 step 20) for (y in 0 until 800 step 20) most = maxOf(most, (abs(before[x, y].green - after[x, y].green) * 255).toInt())
+            }
+            return most
+        }
+        val seen = change(moves = true, resting = false)
+        assertTrue(seen > 25, "Only $seen of 255")
+        assertEquals(0, change(moves = false, resting = false))
+        assertEquals(0, change(moves = true, resting = true))
     }
 
     private val pages: Map<String, (AppState) -> Unit> = mapOf(
