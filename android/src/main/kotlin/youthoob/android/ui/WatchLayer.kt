@@ -52,6 +52,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -173,7 +174,19 @@ fun WatchLayer(state: AppState) {
             if (state.inPictureInPicture) return@Box
             if (settled || whole) SlowHold { PlayerControls(watch, state) }
             else if (!shown) SmallControls(state)
+            if (settled || whole) watch.lastSkip?.let { SkipNotice(state, watch, it, Modifier.align(Alignment.TopCenter)) }
         }
+    }
+}
+
+@Composable
+private fun SkipNotice(state: AppState, watch: Watch, skip: youthoob.core.Skip, modifier: Modifier) {
+    Row(modifier.padding(top = 8.dp).clip(CircleShape).background(Color(0xEE202020)).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Sponsor skipped", color = Color.White, style = MaterialTheme.typography.bodyMedium)
+        TextButton({
+            state.player.seekTo((skip.from * 1000).toLong())
+            watch.lastSkip = null
+        }) { Text("Watch it") }
     }
 }
 

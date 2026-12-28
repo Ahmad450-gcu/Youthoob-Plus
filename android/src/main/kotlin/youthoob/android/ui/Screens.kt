@@ -437,7 +437,7 @@ fun SettingsScreen(state: AppState) = Column(Modifier.fillMaxSize()) {
         if (now.playInBackground) Option("Play in background (sound only)", "The Home button keeps the sound playing without the small window. Pause it from your notifications.", now.soundOnlyOutside) { on ->
             state.settings.update { it.copy(soundOnlyOutside = on) }
         }
-        Option("Skip sponsors", "Uses times that viewers sent to SponsorBlock", now.skipSponsors) { on -> state.settings.update { it.copy(skipSponsors = on) } }
+        Option("Skip sponsors", "Uses times that viewers sent to SponsorBlock, or finds sponsors by what is said", now.skipSponsors) { on -> state.settings.update { it.copy(skipSponsors = on) } }
         Option("Show dislikes", "Estimates by Return YouTube Dislike", now.showDislikes) { on -> state.settings.update { it.copy(showDislikes = on) } }
         Option("Hide Shorts", null, now.hideShorts) { on -> state.settings.update { it.copy(hideShorts = on) } }
         Part("Account")

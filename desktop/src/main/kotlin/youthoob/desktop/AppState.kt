@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import java.awt.Desktop
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
@@ -34,10 +35,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.add
 import youthoob.core.Account
 import youthoob.core.AccountActions
@@ -60,6 +63,7 @@ import youthoob.core.SignInCode
 import youthoob.core.SignInException
 import youthoob.core.Skip
 import youthoob.core.SkipSource
+import youthoob.core.SponsorFinder
 import youthoob.core.StreamResolver
 import youthoob.core.ChannelAbout
 import youthoob.core.Entry
@@ -447,6 +451,15 @@ class AppState(
     /** Sponsor times for the video, or none when nobody has sent any or they cannot be loaded. */
     suspend fun sponsors(videoId: String): List<Skip> = withContext(Dispatchers.IO) {
         runCatching { skipSource.sponsors(videoId) }.onFailure { log("Sponsor times failed: $it") }.getOrDefault(emptyList())
+    }
+
+    /** Sponsors found by what is said, for videos where nobody marked them. */
+    suspend fun findSponsors(watch: Screen.Watch): List<Skip> {
+        val details = watch.stream?.details ?: return emptyList()
+        val description = withTimeoutOrNull(10_000) { snapshotFlow { watch.page.description }.first { it.isNotEmpty() } }.orEmpty()
+        return withContext(Dispatchers.IO) { runCatching { SponsorFinder.listen(source, details, description) } }
+            .onSuccess { log("Sponsors found by listening: ${it.joinToString { part -> "${part.from.toInt()}-${part.to.toInt()}" }.ifEmpty { "none" }}") }
+            .onFailure { log("Listening for sponsors failed: $it") }.getOrDefault(emptyList())
     }
 
     /** Starts working on a part of the video around [position], or stops. */

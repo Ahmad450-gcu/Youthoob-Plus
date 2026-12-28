@@ -403,7 +403,7 @@ fun SettingsScreen(state: AppState, updates: AppUpdates? = null) {
         }
 
         SectionTitle("Playing")
-        SwitchRow("Skip sponsors", "Jumps over paid promotion inside videos, using times that viewers sent to SponsorBlock.", settings.skipSponsors) { on ->
+        SwitchRow("Skip sponsors", "Jumps over paid promotion inside videos. Uses times that viewers sent to SponsorBlock, or finds sponsors by what is said.", settings.skipSponsors) { on ->
             store.update { it.copy(skipSponsors = on) }
         }
         SwitchRow(
