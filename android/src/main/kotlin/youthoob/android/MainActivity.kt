@@ -1,5 +1,17 @@
 package youthoob.android
 
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.shape.RoundedCornerShape
+import youthoob.shared.rememberPageBehind
+import youthoob.shared.pageBackground
+import youthoob.shared.keptFor
+import youthoob.shared.floatingGlass
+import youthoob.shared.PageBehind
+import youthoob.shared.LocalGlass
+import youthoob.shared.Glass
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -174,16 +186,24 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun App(state: AppState) {
     val whole = state.watch != null && (state.fullscreen || state.inPictureInPicture)
+    val glass = LocalGlass.current
+    val behind = rememberPageBehind()
     BackHandler(state.searching || state.fullscreen || !state.atStart || state.expanded) { if (state.searching) state.searching = false else state.back() }
-    Box(Modifier.fillMaxSize().background(if (whole) androidx.compose.ui.graphics.Color.Black else MaterialTheme.colorScheme.background).then(if (whole) Modifier else Modifier.systemBarsPadding())) {
-        if (!whole) Column(Modifier.fillMaxSize()) {
+    val inside = if (whole) Modifier else Modifier.systemBarsPadding()
+    Box(if (whole) Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black) else Modifier.fillMaxSize()) {
+        // What floats over the page blurs this, so nothing that floats may be in it.
+        if (!whole) Column(Modifier.fillMaxSize().keptFor(behind).pageBackground(MaterialTheme.colorScheme.background).then(inside)) {
             if (state.page !is Page.Shorts) UpdateNotice(state)
             Box(Modifier.weight(1f)) { key(state.page) { PageContent(state.page, state) } }
-            Navigation(state)
+            // A Short fills its page, so there the buttons stay below it.
+            if (glass == null) Navigation(state) else if (state.page is Page.Shorts) FloatingNavigation(state, glass, null, Modifier.padding(top = 6.dp))
         }
-        WatchLayer(state)
-        if (state.searching) SearchScreen(state)
-        state.choosingDownload?.let { DownloadSheet(it, state) }
+        Box(Modifier.fillMaxSize().then(inside)) {
+            if (!whole && glass != null && state.page !is Page.Shorts) FloatingNavigation(state, glass, behind, Modifier.align(Alignment.BottomCenter))
+            WatchLayer(state)
+            if (state.searching) SearchScreen(state)
+            state.choosingDownload?.let { DownloadSheet(it, state) }
+        }
     }
 }
 
@@ -205,20 +225,33 @@ private fun PageContent(page: Page, state: AppState) = when (page) {
 @Composable
 private fun Navigation(state: AppState) = Column {
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-    Row(Modifier.fillMaxWidth().height(NAVIGATION).background(MaterialTheme.colorScheme.background)) {
-        for (tab in Tab.entries) {
-            if (tab == Tab.SHORTS && state.settings.current.hideShorts) continue
-            val on = state.tab == tab
-            Column(Modifier.weight(1f).fillMaxSize().clickable { state.open(tab) }, Arrangement.Center, Alignment.CenterHorizontally) {
-                val size = Modifier.size(24.dp)
-                when (tab) {
-                    Tab.HOME -> Icon(if (on) Icons.Filled.Home else Icons.Outlined.Home, null, size)
-                    Tab.SHORTS -> Icon(if (on) ShortsMark else ShortsIcon, null, size)
-                    Tab.SUBSCRIPTIONS -> Icon(if (on) Icons.Filled.Subscriptions else SubscriptionsIcon, null, size)
-                    Tab.YOU -> if (state.owner?.pictureUrl != null) ChannelPicture(state.owner?.pictureUrl, "", 24.dp, if (on) Modifier.border(1.dp, MaterialTheme.colorScheme.onBackground, CircleShape) else Modifier) else Icon(if (on) Icons.Filled.AccountCircle else Icons.Outlined.AccountCircle, null, size)
-                }
-                Text(tab.title, style = MaterialTheme.typography.labelSmall)
+    Row(Modifier.fillMaxWidth().height(NAVIGATION).background(MaterialTheme.colorScheme.background)) { Tabs(state) { Modifier } }
+}
+
+/** The same buttons on a pane that floats over the end of the page. */
+@Composable
+private fun FloatingNavigation(state: AppState, glass: Glass, behind: PageBehind?, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(26.dp)
+    // Taps between the buttons must not reach the page below.
+    Row(modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp).fillMaxWidth().height(NAVIGATION + 3.dp).floatingGlass(glass, behind, shape).clip(shape).pointerInput(Unit) { detectTapGestures { } }.padding(5.dp)) {
+        Tabs(state) { on -> Modifier.clip(RoundedCornerShape(21.dp)).then(if (on) Modifier.background(glass.button) else Modifier) }
+    }
+}
+
+@Composable
+private fun RowScope.Tabs(state: AppState, look: (on: Boolean) -> Modifier) {
+    for (tab in Tab.entries) {
+        if (tab == Tab.SHORTS && state.settings.current.hideShorts) continue
+        val on = state.tab == tab
+        Column(Modifier.weight(1f).fillMaxSize().then(look(on)).clickable { state.open(tab) }, Arrangement.Center, Alignment.CenterHorizontally) {
+            val size = Modifier.size(24.dp)
+            when (tab) {
+                Tab.HOME -> Icon(if (on) Icons.Filled.Home else Icons.Outlined.Home, null, size)
+                Tab.SHORTS -> Icon(if (on) ShortsMark else ShortsIcon, null, size)
+                Tab.SUBSCRIPTIONS -> Icon(if (on) Icons.Filled.Subscriptions else SubscriptionsIcon, null, size)
+                Tab.YOU -> if (state.owner?.pictureUrl != null) ChannelPicture(state.owner?.pictureUrl, "", 24.dp, if (on) Modifier.border(1.dp, MaterialTheme.colorScheme.onBackground, CircleShape) else Modifier) else Icon(if (on) Icons.Filled.AccountCircle else Icons.Outlined.AccountCircle, null, size)
             }
+            Text(tab.title, style = MaterialTheme.typography.labelSmall)
         }
     }
 }

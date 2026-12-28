@@ -1,5 +1,18 @@
 package youthoob.android.ui
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.CompositionLocalProvider
+import android.app.ActivityManager
+import android.content.Context
+import android.os.Build
+import youthoob.android.LookChoice
+import youthoob.shared.asGlass
+import youthoob.shared.LocalGlass
+import youthoob.shared.GlassEffects
+import youthoob.shared.Glass
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import youthoob.android.R
@@ -33,7 +46,8 @@ fun AppTheme(settings: Settings, content: @Composable () -> Unit) {
     val onAccent = if (accent.luminance() > 0.3f) Color.Black else Color.White
     val background = if (settings.theme == ThemeChoice.BLACK) Color.Black else Color(0xFF0F0F0F)
     val panel = if (settings.theme == ThemeChoice.BLACK) Color(0xFF0D0D0D) else Color(0xFF212121)
-    val colors = if (isDark(settings)) darkColorScheme(
+    val glass = glassOf(settings)
+    val usual = if (isDark(settings)) darkColorScheme(
         primary = accent, onPrimary = onAccent, secondaryContainer = Color(0xFF3A3A3A), onSecondaryContainer = Color(0xFFF1F1F1),
         background = background, surface = background, surfaceVariant = Color(0xFF272727), surfaceContainer = background,
         surfaceContainerLow = panel, surfaceContainerHigh = panel, surfaceContainerHighest = Color(0xFF3A3A3A), outlineVariant = Color(0xFF303030),
@@ -44,8 +58,32 @@ fun AppTheme(settings: Settings, content: @Composable () -> Unit) {
         surfaceContainerLow = Color.White, surfaceContainerHigh = Color.White, surfaceContainerHighest = Color(0xFFE5E5E5), outlineVariant = Color(0xFFE5E5E5),
         onBackground = Color(0xFF0F0F0F), onSurface = Color(0xFF0F0F0F), onSurfaceVariant = Color(0xFF606060),
     )
-    MaterialTheme(colors, typography = Sizes, content = content)
+    MaterialTheme(if (glass != null) usual.asGlass(glass) else usual, typography = Sizes) { CompositionLocalProvider(LocalGlass provides glass, content = content) }
 }
+
+/** The glass that [settings] ask for, or null in the YouTube look. */
+@Composable
+fun glassOf(settings: Settings): Glass? {
+    val shade = if (!isDark(settings)) Glass.Shade.LIGHT else if (settings.theme == ThemeChoice.BLACK) Glass.Shade.BLACK else Glass.Shade.DARK
+    val context = LocalContext.current
+    val strong = remember { isStrong(context) }
+    val blurs = CAN_BLUR && (settings.glassEffects == GlassEffects.FULL || settings.glassEffects == GlassEffects.AUTO && strong)
+    return remember(settings.look, shade, settings.accent, blurs) { if (settings.look == LookChoice.GLASS) Glass(shade, colorOf(settings.accent), blurs) else null }
+}
+
+/** Android can blur what is on the screen since version 12. */
+val CAN_BLUR = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+/** Phones with much memory also have a graphics chip that blurs without stuttering. Those sold with 6 GB report a little less. */
+private fun isStrong(context: Context): Boolean {
+    val manager = context.getSystemService(ActivityManager::class.java)
+    val memory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
+    return !manager.isLowRamDevice && memory.totalMem > 5_000_000_000
+}
+
+/** How much room the end of a page needs, so that the buttons that float there hide nothing. */
+@Composable
+fun roomBelow(): Dp = if (LocalGlass.current != null) FLOATING_NAVIGATION else 0.dp
 
 private val Roboto = FontFamily(Font(R.font.roboto_regular), Font(R.font.roboto_medium, FontWeight.Medium), Font(R.font.roboto_bold, FontWeight.Bold))
 

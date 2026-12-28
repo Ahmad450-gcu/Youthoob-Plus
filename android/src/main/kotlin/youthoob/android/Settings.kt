@@ -1,5 +1,6 @@
 package youthoob.android
 
+import youthoob.shared.GlassEffects
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -10,10 +11,16 @@ import youthoob.shared.bandsFrom
 
 enum class ThemeChoice(val title: String) { SYSTEM("Same as the phone"), LIGHT("Light"), DARK("Dark"), BLACK("True black") }
 
+/** How the whole app looks. */
+enum class LookChoice(val title: String) { YOUTUBE("YouTube"), GLASS("Glass") }
+
 /** Whether videos play by themselves in lists such as Home. */
 enum class PreviewChoice(val title: String) { ALWAYS("Always"), WIFI("Only on Wi-Fi"), OFF("Off") }
 
 data class Settings(
+    val look: LookChoice = LookChoice.YOUTUBE,
+    /** Only matters in the Glass look. */
+    val glassEffects: GlassEffects = GlassEffects.AUTO,
     val theme: ThemeChoice = ThemeChoice.SYSTEM,
     val accent: Int = 0xFF0033,
     /** The best quality to play, such as 1080. 0 fits the phone's screen. */
@@ -38,6 +45,8 @@ class SettingsStore(context: Context) {
     var current by mutableStateOf(
         Settings().let {
             Settings(
+                look = LookChoice.entries.firstOrNull { look -> look.name == saved.getString("look", null) } ?: it.look,
+                glassEffects = GlassEffects.entries.firstOrNull { effects -> effects.name == saved.getString("glassEffects", null) } ?: it.glassEffects,
                 theme = ThemeChoice.entries.firstOrNull { theme -> theme.name == saved.getString("theme", null) } ?: it.theme,
                 accent = saved.getInt("accent", it.accent),
                 quality = saved.getInt("quality", it.quality),
@@ -60,6 +69,8 @@ class SettingsStore(context: Context) {
         val new = change(current)
         current = new
         saved.edit {
+            putString("look", new.look.name)
+            putString("glassEffects", new.glassEffects.name)
             putString("theme", new.theme.name)
             putInt("accent", new.accent)
             putInt("quality", new.quality)

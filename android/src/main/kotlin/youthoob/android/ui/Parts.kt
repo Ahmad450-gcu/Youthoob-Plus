@@ -1,5 +1,8 @@
 package youthoob.android.ui
 
+import youthoob.shared.glassPanel
+import youthoob.shared.glassEdge
+import youthoob.shared.LocalGlass
 import youthoob.android.PreviewChoice
 import youthoob.android.Preview
 import kotlinx.coroutines.flow.collectLatest
@@ -161,16 +164,18 @@ fun VideoCard(video: VideoSummary, state: AppState, onOpen: () -> Unit = { state
     val known = state.book[video.channel]
     LaunchedEffect(video.id) { if (video.channelAvatarUrl == null) state.book.want(video) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val shade = cardShade()
-    Column(Modifier.padding(bottom = 20.dp).fillMaxWidth().clip(RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp)).background(shade).clickable(onClick = onOpen)) {
+    val glass = LocalGlass.current
+    val shade = if (glass != null) glass.panel else cardShade()
+    val pane = RoundedCornerShape(20.dp)
+    Column((if (glass != null) Modifier.padding(start = 10.dp, end = 10.dp, bottom = 14.dp).fillMaxWidth().clip(pane).background(shade).glassEdge(pane) else Modifier.padding(bottom = 20.dp).fillMaxWidth().clip(RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp)).background(shade)).clickable(onClick = onOpen)) {
         val preview = state.preview?.takeIf { it.video.id == video.id }
         Box(Modifier.zIndex(1f)) { if (preview == null) Thumbnail(video, Modifier.fillMaxWidth(), large = true) else PreviewPicture(preview, state) }
         Box {
             // The colors of the picture shine through at the bottom. It is loaded so small that stretching it makes it soft.
             val context = LocalContext.current
             val glow = remember(video.id) { ImageRequest.Builder(context).data("https://i.ytimg.com/vi/${video.id}/mqdefault.jpg").size(8, 5).precision(Precision.EXACT).build() }
-            AsyncImage(glow, null, Modifier.matchParentSize(), alpha = 0.11f, contentScale = ContentScale.FillBounds)
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.3f to shade, 1f to Color.Transparent)))
+            AsyncImage(glow, null, Modifier.matchParentSize(), alpha = if (glass != null) 0.4f else 0.11f, contentScale = ContentScale.FillBounds)
+            if (glass == null) Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.3f to shade, 1f to Color.Transparent)))
             Column(Modifier.padding(top = 11.dp, bottom = 14.dp)) {
                 Text(video.title, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (video.labels.isNotEmpty()) Row(Modifier.padding(start = 16.dp, top = 4.dp), Arrangement.spacedBy(4.dp)) {
@@ -262,11 +267,17 @@ private fun Previews(list: Listing, state: AppState) {
     }
 }
 
+/** One line of a list, which is on a pane of its own in Glass. */
+@Composable
+private fun Modifier.onPane(): Modifier =
+    if (LocalGlass.current == null) fillMaxWidth() else padding(horizontal = 10.dp, vertical = 5.dp).fillMaxWidth().glassPanel(16.dp).clip(RoundedCornerShape(16.dp))
+
 /** A video with a small picture at the left, as in the history and in playlists. */
 @Composable
 fun VideoRow(video: VideoSummary, state: AppState, onOpen: () -> Unit = { state.openVideo(video) }) {
-    Box(Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
-        Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)) {
+    val glass = LocalGlass.current != null
+    Box(Modifier.onPane().clickable(onClick = onOpen)) {
+        Row(if (glass) Modifier.padding(8.dp) else Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)) {
             Thumbnail(video, Modifier.width(160.dp).clip(RoundedCornerShape(8.dp)))
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(video.title, Modifier.padding(end = 34.dp), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -343,7 +354,7 @@ fun ChannelName(name: String, mark: ChannelMark, style: androidx.compose.ui.text
 
 @Composable
 fun ChannelRow(channel: ChannelSummary, state: AppState) {
-    Row(Modifier.fillMaxWidth().clickable { state.openChannel(channel.id, channel.name) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.onPane().clickable { state.openChannel(channel.id, channel.name) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
         ChannelPicture(channel.avatarUrl, channel.name, 72.dp, Modifier.padding(horizontal = 0.dp))
         Column(Modifier.weight(1f).padding(start = 20.dp)) {
             ChannelName(channel.name, channel.mark, MaterialTheme.typography.titleMedium)
@@ -355,7 +366,7 @@ fun ChannelRow(channel: ChannelSummary, state: AppState) {
 
 @Composable
 fun PlaylistRow(playlist: PlaylistSummary, state: AppState) {
-    Row(Modifier.fillMaxWidth().clickable { state.openPlaylist(playlist) }.padding(horizontal = 16.dp, vertical = 8.dp)) {
+    Row(Modifier.onPane().clickable { state.openPlaylist(playlist) }.padding(horizontal = if (LocalGlass.current != null) 8.dp else 16.dp, vertical = 8.dp)) {
         PlaylistPicture(playlist, Modifier.width(160.dp))
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(playlist.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -431,7 +442,7 @@ fun EndlessList(
     LaunchedEffect(nearEnd, list.loading, list.entries.size) { if (nearEnd && list.entries.isNotEmpty()) state.loadMore(list) }
     val hideShorts = state.settings.current.hideShorts
     PullToRefreshBox(list.refreshing, { state.refresh(list) }, modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), list.scroll, contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), list.scroll, contentPadding = PaddingValues(bottom = 24.dp + roomBelow())) {
             header()
             val shown = list.entries.filter { !hideShorts || it !is VideoSummary || !it.isShort }
             val before = if (insert == null) shown else shown.take(insertAt)
@@ -487,6 +498,7 @@ fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     Button(
         onClick, modifier.height(height).defaultMinSize(1.dp, 1.dp), shape = CircleShape, contentPadding = PaddingValues(horizontal = if (height < 34.dp) 12.dp else 16.dp),
         colors = if (strong) ButtonDefaults.buttonColors(colors.onBackground, colors.background) else ButtonDefaults.buttonColors(colors.surfaceVariant, colors.onSurface),
+        border = if (strong) null else LocalGlass.current?.menuEdge,
     ) {
         if (icon != null) {
             icon()
@@ -502,6 +514,9 @@ fun SubscribeButton(subscribed: Boolean?, onChange: (Boolean) -> Unit, modifier:
 
 /** The height of the buttons at the bottom of the app. */
 val NAVIGATION = 57.dp
+
+/** The same with the space around them, where they float. */
+val FLOATING_NAVIGATION = 74.dp
 
 /** The bar above every page but the first ones. */
 @Composable

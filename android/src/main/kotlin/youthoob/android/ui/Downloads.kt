@@ -1,5 +1,6 @@
 package youthoob.android.ui
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -93,7 +94,7 @@ fun DownloadsScreen(state: AppState) = Column(Modifier.fillMaxSize()) {
         FilledTonalButton({ shown.shuffled().let { state.playDownloads(it, it.first()) } }, Modifier.weight(1f)) { Text("Shuffle") }
     }
     if (shown.isEmpty()) Message(if (playlist == null) "Videos that you download appear here, and play without internet." else "This playlist is empty. Choose All, and then ⋮ next to a video.")
-    LazyColumn(Modifier.fillMaxSize()) { items(shown, key = { it.video.id }) { DownloadRow(it, shown, playlist, state) } }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = roomBelow())) { items(shown, key = { it.video.id }) { DownloadRow(it, shown, playlist, state) } }
 
     if (creating) NameDialog("New playlist", "", "Create", { creating = false }) { chosen = downloads.createPlaylist(it) }
     var renaming by remember { mutableStateOf(false) }
