@@ -96,6 +96,8 @@ Priority: **P0** = required for v1. **P1** = planned after v1. **P2** = later, i
 | P-24 | Show the most replayed parts above the progress bar, when YouTube has data (built on both) | P2 |
 | P-25 | Honest titles, written by viewers for DeArrow. Off at first (built on both) | P2 |
 | P-26 | Incognito: nothing that is watched goes into the history (built on both) | P1 |
+| P-27 | A color of its own for every look, picked or mixed, also for the lights behind Glass and Aurora (built on both) | P1 |
+| P-28 | Sort a channel's videos, Shorts and livestreams by latest, popular and oldest, also where YouTube offers no order (built on both) | P1 |
 
 ### 4.3 Library
 

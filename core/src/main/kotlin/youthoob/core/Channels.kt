@@ -119,7 +119,10 @@ enum class ChannelTab(val title: String) {
     COURSES("Courses"),
     SHOWS("Shows"),
     PLAYLISTS("Playlists"),
-    POSTS("Posts"),
+    POSTS("Posts");
+
+    /** Whether its videos can be shown in the order of [VideoOrder]. */
+    val hasOrders get() = this == VIDEOS || this == SHORTS || this == LIVE
 }
 
 class CommentPage(

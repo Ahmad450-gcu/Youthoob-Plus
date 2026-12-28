@@ -44,6 +44,8 @@ data class Settings(
     val pictureSize: PictureSize = PictureSize.LARGE,
     /** Accent color as 0xRRGGBB. */
     val accent: Int = 0xFF0033,
+    /** The colors picked for the other looks. A look that is not here keeps its own. */
+    val colors: Map<LayoutChoice, Int> = emptyMap(),
     val quality: Int = 1080,
     val hideShorts: Boolean = false,
     val volume: Int = 80,
@@ -92,6 +94,7 @@ class SettingsStore(private val file: File) {
             setProperty("textSize", current.textSize.name)
             setProperty("pictureSize", current.pictureSize.name)
             setProperty("accent", current.accent.toString(16))
+            setProperty("colors", textOf(current.colors))
             setProperty("quality", current.quality.toString())
             setProperty("hideShorts", current.hideShorts.toString())
             setProperty("volume", current.volume.toString())
@@ -130,6 +133,7 @@ class SettingsStore(private val file: File) {
             textSize = TextSize.entries.find { it.name == values.getProperty("textSize") } ?: default.textSize,
             pictureSize = PictureSize.entries.find { it.name == values.getProperty("pictureSize") } ?: default.pictureSize,
             accent = values.getProperty("accent")?.toIntOrNull(16) ?: default.accent,
+            colors = colorsIn(values.getProperty("colors")),
             quality = values.getProperty("quality")?.toIntOrNull() ?: default.quality,
             hideShorts = values.getProperty("hideShorts")?.toBooleanStrictOrNull() ?: default.hideShorts,
             volume = values.getProperty("volume")?.toIntOrNull()?.coerceIn(0, 100) ?: default.volume,
@@ -158,3 +162,10 @@ class SettingsStore(private val file: File) {
         )
     }
 }
+
+private fun colorsIn(saved: String?): Map<LayoutChoice, Int> = saved.orEmpty().split(',').mapNotNull { part ->
+    val look = LayoutChoice.entries.firstOrNull { it.name == part.substringBefore(':') } ?: return@mapNotNull null
+    part.substringAfter(':').toIntOrNull(16)?.let { look to it }
+}.toMap()
+
+private fun textOf(colors: Map<LayoutChoice, Int>) = colors.entries.joinToString(",") { "${it.key.name}:${it.value.toString(16)}" }

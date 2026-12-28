@@ -196,12 +196,27 @@ class YouTubeWeb internal constructor(private val base: String) {
         val channel = ChannelSummary(channelId, "")
         val page = ask("browse") {
             put("browseId", channelId)
-            put("params", if (tab == ChannelTab.SHORTS) "EgZzaG9ydHPyBgUKA5oBAA%3D%3D" else "EgZ2aWRlb3PyBgQKAjoA")
+            put("params", when (tab) {
+                ChannelTab.SHORTS -> "EgZzaG9ydHPyBgUKA5oBAA%3D%3D"
+                ChannelTab.LIVE -> "EgdzdHJlYW1z8gYECgJ6AA%3D%3D"
+                else -> "EgZ2aWRlb3PyBgQKAjoA"
+            })
         }
-        if (order == VideoOrder.LATEST) return gridPage(page.openTab(), channel)
+        val latest = gridPage(page.openTab(), channel)
+        if (order == VideoOrder.LATEST) return latest
         val key = page.findAll("chipViewModel").filterIsInstance<JsonObject>().firstOrNull { it.text("text") == order.title }?.findAll("token")?.firstText()
-            ?: throw IOException("These videos can't be sorted.")
-        return gridPage(ask("browse") { put("continuation", key) }, channel)
+        return if (key != null) gridPage(ask("browse") { put("continuation", key) }, channel) else sorted(latest, order)
+    }
+
+    /** YouTube offers no order on channels with few videos. All of them are loaded then, and sorted here. */
+    private fun sorted(latest: SearchPage, order: VideoOrder): SearchPage {
+        val all = latest.videos.toMutableList()
+        var next = latest.next
+        var pages = 1
+        while (next != null && pages++ < SORTED_PAGES) next().let { all += it.videos; next = it.next }
+        if (next != null && order == VideoOrder.OLDEST) throw IOException("YouTube can't sort these videos right now. Try again later.")
+        val videos = all.distinctBy { it.id }
+        return SearchPage(if (order == VideoOrder.OLDEST) videos.reversed() else videos.sortedByDescending { it.viewCount ?: 0 }, null)
     }
 
     fun playlist(playlistId: String): SearchPage {
@@ -229,9 +244,12 @@ class YouTubeWeb internal constructor(private val base: String) {
 
     /** The key for the newest comments first, or null when YouTube offers no choice. */
     fun newestComments(videoId: String): String? {
-        val menu = ask("next") { put("videoId", videoId) }.findAll("sortFilterSubMenuRenderer").firstOrNull() as? JsonObject
-        val newest = (menu?.get("subMenuItems") as? JsonArray)?.getOrNull(1)
-        return newest?.findAll("token")?.firstText()
+        val page = ask("next") { put("videoId", videoId) }
+        fun newestIn(reply: JsonObject) = ((reply.findAll("sortFilterSubMenuRenderer").firstOrNull() as? JsonObject)?.get("subMenuItems") as? JsonArray)?.getOrNull(1)?.findAll("token")?.firstText()
+        newestIn(page)?.let { return it }
+        // Sometimes the choice only comes with the comments themselves.
+        val comments = page.findAll("itemSectionRenderer").filterIsInstance<JsonObject>().firstOrNull { it.text("sectionIdentifier") == "comment-item-section" }?.findAll("token")?.firstText() ?: return null
+        return newestIn(ask("next") { put("continuation", comments) })
     }
 
     /** Null when the video has no chat that is open now. */
@@ -311,6 +329,9 @@ class YouTubeWeb internal constructor(private val base: String) {
 
     private companion object {
         const val NAMED_SHORTS = 8
+
+        /** About 300 videos. */
+        const val SORTED_PAGES = 10
 
         /** Wide enough for a channel's picture on a card, also on sharp screens. */
         const val CARD_PICTURE = 88

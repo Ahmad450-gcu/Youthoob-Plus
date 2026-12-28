@@ -1,5 +1,6 @@
 package youthoob.android.ui
 
+import youthoob.shared.ColorChoice
 import androidx.compose.material.icons.outlined.VisibilityOff
 import youthoob.shared.titleOf
 import androidx.compose.material3.TextButton
@@ -116,7 +117,7 @@ import youthoob.core.formatSubscribers
 private fun MainBar(state: AppState, title: String? = null, settings: Boolean = false) {
     Row(Modifier.fillMaxWidth().height(48.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         if (title == null) {
-            AppMark(29.dp, MaterialTheme.colorScheme.primary)
+            AppMark(29.dp, colorOf(state.settings.current.accent))
             Text(buildAnnotatedString {
                 append("Youthoob")
                 withStyle(SpanStyle(MaterialTheme.colorScheme.primary)) { append("+") }
@@ -415,7 +416,7 @@ fun ChannelScreen(page: Page.ChannelPage, state: AppState) = Column(Modifier.fil
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
                 for (order in orders) Chip(order.title, order.chosen) { order.code?.let { state.sort(page, it) } }
             }
-        } else if (page.tab == ChannelTab.VIDEOS || page.tab == ChannelTab.SHORTS) item("orders") {
+        } else if (page.tab.hasOrders) item("orders") {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
                 for (order in VideoOrder.entries) Chip(order.title, order == (page.orders[page.tab] ?: VideoOrder.LATEST)) { state.sort(page, order) }
             }
@@ -474,14 +475,7 @@ fun SettingsScreen(state: AppState) = Column(Modifier.fillMaxSize()) {
             for (theme in ThemeChoice.entries) Choice(theme.title, now.theme == theme) { state.settings.update { it.copy(theme = theme) } }
         }
         Part("Color") {
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp)) {
-                // The first one is the color that the look brings.
-                val own = LocalSkin.current?.ownAccent
-                for ((name, rgb) in AccentColors) Box(
-                    Modifier.size(34.dp).clip(CircleShape).background(own?.takeIf { rgb == Settings().accent } ?: colorOf(rgb)).border(if (now.accent == rgb) 3.dp else 0.dp, if (now.accent == rgb) MaterialTheme.colorScheme.onBackground else Color.Transparent, CircleShape)
-                        .clickable(onClickLabel = name) { state.settings.update { it.copy(accent = rgb) } },
-                )
-            }
+            ColorPart(now) { change -> state.settings.update(change) }
         }
         Part("Playing") {
             Option("Autoplay the next video", null, now.autoplay) { on -> state.settings.update { it.copy(autoplay = on) } }
@@ -585,4 +579,21 @@ fun SignInScreen(state: AppState) = Column(Modifier.fillMaxSize()) {
             "Google's page will say you are signing in to YouTube on a TV.",
         )) Text(note, Modifier.fillMaxWidth(), color = muted, style = MaterialTheme.typography.bodySmall)
     }
+}
+
+/** Each look keeps the color that was picked for it. */
+@Composable
+private fun ColorPart(now: Settings, update: ((Settings) -> Settings) -> Unit) {
+    val look = now.look
+    androidx.compose.runtime.key(look) {
+        ColorChoice(
+            if (look == LookChoice.YOUTUBE) now.accent.takeIf { it != Settings().accent } else now.colors[look], LocalSkin.current?.ownAccent ?: colorOf(Settings().accent), AccentColors,
+            Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        ) { rgb ->
+            update {
+                if (look == LookChoice.YOUTUBE) it.copy(accent = rgb ?: Settings().accent) else it.copy(colors = if (rgb == null) it.colors - look else it.colors + (look to rgb))
+            }
+        }
+    }
+    if (look != LookChoice.YOUTUBE) Text("Only for ${look.title}. Every look keeps its own color.", Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
 }

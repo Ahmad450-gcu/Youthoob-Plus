@@ -170,6 +170,9 @@ sealed interface Screen {
         internal var renewed = false
         /** The queue's name, when it is a playlist. */
         var queueTitle: String? = null
+
+        /** Whether suggestions follow after the last video of the queue. True when the user lined it up, and not for a playlist. */
+        var goesOn = false
         var newestComments by mutableStateOf(false)
         val chat = mutableStateListOf<ChatMessage>()
         /** False when the livestream turned out to have no chat. */
@@ -710,7 +713,7 @@ class AppState(
                 for (attempt in 1..5) {
                     val next = results.next
                     val page = withContext(Dispatchers.IO) { if (next != null) next() else firstPage(results) }
-                    val suggested = results is Screen.FeedPage && results.feed !in OwnFeeds
+                    val suggested = results is Screen.TopicPage || results is Screen.FeedPage && results.feed !in OwnFeeds
                     val new = page.videos.filter { known.add(it.id) && !(suggested && hiddenChannels.has(it)) }
                     val newChannels = page.channels.filter { known.add(it.id) }
                     val newPlaylists = page.playlists.filter { known.add(it.id) }
@@ -865,11 +868,13 @@ class AppState(
         if (now == null) {
             if (screen is Screen.Shorts) back()
             val watch = Screen.Watch(video.id, video, listOf(video))
+            watch.goesOn = true
             playing = watch
             loadVideo(watch)
         } else {
             val details = now.stream?.details
             val current = now.summary ?: VideoSummary(now.videoId, details?.title.orEmpty(), details?.channel.orEmpty(), details?.durationSeconds ?: 0, isLive = false, isShort = false)
+            if (now.queue.isEmpty()) now.goesOn = true
             now.queue = now.queue.ifEmpty { listOf(current) }.lineUp(video, now.videoId, next)
         }
         toast = if (next) "Plays next" else "Added to queue"
@@ -910,7 +915,7 @@ class AppState(
     /** Takes everything of the video's channel out of the suggestions, and tells YouTube where it lets us. */
     fun hideChannel(video: VideoSummary) {
         hiddenChannels.hide(video)
-        history.filterIsInstance<Screen.FeedPage>().filter { it.feed !in OwnFeeds }.forEach { list -> list.videos.removeAll(hiddenChannels::has) }
+        history.filterIsInstance<Screen.VideoList>().filter { it is Screen.TopicPage || it is Screen.FeedPage && it.feed !in OwnFeeds }.forEach { list -> list.videos.removeAll(hiddenChannels::has) }
         toast = "${video.channel} will not be suggested anymore. You can undo this in Settings."
         val key = video.hideChannelKey ?: return
         scope.launch(Dispatchers.IO) { runCatching { actions.notInterested(key) }.onFailure { log("Hiding a channel on YouTube failed: $it") } }
@@ -1076,6 +1081,7 @@ class AppState(
             is Screen.Watch -> from.queue
             else -> playing?.queue.orEmpty()
         })
+        watch.goesOn = watch.queue.isNotEmpty() && playing?.let { it.goesOn && it.queue === watch.queue } == true
         if (watch.queue.isNotEmpty()) watch.queueTitle = listTitle(screen) ?: playing?.queueTitle
         actionError = null
         preview = null
@@ -1113,6 +1119,7 @@ class AppState(
     private fun playNextInCorner(watch: Screen.Watch, next: VideoSummary) {
         val following = watch(next.id, next, watch.queue)
         following.queueTitle = watch.queueTitle
+        following.goesOn = following.queue.isNotEmpty() && watch.goesOn
         playing = following
         loadVideo(following)
     }
@@ -1120,7 +1127,8 @@ class AppState(
     /** What plays after [watch]: the rest of its playlist, or the first suggestion that was not just watched. */
     fun nextAfter(watch: Screen.Watch): VideoSummary? {
         if (watch.isShort) return null
-        if (watch.queue.isNotEmpty()) return watch.queue.getOrNull(watch.queue.indexOfFirst { it.id == watch.videoId } + 1)
+        watch.queue.getOrNull(watch.queue.indexOfFirst { it.id == watch.videoId } + 1)?.let { return it }
+        if (watch.queue.isNotEmpty() && !watch.goesOn) return null
         val seen = history.filterIsInstance<Screen.Watch>().mapTo(HashSet()) { it.videoId } + watch.videoId
         return watch.page.related.firstOrNull { !hiddenChannels.has(it) && it.id !in seen && !it.isLive && !it.isShort }
     }

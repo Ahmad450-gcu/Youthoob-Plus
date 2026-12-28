@@ -1,5 +1,6 @@
 package youthoob.core.web
 
+import youthoob.core.VideoOrder
 import youthoob.core.CardDetails
 import youthoob.core.ChannelMark
 import youthoob.core.ChannelSummary
@@ -92,6 +93,33 @@ class YouTubeWebTest {
         assertEquals("UC1", found.first().channelId)
         replies["next"] = ArrayDeque(listOf("""{"sortFilterSubMenuRenderer":{"subMenuItems":[{"c":{"token":"T"}},{"c":{"token":"N"}}]}}"""))
         assertEquals("N", web.newestComments("v"))
+        // When the choice comes later, with the comments themselves.
+        replies["next"] = ArrayDeque(listOf(
+            """{"itemSectionRenderer":{"sectionIdentifier":"comment-item-section","c":{"token":"SECTION"}}}""", """{"sortFilterSubMenuRenderer":{"subMenuItems":[{"c":{"token":"T"}},{"c":{"token":"LATER"}}]}}""",
+        ))
+        assertEquals("LATER", web.newestComments("v"))
+        assertTrue("\"continuation\":\"SECTION\"" in asked.last())
+        replies["next"] = ArrayDeque(listOf("{}"))
+        assertNull(web.newestComments("v"))
+    }
+
+    @Test
+    fun `sorts the videos of a channel, also where YouTube does not`() {
+        fun ids(page: youthoob.core.SearchPage) = page.videos.map { it.id }
+        fun chip(name: String) = """{"chipViewModel":{"text":"$name","tapCommand":{"token":"$name key"}}}"""
+        replies["browse"] = ArrayDeque(listOf("""{"tabs":[${tab("Videos", true, """[${chip("Latest")},${chip("Popular")},${card("new")}]""")}]}""", """{"a":[${card("hit")}]}"""))
+        assertEquals(listOf("hit"), ids(web.channelVideos("UCx", VideoOrder.POPULAR, ChannelTab.LIVE)))
+        assertTrue("\"continuation\":\"Popular key\"" in asked.last())
+        // A channel with few videos, on two pages.
+        val small = listOf(
+            """{"tabs":[${tab("Videos", true, """[${card("c")},${card("b").replace("892K", "2M")},{"continuationItemRenderer":{"token":"MORE"}}]""")}]}""", """{"a":[${card("a").replace("892K", "1M")}]}""",
+        )
+        replies["browse"] = ArrayDeque(small)
+        assertEquals(listOf("b", "a", "c"), ids(web.channelVideos("UCx", VideoOrder.POPULAR, ChannelTab.VIDEOS)))
+        replies["browse"] = ArrayDeque(small)
+        val oldest = web.channelVideos("UCx", VideoOrder.OLDEST, ChannelTab.VIDEOS)
+        assertEquals(listOf("a", "b", "c"), ids(oldest))
+        assertNull(oldest.next)
     }
 
     @Test

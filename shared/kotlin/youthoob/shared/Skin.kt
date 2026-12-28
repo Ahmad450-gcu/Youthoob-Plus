@@ -107,22 +107,36 @@ class Skin(val kind: Kind, val shade: Shade, accent: Color?, val blurs: Boolean 
 
     /** What the look uses when no color is picked. */
     val ownAccent = pick(RED, Color(0xFF3FE0B8), Color(0xFF1F5F8B), RED)
-    val accent = (accent ?: ownAccent).let { if (kind == Kind.PAPER && it.luminance() > 0.3f) Color(it.red * 0.55f, it.green * 0.55f, it.blue * 0.55f) else it }
+    val accent = (accent ?: ownAccent).legible(onLight)
+
+    private val picked = accent != null
+
+    /** The hue that the other colors of Glass and Aurora are gathered around, and how much color a picked one leaves them. */
+    private val center = pick(222f, ownAccent.hsv().hue, 0f, 0f)
+    private val depth = if (picked) minOf(1f, this.accent.hsv().saturation * 2) else 1f
+
+    private fun Color.tinted(): Color {
+        if (!picked || kind == Kind.PAPER || kind == Kind.CINEMA) return this
+        val from = hsv()
+        // They stay a little apart, but close enough that orange does not end up as olive.
+        val apart = (from.hue - center + 540) % 360 - 180
+        return Color.hsv((this@Skin.accent.hsv().hue + apart * 0.3f + 360) % 360, from.saturation * depth, from.value, alpha)
+    }
 
     /** For the progress of a video. The deep colors that suit white paper would be lost on a dark picture. */
     val accentOverVideo = if (kind == Kind.PAPER) lerp(this.accent, Color.White, 0.4f) else this.accent
     val onAccent = if (this.accent.luminance() > 0.3f) Color(0xFF04211B) else Color.White
 
     /** Solid, and close to what is behind the page, for whatever cannot be see-through. */
-    val base = pick(when (shade) { Shade.LIGHT -> Color(0xFFE9EEF8); Shade.DARK -> Color(0xFF10192B); Shade.BLACK -> Color.Black }, Color(0xFF050B14), Color(0xFFEEEFEC), Color.Black)
+    val base = pick(when (shade) { Shade.LIGHT -> Color(0xFFE9EEF8); Shade.DARK -> Color(0xFF10192B); Shade.BLACK -> Color.Black }, Color(0xFF050B14), Color(0xFFEEEFEC), Color.Black).tinted()
     val ink = pick(if (onLight) Color(0xFF101828) else Color.White, Color(0xFFEEFCFF), Color(0xFF23282F), Color.White)
-    val muted = pick(if (onLight) Color(0xFF475069) else Color(0xFFD5DBE8), Color(0xFFA9C3CF), Color(0xFF59616B), Color(0xFFB3B3B3))
+    val muted = pick(if (onLight) Color(0xFF475069) else Color(0xFFD5DBE8), Color(0xFFA9C3CF), Color(0xFF59616B), Color(0xFFB3B3B3)).tinted()
 
     /** Menus and dialogs have windows of their own, where nothing can be blurred. Text on the page would shine through. */
-    val menu = pick(when (shade) { Shade.LIGHT -> Color(0xFFF7F9FD); Shade.DARK -> Color(0xFF27334C); Shade.BLACK -> Color(0xFF10141D) }, Color(0xFF0C1D2B), Color.White, Color(0xFF1C1C1C))
-    val panel = pick(Color.White.copy(alpha = if (onLight) 0.5f else if (shade == Shade.DARK) 0.11f else 0.08f), Color(0xDB091622), Color.White, Color(0xFF161616))
-    val button = pick(if (onLight) Color.White.copy(alpha = 0.65f) else Color.White.copy(alpha = if (shade == Shade.DARK) 0.15f else 0.12f), Color(0xFF10273A), Color(0xFFF3F4F1), Color(0xFF262626))
-    val edge = pick(if (onLight) Color(0x26101828) else Color.White.copy(alpha = 0.2f), Color(0x4D82C8DC), Color(0xFFD9DBD6), Color(0xFF2C2C2C))
+    val menu = pick(when (shade) { Shade.LIGHT -> Color(0xFFF7F9FD); Shade.DARK -> Color(0xFF27334C); Shade.BLACK -> Color(0xFF10141D) }, Color(0xFF0C1D2B), Color.White, Color(0xFF1C1C1C)).tinted()
+    val panel = pick(Color.White.copy(alpha = if (onLight) 0.5f else if (shade == Shade.DARK) 0.11f else 0.08f), Color(0xDB091622), Color.White, Color(0xFF161616)).tinted()
+    val button = pick(if (onLight) Color.White.copy(alpha = 0.65f) else Color.White.copy(alpha = if (shade == Shade.DARK) 0.15f else 0.12f), Color(0xFF10273A), Color(0xFFF3F4F1), Color(0xFF262626)).tinted()
+    val edge = pick(if (onLight) Color(0x26101828) else Color.White.copy(alpha = 0.2f), Color(0x4D82C8DC), Color(0xFFD9DBD6), Color(0xFF2C2C2C)).tinted()
     /** The upper edge of a pane, which catches the light in Glass. */
     val shine = pick(Color.White.copy(alpha = if (onLight) 0.95f else 0.42f), this.accent.copy(alpha = 0.42f), Color.Transparent, Color.Transparent)
     internal val rim = pick(edge, this.accent.copy(alpha = 0.36f), Color.Transparent, Color.Transparent)
@@ -131,8 +145,8 @@ class Skin(val kind: Kind, val shade: Shade, accent: Color?, val blurs: Boolean 
     val floating = base.copy(alpha = if (blurs) 0.55f else 0.97f)
 
     /** The one choice that is on, and the most important button. */
-    val strong = pick(ink, this.accent, this.accent, Color.White)
-    val onStrong = pick(base, onAccent, onAccent, Color.Black)
+    val strong = pick(if (picked) this.accent else ink, this.accent, this.accent, if (picked) this.accent else Color.White)
+    val onStrong = pick(if (picked) onAccent else base, onAccent, onAccent, if (picked) onAccent else Color.Black)
 
     /** Behind the page that is open, in a list of pages, and the color of its name. */
     val here = pick(button, Color.Transparent, this.accent.copy(alpha = 0.13f), Color.Transparent)
@@ -141,11 +155,11 @@ class Skin(val kind: Kind, val shade: Shade, accent: Color?, val blurs: Boolean 
     val menuEdge = BorderStroke(1.dp, edge)
 
     /** The settings that open over a video, which are dark in every look. */
-    val overVideo = pick(Color(0xF21B2438), Color(0xF20C1D2B), Color(0xF223282F), Color(0xF2161616))
+    val overVideo = pick(Color(0xF21B2438), Color(0xF20C1D2B), Color(0xF223282F), Color(0xF2161616)).tinted()
 
     /** Whether the bars float over the page. Otherwise they lie at its edges, on [bar]. */
     val floats = glass
-    val bar = pick(base, Color(0xFF07141F), Color.White, Color.Black)
+    val bar = pick(base, Color(0xFF07141F), Color.White, Color.Black).tinted()
 
     /** Whether each video lies on a pane of its own. */
     val cards = kind != Kind.CINEMA
@@ -168,10 +182,10 @@ class Skin(val kind: Kind, val shade: Shade, accent: Color?, val blurs: Boolean 
 
     private val lights = if (!glass) emptyList() else run {
         // The usual red would make a harsh light.
-        val warm = if (this.accent == RED) Color(0xFFB0502F) else lerp(this.accent, base, 0.35f)
+        val warm = if (!picked) Color(0xFFB0502F) else lerp(this.accent, base, 0.35f)
         val strength = when (shade) { Shade.LIGHT -> 0.34f; Shade.DARK -> 0.56f; Shade.BLACK -> 0.26f }
         listOf(
-            Light(warm, 0.02f, 0f, 0.62f, strength), Light(Color(0xFF3556B8), 1f, 0.3f, 0.68f, strength), Light(Color(0xFF1F6F8F), 0.35f, 1.05f, 0.66f, strength),
+            Light(warm, 0.02f, 0f, 0.62f, strength), Light(Color(0xFF3556B8).tinted(), 1f, 0.3f, 0.68f, strength), Light(Color(0xFF1F6F8F).tinted(), 0.35f, 1.05f, 0.66f, strength),
         )
     }
 
@@ -196,6 +210,7 @@ class Skin(val kind: Kind, val shade: Shade, accent: Color?, val blurs: Boolean 
     private class Curtain(val color: Color, val middle: Float, val wave: Float, val turns: Float, val from: Float, val thick: Float, val strength: Float)
 
     private fun DrawScope.drawCurtain(curtain: Curtain) = with(curtain) {
+        val color = color.tinted()
         for (x in 0 until BACKDROP) {
             val along = x / BACKDROP.toFloat()
             val y = middle + wave * sin((along * turns + from) * 2 * PI.toFloat())

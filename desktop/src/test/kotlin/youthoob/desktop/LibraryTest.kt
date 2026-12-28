@@ -289,7 +289,7 @@ class LibraryTest {
     fun `every new setting is saved`() {
         val file = File(tempDir(), "settings.properties")
         val changed = Settings(miniPlayer = false, skipSponsors = false, notifyUploads = false, keepRunning = true, skipIntros = false, skipReminders = false, honestTitles = true,
-            layout = LayoutChoice.PAPER, movingLights = MovingLights.STILL, textSize = TextSize.LARGER, pictureSize = PictureSize.SMALL)
+            layout = LayoutChoice.PAPER, colors = mapOf(LayoutChoice.GLASS to 0x3EA6FF, LayoutChoice.AURORA to 0x0000FF), movingLights = MovingLights.STILL, textSize = TextSize.LARGER, pictureSize = PictureSize.SMALL)
         SettingsStore(file).update { changed }
         assertEquals(changed, SettingsStore(file).current)
     }

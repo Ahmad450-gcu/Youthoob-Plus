@@ -1,5 +1,6 @@
 package youthoob.desktop
 
+import youthoob.shared.legible
 import youthoob.shared.MovingLights
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalDensity
@@ -40,7 +41,8 @@ fun accentColor(rgb: Int) = Color(0xFF000000 or rgb.toLong())
 @Composable
 fun AppTheme(settings: Settings, content: @Composable () -> Unit) {
     val skin = skinOf(settings)
-    val accent = accentColor(settings.accent)
+    val picked = accentColor(settings.accent)
+    val accent = skin?.accent ?: if (settings.theme == ThemeChoice.LIGHT) picked else picked.legible(onLight = false)
     val usual = when (if (skin == null || skin.kind == Skin.Kind.GLASS) settings.theme else if (skin.shade == Skin.Shade.LIGHT) ThemeChoice.LIGHT else ThemeChoice.DARK) {
         ThemeChoice.LIGHT -> light(accent)
         ThemeChoice.DARK -> dark(accent)
@@ -60,8 +62,8 @@ fun AppTheme(settings: Settings, content: @Composable () -> Unit) {
 fun skinOf(settings: Settings): Skin? {
     val systemDark = isSystemInDarkTheme()
     val strong = LocalCanBlur.current
-    return remember(settings.layout, settings.theme, settings.accent, settings.glassEffects, settings.movingLights, systemDark, strong) {
-        val accent = settings.accent.takeIf { it != Settings().accent }?.let(::accentColor)
+    return remember(settings.layout, settings.theme, settings.colors, settings.glassEffects, settings.movingLights, systemDark, strong) {
+        val accent = settings.colors[settings.layout]?.let(::accentColor)
         when (settings.layout) {
             LayoutChoice.YOUTUBE, LayoutChoice.SIMPLE -> null
             LayoutChoice.GLASS -> Skin(

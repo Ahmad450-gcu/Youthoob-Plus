@@ -1,5 +1,7 @@
 package youthoob.desktop
 
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import youthoob.shared.LocalTitles
 import youthoob.shared.TitleBook
 import youthoob.shared.SleepTimer
@@ -119,7 +121,32 @@ class YouTubeFeaturesTest {
         assertEquals("b", state.nextAfter(first)?.id)
         runOnUiThread { state.playNext(first) }
         assertEquals("b", state.playing?.videoId)
-        assertNull(state.nextAfter(state.playing!!))
+        assertNull(state.nextAfter(state.playing!!.apply { page = youthoob.core.VideoPage() }))
+        // Suggestions go on where the user's own queue ends, but not after a playlist.
+        val last = state.playing!!
+        last.page = youthoob.core.VideoPage(related = listOf(summary("z")))
+        assertEquals("z", state.nextAfter(last)?.id)
+        last.goesOn = false
+        assertNull(state.nextAfter(last))
+    }
+
+    @Test
+    fun `each look keeps the color that is picked for it`() = runComposeUiTest {
+        runOnUiThread { state.settings.update { it.copy(layout = LayoutChoice.AURORA) } }
+        setContent { AppTheme(state.settings.current) { SettingsScreen(state) } }
+        onNodeWithContentDescription("Purple").performScrollTo().performClick()
+        assertEquals(mapOf(LayoutChoice.AURORA to 0xA78BFA), state.settings.current.colors)
+        onNodeWithContentDescription("Mix your own color").performClick()
+        onNodeWithContentDescription("Color").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(1 / 3f) }
+        waitForIdle()
+        val mixed = state.settings.current.colors.getValue(LayoutChoice.AURORA)
+        assertTrue(mixed shr 8 and 0xFF > 0xC0 && mixed shr 16 == mixed and 0xFF, "Not green: ${mixed.toString(16)}")
+        runOnUiThread { state.settings.update { it.copy(layout = LayoutChoice.PAPER) } }
+        onNodeWithContentDescription("Blue").performScrollTo().performClick()
+        assertEquals(setOf(LayoutChoice.AURORA, LayoutChoice.PAPER), state.settings.current.colors.keys)
+        onNodeWithContentDescription("The color of this look").performClick()
+        assertEquals(mapOf(LayoutChoice.AURORA to mixed), state.settings.current.colors)
+        assertEquals(Settings().accent, state.settings.current.accent)
     }
 
     @Test

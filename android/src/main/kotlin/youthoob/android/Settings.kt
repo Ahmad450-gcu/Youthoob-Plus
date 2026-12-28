@@ -38,6 +38,8 @@ data class Settings(
     val pictureSize: PictureSize = PictureSize.LARGE,
     val theme: ThemeChoice = ThemeChoice.SYSTEM,
     val accent: Int = 0xFF0033,
+    /** The colors picked for the other looks. A look that is not here keeps its own. */
+    val colors: Map<LookChoice, Int> = emptyMap(),
     /** The best quality to play, such as 1080. 0 fits the phone's screen. */
     val quality: Int = 0,
     val subtitles: Boolean = false,
@@ -74,6 +76,7 @@ class SettingsStore(context: Context) {
                 pictureSize = PictureSize.entries.firstOrNull { size -> size.name == saved.getString("pictureSize", null) } ?: it.pictureSize,
                 theme = ThemeChoice.entries.firstOrNull { theme -> theme.name == saved.getString("theme", null) } ?: it.theme,
                 accent = saved.getInt("accent", it.accent),
+                colors = colorsIn(saved.getString("colors", null)),
                 quality = saved.getInt("quality", it.quality),
                 subtitles = saved.getBoolean("subtitles", it.subtitles),
                 autoplay = saved.getBoolean("autoplay", it.autoplay),
@@ -104,6 +107,7 @@ class SettingsStore(context: Context) {
             putString("pictureSize", new.pictureSize.name)
             putString("theme", new.theme.name)
             putInt("accent", new.accent)
+            putString("colors", textOf(new.colors))
             putInt("quality", new.quality)
             putBoolean("subtitles", new.subtitles)
             putBoolean("autoplay", new.autoplay)
@@ -121,3 +125,10 @@ class SettingsStore(context: Context) {
         }
     }
 }
+
+private fun colorsIn(saved: String?): Map<LookChoice, Int> = saved.orEmpty().split(',').mapNotNull { part ->
+    val look = LookChoice.entries.firstOrNull { it.name == part.substringBefore(':') } ?: return@mapNotNull null
+    part.substringAfter(':').toIntOrNull(16)?.let { look to it }
+}.toMap()
+
+private fun textOf(colors: Map<LookChoice, Int>) = colors.entries.joinToString(",") { "${it.key.name}:${it.value.toString(16)}" }

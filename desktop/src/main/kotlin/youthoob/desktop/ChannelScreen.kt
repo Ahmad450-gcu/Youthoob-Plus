@@ -109,7 +109,7 @@ fun ChannelScreen(page: Screen.ChannelPage, state: AppState) {
                 LaunchedEffect(Unit) { if (list.isEmpty && list.error == null) state.loadMore(list) }
                 VideoGrid(
                     list, state, asRows = false, sticky = { ChannelTabs(page, channel, state) },
-                    above = if (page.found == null && (page.tab == ChannelTab.VIDEOS || page.tab == ChannelTab.SHORTS)) ({
+                    above = if (page.found == null && page.tab.hasOrders) ({
                         Box(Modifier.padding(top = 4.dp, bottom = 12.dp)) { Chips(VideoOrder.entries, page.orders[page.tab] ?: VideoOrder.LATEST, { it.title }, start = 8.dp) { state.changeOrder(page, it) } }
                     }) else if (page.found == null && list.filters.isNotEmpty()) ({ SortBy(list.filters.first()) { state.sortTab(page, page.tab, it) } }) else null,
                     header = { ChannelHeader(page, channel, state) },

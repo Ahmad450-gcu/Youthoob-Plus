@@ -1,5 +1,6 @@
 package youthoob.android.ui
 
+import youthoob.shared.legible
 import youthoob.shared.MovingLights
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalDensity
@@ -49,11 +50,11 @@ fun isDark(settings: Settings) = when (settings.look) {
 
 @Composable
 fun AppTheme(settings: Settings, content: @Composable () -> Unit) {
-    val accent = colorOf(settings.accent)
-    val onAccent = if (accent.luminance() > 0.3f) Color.Black else Color.White
     val background = if (settings.theme == ThemeChoice.BLACK) Color.Black else Color(0xFF0F0F0F)
     val panel = if (settings.theme == ThemeChoice.BLACK) Color(0xFF0D0D0D) else Color(0xFF212121)
     val skin = skinOf(settings)
+    val accent = skin?.accent ?: colorOf(settings.accent).legible(onLight = !isDark(settings))
+    val onAccent = if (accent.luminance() > 0.3f) Color.Black else Color.White
     val usual = if (isDark(settings)) darkColorScheme(
         primary = accent, onPrimary = onAccent, secondaryContainer = Color(0xFF3A3A3A), onSecondaryContainer = Color(0xFFF1F1F1),
         background = background, surface = background, surfaceVariant = Color(0xFF272727), surfaceContainer = background,
@@ -67,7 +68,9 @@ fun AppTheme(settings: Settings, content: @Composable () -> Unit) {
     )
     val density = LocalDensity.current
     val words = if (settings.look == LookChoice.PAPER) Density(density.density, density.fontScale * settings.textSize.scale) else density
-    MaterialTheme(if (skin != null) usual.asSkin(skin) else usual, typography = Sizes) { CompositionLocalProvider(LocalSkin provides skin, LocalDensity provides words, content = content) }
+    val glass = skin?.takeIf { it.kind == Skin.Kind.GLASS }
+    val colors = if (glass != null) usual.copy(secondaryContainer = glass.button) else usual
+    MaterialTheme(if (skin != null) colors.asSkin(skin) else colors, typography = Sizes) { CompositionLocalProvider(LocalSkin provides skin, LocalDensity provides words, content = content) }
 }
 
 /** The look that [settings] ask for, or null in the YouTube look. */
@@ -76,8 +79,8 @@ fun skinOf(settings: Settings): Skin? {
     val dark = isDark(settings)
     val context = LocalContext.current
     val strong = remember { isStrong(context) }
-    return remember(settings.look, settings.theme, settings.accent, settings.glassEffects, settings.movingLights, dark, strong) {
-        val accent = settings.accent.takeIf { it != Settings().accent }?.let(::colorOf)
+    return remember(settings.look, settings.theme, settings.colors, settings.glassEffects, settings.movingLights, dark, strong) {
+        val accent = settings.colors[settings.look]?.let(::colorOf)
         when (settings.look) {
             LookChoice.YOUTUBE -> null
             LookChoice.GLASS -> Skin(

@@ -85,6 +85,16 @@ class LooksTest {
         override fun load(feed: Feed) = SearchPage(videos, next = null)
     }
 
+    /** Looks with a color that the user mixed. Home and Settings show all there is to it. */
+    @Test
+    fun `every look in a color of its own`() {
+        val colors = mapOf("purple" to 0xA78BFA, "orange" to 0xFF9F43, "blue" to 0x0000FF)
+        for (layout in listOf(LayoutChoice.GLASS, LayoutChoice.AURORA, LayoutChoice.PAPER, LayoutChoice.CINEMA)) for ((name, color) in colors) for (page in if (name == "purple") listOf("home", "settings", "watch") else listOf("home")) {
+            runSkikoComposeUiTest(Size(1280f, 800f)) { photograph("$page-color-${layout.name.lowercase()}-$name", Settings(layout, colors = mapOf(layout to color)), pages.getValue(page)) }
+        }
+        runSkikoComposeUiTest(Size(1280f, 800f)) { photograph("home-color-light-blue", Settings(LayoutChoice.GLASS, ThemeChoice.LIGHT, colors = mapOf(LayoutChoice.GLASS to 0xFF9F43)), pages.getValue("home")) }
+    }
+
     private val pages: Map<String, (AppState) -> Unit> = mapOf(
         "home" to { it.openFeed(Feed.HOME) },
         "history" to { it.openFeed(Feed.HISTORY) },
