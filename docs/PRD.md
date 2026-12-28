@@ -120,6 +120,7 @@ Priority: **P0** = required for v1. **P1** = planned after v1. **P2** = later, i
 | A-02 | Choose the accent color | P0 |
 | A-03 | Hide Shorts throughout the app | P0 |
 | A-04 | Hide related videos or comments | P1 |
+| A-09 | A Glass look for every screen, with real blur only where the device is fast enough | P1 |
 | A-05 | Adjust layout density and thumbnail size | P1 |
 | A-06 | Switch themes on a schedule | P1 |
 | A-07 | Daily watch-time reminder | P2 |
