@@ -1,5 +1,7 @@
 package youthoob.desktop
 
+import youthoob.shared.glassEdge
+import youthoob.shared.glassPanel
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.DownloadDone
 import androidx.compose.foundation.layout.width
@@ -243,7 +245,7 @@ private fun CommentPanel(page: Screen.Shorts, watch: Screen.Watch, state: AppSta
     val nearEnd by remember(scroll) { derivedStateOf { scroll.value > scroll.maxValue - 800 } }
     LaunchedEffect(nearEnd, list?.loading) { if (list != null && list.started && nearEnd && list.error == null) state.loadMore(list) }
     // Turning the wheel here scrolls the comments, not the Shorts.
-    Box(modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp)).keepsWheel()) {
+    Box(modifier.glassPanel(12.dp, otherwise = Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))).clip(RoundedCornerShape(12.dp)).keepsWheel()) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp)) {
             if (list != null) Comments(list, state, watch) {}
         }
@@ -256,7 +258,7 @@ private fun Modifier.keepsWheel() = onPointerEvent(PointerEventType.Scroll) { ev
 
 @Composable
 internal fun RoundButton(icon: ImageVector, name: String, size: Dp = 56.dp, background: Color = MaterialTheme.colorScheme.surfaceVariant, enabled: Boolean = true, onClick: () -> Unit) {
-    Box(Modifier.size(size).clip(CircleShape).background(background.copy(alpha = if (enabled) background.alpha else 0.3f)).clickable(enabled, onClick = onClick), Alignment.Center) {
+    Box(Modifier.size(size).clip(CircleShape).background(background.copy(alpha = if (enabled) background.alpha else minOf(background.alpha, 0.3f))).glassEdge(CircleShape).clickable(enabled, onClick = onClick), Alignment.Center) {
         Icon(icon, name, tint = LocalContentColor.current.copy(alpha = if (enabled) 1f else 0.3f))
     }
 }

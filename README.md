@@ -9,7 +9,7 @@ A YouTube app for Windows and Android without ads. It looks and works like YouTu
 - **Speed:** 0.25x to 4x
 - **Sound:** volume boost, equalizer, skipping of silence
 - **Extras:** sponsor skipping, dislike counts, transcript search, looping a section, clips and screenshots, downloads with your own playlists, and a notice with a download button when a new version is out
-- **Look:** YouTube's design by default, or a true black theme and accent colors
+- **Look:** YouTube's design by default. In Settings: a Glass look for every screen, a true black theme and accent colors
 - **Hover previews:** play in the list, with sound, subtitles and a timeline
 - **Mini player:** keeps playing while you browse, and can be dragged anywhere in the window
 

@@ -1,5 +1,12 @@
 package youthoob.desktop
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.remember
+import youthoob.shared.asGlass
+import youthoob.shared.LocalGlass
+import youthoob.shared.GlassEffects
+import youthoob.shared.Glass
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -29,17 +36,43 @@ fun accentColor(rgb: Int) = Color(0xFF000000 or rgb.toLong())
 
 @Composable
 fun AppTheme(settings: Settings, content: @Composable () -> Unit) {
+    val glass = glassOf(settings)
     val accent = accentColor(settings.accent)
-    val colors = when (settings.theme) {
+    val usual = when (settings.theme) {
         ThemeChoice.LIGHT -> light(accent)
         ThemeChoice.DARK -> dark(accent)
         ThemeChoice.BLACK -> black(accent)
         ThemeChoice.SYSTEM -> if (isSystemInDarkTheme()) dark(accent) else light(accent)
     }
+    val colors = if (glass != null) usual.asGlass(glass) else usual
     MaterialTheme(colors, typography = YouTubeType) {
-        CompositionLocalProvider(LocalIndication provides HoverLight(colors.onBackground), LocalRippleConfiguration provides YouTubeHover, content = content)
+        CompositionLocalProvider(LocalIndication provides HoverLight(colors.onBackground), LocalRippleConfiguration provides YouTubeHover, LocalGlass provides glass, content = content)
     }
 }
+
+/** The glass that [settings] ask for, or null in the other looks. */
+@Composable
+fun glassOf(settings: Settings): Glass? {
+    val shade = when (settings.theme) {
+        ThemeChoice.LIGHT -> Glass.Shade.LIGHT
+        ThemeChoice.DARK -> Glass.Shade.DARK
+        ThemeChoice.BLACK -> Glass.Shade.BLACK
+        ThemeChoice.SYSTEM -> if (isSystemInDarkTheme()) Glass.Shade.DARK else Glass.Shade.LIGHT
+    }
+    val blurs = when (settings.glassEffects) {
+        GlassEffects.FULL -> true
+        GlassEffects.LITE -> false
+        GlassEffects.AUTO -> LocalCanBlur.current
+    }
+    return remember(settings.layout, shade, settings.accent, blurs) { if (settings.layout == LayoutChoice.GLASS) Glass(shade, accentColor(settings.accent), blurs) else null }
+}
+
+/** Whether this computer draws with its graphics card. Without one, a blur takes too long. */
+val LocalCanBlur = staticCompositionLocalOf { true }
+
+/** The space between cards. In Glass each card has a pane around it, which needs some of it. */
+@Composable
+fun cardGap() = if (LocalGlass.current != null) 24.dp else 16.dp
 
 private val Roboto = FontFamily(
     listOf("Regular" to FontWeight.Normal, "Medium" to FontWeight.Medium, "Bold" to FontWeight.Bold)

@@ -1,5 +1,7 @@
 package youthoob.desktop
 
+import youthoob.shared.glassEdge
+import youthoob.shared.coverBackground
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
@@ -199,7 +201,8 @@ private fun Fact(icon: ImageVector, what: String, number: String) {
 private fun ChannelTabs(page: Screen.ChannelPage, channel: Channel, state: AppState) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
-    Column(Modifier.fillMaxWidth().background(colors.background)) {
+    // The page moves under it.
+    Column(Modifier.fillMaxWidth().coverBackground(colors.background)) {
         Aligned {
             Row(Modifier.height(47.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(24.dp), Alignment.CenterVertically) {
                 channel.tabs.keys.forEach { tab ->
@@ -342,7 +345,7 @@ fun PillButton(
     icon: (@Composable () -> Unit)? = null,
 ) {
     Row(
-        Modifier.height(height).clip(CircleShape).background(background).then(if (outlined) Modifier.border(1.dp, content.copy(alpha = 0.2f), CircleShape) else Modifier).clickable(onClick = onClick).padding(horizontal = 16.dp),
+        Modifier.height(height).clip(CircleShape).background(background).then(if (background == MaterialTheme.colorScheme.surfaceVariant) Modifier.glassEdge(CircleShape) else Modifier).then(if (outlined) Modifier.border(1.dp, content.copy(alpha = 0.2f), CircleShape) else Modifier).clickable(onClick = onClick).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (icon != null) CompositionLocalProvider(LocalContentColor provides content) { icon() }

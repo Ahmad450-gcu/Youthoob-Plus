@@ -1,5 +1,6 @@
 package youthoob.desktop
 
+import youthoob.shared.LocalGlass
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Column
@@ -65,7 +66,7 @@ fun DropdownMenu(
                 if (it.type == KeyEventType.KeyDown) focus.moveFocus(way)
                 true
             },
-            shape = shape, color = MenuDefaults.containerColor, shadowElevation = 3.dp,
+            shape = shape, color = MenuDefaults.containerColor, shadowElevation = 3.dp, border = LocalGlass.current?.menuEdge,
         ) {
             Column(modifier.padding(vertical = 8.dp).width(IntrinsicSize.Max).verticalScroll(rememberScrollState()), content = content)
         }

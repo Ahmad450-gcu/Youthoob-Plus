@@ -1,5 +1,6 @@
 package youthoob.android
 
+import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.runtime.mutableStateMapOf
 import android.net.ConnectivityManager
 import youthoob.shared.AppUpdates
@@ -178,7 +179,8 @@ class AppState(private val app: YouthoobApp) {
             is Page.Subscriptions -> root.list
             else -> return
         }
-        if (list.scroll.firstVisibleItemIndex > 0) scope.launch { list.scroll.animateScrollToItem(0) } else refresh(list)
+        // An animation needs the screen's own clock, which the usual scope does not have. Without it the app crashes.
+        if (list.scroll.firstVisibleItemIndex > 0) scope.launch(AndroidUiDispatcher.Main) { list.scroll.animateScrollToItem(0) } else refresh(list)
     }
 
     fun go(page: Page) {

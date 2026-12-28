@@ -1,5 +1,8 @@
 package youthoob.desktop
 
+import youthoob.shared.PageBehind
+import youthoob.shared.floatingGlass
+import youthoob.shared.LocalGlass
 import kotlinx.coroutines.CoroutineScope
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -256,7 +259,7 @@ private class MiniDrag(private val state: AppState, private val player: PlayerCo
 
 /** The video in the corner, with its title and the main buttons below. It can be dragged to any place in the window. */
 @Composable
-fun MiniPlayer(watch: Screen.Watch, state: AppState, player: PlayerController) {
+fun MiniPlayer(watch: Screen.Watch, state: AppState, player: PlayerController, behind: PageBehind? = null) {
     val playback = player.playback
     val scope = rememberCoroutineScope()
     val drag = remember(player) { MiniDrag(state, player, scope) }
@@ -281,6 +284,7 @@ fun MiniPlayer(watch: Screen.Watch, state: AppState, player: PlayerController) {
         // It moves under the mouse, so the way is measured in the window.
         val self = remember { arrayOfNulls<LayoutCoordinates>(1) }
         val shape = RoundedCornerShape(MiniCorner)
+        val glass = LocalGlass.current
         Column(
             Modifier.offset(x, y).width(MiniWidth).onGloballyPositioned { self[0] = it }.pointerInput(drag) {
                 fun inWindow(place: Offset) = self[0]?.takeIf { it.isAttached }?.localToRoot(place) ?: place
@@ -296,7 +300,7 @@ fun MiniPlayer(watch: Screen.Watch, state: AppState, player: PlayerController) {
                     val way = inWindow(change.position) - start
                     drag.moveBy(way.x.toDp(), way.y.toDp())
                 }
-            }.clip(shape).background(MaterialTheme.colorScheme.surfaceVariant).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
+            }.clip(shape).then(if (glass != null) Modifier.floatingGlass(glass, behind, shape) else Modifier.background(MaterialTheme.colorScheme.surfaceVariant).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)),
         ) {
             Box(Modifier.fillMaxWidth().height(MiniVideoHeight).background(Color.Black).drawsVideo(player), Alignment.Center) {
                 watch.error?.let { Text(it, Modifier.padding(16.dp), Color.White) }

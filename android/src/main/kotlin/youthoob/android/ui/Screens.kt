@@ -1,5 +1,15 @@
 package youthoob.android.ui
 
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import youthoob.android.LookChoice
+import youthoob.shared.coverBackground
+import youthoob.shared.pageBackground
+import youthoob.shared.glassPanel
+import youthoob.shared.glassEdge
+import youthoob.shared.GlassEffects
+import youthoob.shared.LookTile
+import youthoob.shared.LocalGlass
 import youthoob.android.PreviewChoice
 import youthoob.shared.MadeBy
 import youthoob.shared.AppMark
@@ -110,8 +120,9 @@ private fun MainBar(state: AppState, title: String? = null, settings: Boolean = 
 @Composable
 fun Chip(text: String, chosen: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val shape = if (LocalGlass.current != null) CircleShape else RoundedCornerShape(8.dp)
     Box(
-        Modifier.height(32.dp).clip(RoundedCornerShape(8.dp)).background(if (chosen) colors.onBackground else colors.surfaceVariant).clickable(onClick = onClick).padding(horizontal = 12.dp),
+        Modifier.height(32.dp).clip(shape).background(if (chosen) colors.onBackground else colors.surfaceVariant).glassEdge(shape).clickable(onClick = onClick).padding(horizontal = 12.dp),
         Alignment.Center,
     ) { Text(text, color = if (chosen) colors.background else colors.onBackground, style = MaterialTheme.typography.labelLarge) }
 }
@@ -159,12 +170,12 @@ fun YouScreen(page: Page.You, state: AppState) {
         if (!state.signedIn) {
             DownloadsLink(state)
             Box(Modifier.weight(1f)) { SignInPrompt(state) }
-            MadeBy()
+            MadeBy(Modifier.padding(bottom = roomBelow()))
             return
         }
         LaunchedEffect(page.history) { state.start(page.history) }
         val muted = MaterialTheme.colorScheme.onSurfaceVariant
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp + roomBelow())) {
             item {
                 Row(Modifier.fillMaxWidth().clickable { state.openOwnChannel() }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     ChannelPicture(state.owner?.pictureUrl, state.owner?.name.orEmpty(), 72.dp)
@@ -241,7 +252,7 @@ fun PlaylistScreen(page: Page.Playlist, state: AppState) = Column(Modifier.fillM
     EndlessList(page.list, state, small = true, onOpen = { state.openVideo(it, state.videosIn(page.list.entries)) }) {
         item("about") {
             val muted = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
-            Column(Modifier.background(Brush.verticalGradient(listOf(tint, MaterialTheme.colorScheme.background))).padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 8.dp)) {
+            Column(Modifier.background(Brush.verticalGradient(listOf(tint, if (LocalGlass.current != null) tint.copy(alpha = 0f) else MaterialTheme.colorScheme.background))).padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 8.dp)) {
                 AsyncImage(about.thumbnailUrl, null, Modifier.fillMaxWidth().aspectRatio(16f / 9).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentScale = ContentScale.Crop)
                 Text(about.title, Modifier.padding(top = 16.dp), style = MaterialTheme.typography.headlineMedium)
                 if (about.channel.isNotBlank()) Row(Modifier.padding(top = 5.dp).clickable { state.openChannel(about.channelId, about.channel) }, verticalAlignment = Alignment.CenterVertically) {
@@ -300,7 +311,7 @@ fun SearchScreen(state: AppState) {
             suggestions = state.suggestions(text.text)
         }
     }
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(Modifier.fillMaxSize().pageBackground(MaterialTheme.colorScheme.background).clickable(remember { MutableInteractionSource() }, null) {}) {
         Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton({ state.searching = false }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             Row(Modifier.weight(1f).padding(end = 12.dp).height(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -368,7 +379,7 @@ fun ChannelScreen(page: Page.ChannelPage, state: AppState) = Column(Modifier.fil
             }
         }
         stickyHeader("tabs") {
-            Column(Modifier.background(colors.background)) {
+            Column(Modifier.coverBackground(colors.background)) {
                 LazyRow(state = row, contentPadding = PaddingValues(horizontal = 4.dp)) {
                     items(page.lists.keys.sortedBy { channel.tabs.keys.indexOf(it) }) { tab ->
                         val chosen = tab == page.tab
@@ -418,41 +429,69 @@ private val LINK = Color(0xFF3EA6FF)
 fun SettingsScreen(state: AppState) = Column(Modifier.fillMaxSize()) {
     BackBar("Settings", state)
     val now = state.settings.current
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
-        Part("Theme")
-        for (theme in ThemeChoice.entries) Choice(theme.title, now.theme == theme) { state.settings.update { it.copy(theme = theme) } }
-        Part("Color")
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp)) {
-            for ((name, rgb) in AccentColors) Box(
-                Modifier.size(34.dp).clip(CircleShape).background(colorOf(rgb)).border(if (now.accent == rgb) 3.dp else 0.dp, if (now.accent == rgb) MaterialTheme.colorScheme.onBackground else Color.Transparent, CircleShape)
-                    .clickable(onClickLabel = name) { state.settings.update { it.copy(accent = rgb) } },
-            )
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp + roomBelow())) {
+        Part("Look") {
+            Row(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) {
+                for (look in LookChoice.entries) {
+                    val glass = if (look == LookChoice.GLASS) glassOf(now.copy(look = look)) else null
+                    LookTile(look.title, now.look == look, Color(0xFF0F0F0F), glass?.ink ?: Color.White, colorOf(now.accent), glass, Modifier.weight(1f)) { state.settings.update { it.copy(look = look) } }
+                }
+            }
+            if (now.look == LookChoice.GLASS) {
+                Text("Glass effects", Modifier.padding(start = 16.dp, top = 14.dp, bottom = 8.dp), style = MaterialTheme.typography.titleSmall)
+                Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+                    for (effects in GlassEffects.entries) Chip(effects.title, now.glassEffects == effects) { state.settings.update { it.copy(glassEffects = effects) } }
+                }
+                Text(
+                    if (now.glassEffects == GlassEffects.FULL && !CAN_BLUR) "Real blur needs Android 12 or newer, so this phone shows Lite" else now.glassEffects.about,
+                    Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
+                )
+            }
         }
-        Part("Playing")
-        Option("Autoplay the next video", null, now.autoplay) { on -> state.settings.update { it.copy(autoplay = on) } }
-        Part("Play videos in lists")
-        for (choice in PreviewChoice.entries) Choice(choice.title, now.previews == choice) { state.settings.update { it.copy(previews = choice) } }
-        Part("More")
-        Option("Keep playing outside the app", "Goes on while the screen is off or you use another app", now.playInBackground) { on -> state.settings.update { it.copy(playInBackground = on) } }
-        if (now.playInBackground) Option("Play in background (sound only)", "The Home button keeps the sound playing without the small window. Pause it from your notifications.", now.soundOnlyOutside) { on ->
-            state.settings.update { it.copy(soundOnlyOutside = on) }
+        Part("Theme") {
+            for (theme in ThemeChoice.entries) Choice(theme.title, now.theme == theme) { state.settings.update { it.copy(theme = theme) } }
         }
-        Option("Skip sponsors", "Uses times that viewers sent to SponsorBlock, or finds sponsors by what is said", now.skipSponsors) { on -> state.settings.update { it.copy(skipSponsors = on) } }
-        Option("Show dislikes", "Estimates by Return YouTube Dislike", now.showDislikes) { on -> state.settings.update { it.copy(showDislikes = on) } }
-        Option("Hide Shorts", null, now.hideShorts) { on -> state.settings.update { it.copy(hideShorts = on) } }
-        Part("Account")
-        if (state.signedIn) {
-            Option("Tell YouTube what you watch", "Lets your Home feed learn, and fills your history", now.reportWatching) { on -> state.settings.update { it.copy(reportWatching = on) } }
-            Text("Sign out", Modifier.fillMaxWidth().clickable { state.signOut() }.padding(16.dp), style = MaterialTheme.typography.bodyLarge)
-        } else Text("Sign in with Google", Modifier.fillMaxWidth().clickable { state.go(Page.SignIn) }.padding(16.dp), style = MaterialTheme.typography.bodyLarge)
-        Part("Version")
-        VersionRow(state)
+        Part("Color") {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp)) {
+                for ((name, rgb) in AccentColors) Box(
+                    Modifier.size(34.dp).clip(CircleShape).background(colorOf(rgb)).border(if (now.accent == rgb) 3.dp else 0.dp, if (now.accent == rgb) MaterialTheme.colorScheme.onBackground else Color.Transparent, CircleShape)
+                        .clickable(onClickLabel = name) { state.settings.update { it.copy(accent = rgb) } },
+                )
+            }
+        }
+        Part("Playing") {
+            Option("Autoplay the next video", null, now.autoplay) { on -> state.settings.update { it.copy(autoplay = on) } }
+        }
+        Part("Play videos in lists") {
+            for (choice in PreviewChoice.entries) Choice(choice.title, now.previews == choice) { state.settings.update { it.copy(previews = choice) } }
+        }
+        Part("More") {
+            Option("Keep playing outside the app", "Goes on while the screen is off or you use another app", now.playInBackground) { on -> state.settings.update { it.copy(playInBackground = on) } }
+            if (now.playInBackground) Option("Play in background (sound only)", "The Home button keeps the sound playing without the small window. Pause it from your notifications.", now.soundOnlyOutside) { on ->
+                state.settings.update { it.copy(soundOnlyOutside = on) }
+            }
+            Option("Skip sponsors", "Uses times that viewers sent to SponsorBlock, or finds sponsors by what is said", now.skipSponsors) { on -> state.settings.update { it.copy(skipSponsors = on) } }
+            Option("Show dislikes", "Estimates by Return YouTube Dislike", now.showDislikes) { on -> state.settings.update { it.copy(showDislikes = on) } }
+            Option("Hide Shorts", null, now.hideShorts) { on -> state.settings.update { it.copy(hideShorts = on) } }
+        }
+        Part("Account") {
+            if (state.signedIn) {
+                Option("Tell YouTube what you watch", "Lets your Home feed learn, and fills your history", now.reportWatching) { on -> state.settings.update { it.copy(reportWatching = on) } }
+                Text("Sign out", Modifier.fillMaxWidth().clickable { state.signOut() }.padding(16.dp), style = MaterialTheme.typography.bodyLarge)
+            } else Text("Sign in with Google", Modifier.fillMaxWidth().clickable { state.go(Page.SignIn) }.padding(16.dp), style = MaterialTheme.typography.bodyLarge)
+        }
+        Part("Version") {
+            VersionRow(state)
+        }
         MadeBy()
     }
 }
 
 @Composable
-private fun Part(text: String) = Text(text, Modifier.padding(start = 16.dp, top = 20.dp, bottom = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleSmall)
+private fun Part(text: String, content: @Composable ColumnScope.() -> Unit) = Column(if (LocalGlass.current != null) Modifier.padding(horizontal = 10.dp, vertical = 6.dp).fillMaxWidth().glassPanel().padding(bottom = 10.dp) else Modifier) {
+    Text(text, Modifier.padding(start = 16.dp, top = 20.dp, bottom = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleSmall)
+    content()
+}
 
 @Composable
 private fun Choice(text: String, chosen: Boolean, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -477,7 +516,7 @@ fun SignInScreen(state: AppState) = Column(Modifier.fillMaxSize()) {
     LaunchedEffect(attempt) { state.signIn() }
     val context = LocalContext.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp).padding(bottom = roomBelow()), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
         val code = state.signInCode
         val error = state.signInError
         when {

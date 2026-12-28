@@ -1,5 +1,10 @@
 package youthoob.desktop
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import youthoob.shared.glassPanel
+import youthoob.shared.floatingGlass
+import youthoob.shared.PageBehind
+import youthoob.shared.LocalGlass
 import youthoob.shared.MadeBy
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.withFrameNanos
@@ -97,11 +102,13 @@ private val Feed.icon: ImageVector
 
 /** The menu on the left. [wide] shows names next to the icons, otherwise it is a strip of icons, and [onMore] opens the rest. */
 @Composable
-fun SideMenu(state: AppState, wide: Boolean, onMore: () -> Unit = {}) {
+fun SideMenu(state: AppState, wide: Boolean, onDrawer: Boolean = false, onMore: () -> Unit = {}) {
     val open = (state.screen as? Screen.FeedPage)?.feed
     val shortsShown = !state.settings.current.hideShorts
     if (!wide) {
-        Column(Modifier.width(72.dp).fillMaxHeight().padding(12.dp), Arrangement.spacedBy(2.dp)) {
+        // In Glass it is a pane of its own that ends below the last button.
+        val strip = if (LocalGlass.current == null) Modifier.width(72.dp).fillMaxHeight() else Modifier.padding(start = 12.dp).width(72.dp).glassPanel(28.dp)
+        Column(strip.padding(12.dp), Arrangement.spacedBy(2.dp)) {
             NarrowEntry("Home", if (open == Feed.HOME) Icons.Filled.Home else Feed.HOME.icon, open == Feed.HOME) { state.openFeed(Feed.HOME) }
             if (shortsShown) NarrowEntry("Shorts", ShortsIcon, state.screen is Screen.Shorts) { state.openShorts() }
             // youtube.com uses this order for people who are signed in, and the other for everybody else.
@@ -114,8 +121,9 @@ fun SideMenu(state: AppState, wide: Boolean, onMore: () -> Unit = {}) {
         }
         return
     }
+    val pane = if (LocalGlass.current == null || onDrawer) Modifier.width(240.dp) else Modifier.padding(start = 12.dp, bottom = 12.dp).width(240.dp).glassPanel(24.dp)
     Column(
-        Modifier.width(240.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 24.dp, top = 12.dp, bottom = 12.dp),
+        pane.fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 24.dp, top = 12.dp, bottom = 12.dp),
     ) {
         @Composable
         fun entries(vararg feeds: Feed) = feeds.forEach { feed ->
@@ -155,7 +163,7 @@ fun SideMenu(state: AppState, wide: Boolean, onMore: () -> Unit = {}) {
  * it scrolls. Where that is not possible, the menu gets a window of its own, which takes much longer to appear.
  */
 @Composable
-fun MenuDrawer(state: AppState, player: PlayerController, onClose: () -> Unit) {
+fun MenuDrawer(state: AppState, player: PlayerController, behind: PageBehind? = null, onClose: () -> Unit) {
     val open = remember { Animatable(0f) }
     var closing by remember { mutableStateOf(false) }
     var ownWindow by remember { mutableStateOf(false) }
@@ -189,7 +197,7 @@ fun MenuDrawer(state: AppState, player: PlayerController, onClose: () -> Unit) {
         }
     }
     val close = { closing = true }
-    if (!ownWindow) return DrawerContent(state, { open.value }, { ready }, close, Modifier.fillMaxSize())
+    if (!ownWindow) return DrawerContent(state, { open.value }, { ready }, close, Modifier.fillMaxSize(), behind)
     // A popup may be larger than the app, so it is told the size.
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val whole = Modifier.size(maxWidth, maxHeight)
@@ -204,7 +212,8 @@ fun MenuDrawer(state: AppState, player: PlayerController, onClose: () -> Unit) {
 }
 
 @Composable
-private fun DrawerContent(state: AppState, open: () -> Float, ready: () -> Boolean, onClose: () -> Unit, modifier: Modifier) {
+private fun DrawerContent(state: AppState, open: () -> Float, ready: () -> Boolean, onClose: () -> Unit, modifier: Modifier, behind: PageBehind? = null) {
+    val glass = LocalGlass.current
     Box(
         modifier.clipToBounds().drawBehind { drawRect(Color.Black, alpha = 0.5f * open()) }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClose),
@@ -216,10 +225,10 @@ private fun DrawerContent(state: AppState, open: () -> Float, ready: () -> Boole
                     // happens before, in place but too faint to see.
                     if (ready()) translationX = (open() - 1) * 240.dp.toPx() else alpha = 0.004f
                 }.width(240.dp).fillMaxHeight()
-                    .background(MaterialTheme.colorScheme.background).clickable(remember { MutableInteractionSource() }, indication = null) {},
+                    .then(if (glass == null) Modifier.background(MaterialTheme.colorScheme.background) else Modifier.floatingGlass(glass, behind, RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp))).clickable(remember { MutableInteractionSource() }, indication = null) {},
             ) {
-                Row(Modifier.height(56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) { MenuAndLogo(state, onClose) }
-                SideMenu(state, wide = true)
+                Row((if (glass == null) Modifier.height(56.dp).padding(horizontal = 16.dp) else Modifier.height(72.dp).padding(horizontal = 24.dp)), verticalAlignment = Alignment.CenterVertically) { MenuAndLogo(state, onClose) }
+                SideMenu(state, wide = true, onDrawer = true)
             }
         }
     }

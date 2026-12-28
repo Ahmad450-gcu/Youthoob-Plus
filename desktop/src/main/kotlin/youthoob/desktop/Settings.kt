@@ -1,5 +1,6 @@
 package youthoob.desktop
 
+import youthoob.shared.GlassEffects
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -17,11 +18,14 @@ enum class ThemeChoice(val label: String) {
 enum class LayoutChoice(val label: String) {
     YOUTUBE("YouTube style"),
     SIMPLE("Youthoob+ style"),
+    GLASS("Glass"),
 }
 
 data class Settings(
     val layout: LayoutChoice = LayoutChoice.YOUTUBE,
     val theme: ThemeChoice = ThemeChoice.DARK,
+    /** Only matters in the Glass look. */
+    val glassEffects: GlassEffects = GlassEffects.AUTO,
     /** Accent color as 0xRRGGBB. */
     val accent: Int = 0xFF0033,
     val quality: Int = 1080,
@@ -60,6 +64,7 @@ class SettingsStore(private val file: File) {
         val values = Properties().apply {
             setProperty("layout", current.layout.name)
             setProperty("theme", current.theme.name)
+            setProperty("glassEffects", current.glassEffects.name)
             setProperty("accent", current.accent.toString(16))
             setProperty("quality", current.quality.toString())
             setProperty("hideShorts", current.hideShorts.toString())
@@ -91,6 +96,7 @@ class SettingsStore(private val file: File) {
         return Settings(
             layout = LayoutChoice.entries.find { it.name == values.getProperty("layout") } ?: default.layout,
             theme = ThemeChoice.entries.find { it.name == values.getProperty("theme") } ?: default.theme,
+            glassEffects = GlassEffects.entries.find { it.name == values.getProperty("glassEffects") } ?: default.glassEffects,
             accent = values.getProperty("accent")?.toIntOrNull(16) ?: default.accent,
             quality = values.getProperty("quality")?.toIntOrNull() ?: default.quality,
             hideShorts = values.getProperty("hideShorts")?.toBooleanStrictOrNull() ?: default.hideShorts,

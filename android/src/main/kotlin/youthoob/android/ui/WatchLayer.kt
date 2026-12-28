@@ -1,5 +1,8 @@
 package youthoob.android.ui
 
+import youthoob.shared.glassPanel
+import youthoob.shared.pageBackground
+import youthoob.shared.LocalGlass
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
@@ -115,7 +118,8 @@ fun WatchLayer(state: AppState) {
         val smallWide = with(density) { 200.dp.roundToPx() }
         val smallHigh = smallWide * 9 / 16
         val gap = with(density) { 10.dp.roundToPx() }
-        val bar = with(density) { NAVIGATION.roundToPx() }
+        val room = maxOf(NAVIGATION, roomBelow())
+        val bar = with(density) { room.roundToPx() }
         // Upright videos get more room, as on YouTube, but leave space for the page.
         val largeHigh = (wide / player.shape.coerceIn(0.9f, 16f / 9)).toInt()
         val shown by remember { derivedStateOf { open.value > 0.01f } }
@@ -125,7 +129,7 @@ fun WatchLayer(state: AppState) {
         if (shown && !whole) Box(Modifier.fillMaxSize().graphicsLayer {
             alpha = ((open.value - 0.3f) / 0.7f).coerceIn(0f, 1f)
             translationY = (1 - open.value) * high * 0.6f
-        }.background(MaterialTheme.colorScheme.background)) {
+        }.pageBackground(MaterialTheme.colorScheme.background)) {
             Column(Modifier.fillMaxSize().padding(top = with(density) { largeHigh.toDp() })) { WatchPage(watch, state) }
         }
 
@@ -228,7 +232,7 @@ private fun WatchPage(watch: Watch, state: AppState) {
         AnimatedVisibility(watch.panel != null, enter = slideInVertically(tween(240)) { it }, exit = slideOutVertically(tween(200)) { it }) {
             // Keeps what it shows while it slides away.
             val panel = remember { watch.panel }
-            Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).clickable(enabled = false) {}) {
+            Column(Modifier.fillMaxSize().pageBackground(MaterialTheme.colorScheme.background).clickable(enabled = false) {}) {
                 Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp).size(40.dp, 4.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)))
                 Row(Modifier.fillMaxWidth().height(64.dp).padding(start = 12.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (panel == Panel.COMMENTS) "Comments" else "Description", style = MaterialTheme.typography.titleLarge)
@@ -261,7 +265,7 @@ private fun About(watch: Watch, state: AppState) {
     val context = LocalContext.current
     val page = watch.page
     var menu by remember { mutableStateOf(false) }
-    Column {
+    Column(if (LocalGlass.current == null) Modifier else Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 14.dp).glassPanel().clip(RoundedCornerShape(20.dp))) {
         Column(Modifier.fillMaxWidth().clickable { watch.panel = Panel.DESCRIPTION }.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
             // YouTube lets a long title fade at the right edge.
             var cut by remember { mutableStateOf(false) }

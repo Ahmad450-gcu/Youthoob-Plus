@@ -1,5 +1,7 @@
 package youthoob.desktop
 
+import youthoob.shared.glassPanel
+import youthoob.shared.LocalGlass
 import youthoob.shared.AppMark
 import coil3.compose.AsyncImage
 import androidx.compose.ui.graphics.FilterQuality
@@ -93,8 +95,10 @@ import youthoob.shared.SearchIcon
 /** The bar at the top, with the search box in the middle, as on youtube.com. */
 @Composable
 fun TopBar(state: AppState, onMenu: (() -> Unit)?, onTyping: (Boolean) -> Unit) {
+    val place = if (LocalGlass.current == null) Modifier.fillMaxWidth().height(56.dp).background(MaterialTheme.colorScheme.background).padding(horizontal = 16.dp)
+    else Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp).fillMaxWidth().height(56.dp).glassPanel(28.dp).padding(horizontal = 12.dp)
     Row(
-        Modifier.fillMaxWidth().height(56.dp).background(MaterialTheme.colorScheme.background).padding(horizontal = 16.dp),
+        place,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(Modifier.widthIn(min = 220.dp), verticalAlignment = Alignment.CenterVertically) { MenuAndLogo(state, onMenu) }
@@ -144,7 +148,8 @@ fun MenuAndLogo(state: AppState, onMenu: (() -> Unit)?) {
         AppMark(31.dp, accentColor(state.settings.current.accent))
         Spacer(Modifier.width(6.dp))
         Text("Youthoob", style = MaterialTheme.typography.titleLarge, letterSpacing = (-0.6).sp)
-        Text("+", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge)
+        // Red would be lost in the warm light behind it.
+        Text("+", color = if (LocalGlass.current != null) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge)
     }
 }
 
@@ -207,7 +212,8 @@ private fun SearchBox(state: AppState, onTyping: (Boolean) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp)
     val dark = colors.background.luminance() < 0.5f
-    val outline = if (dark) Color(0xFF303030) else Color(0xFFCCCCCC)
+    val glass = LocalGlass.current
+    val outline = glass?.edge ?: if (dark) Color(0xFF303030) else Color(0xFFCCCCCC)
     val wantsFocus = remember { FocusRequester() }
     LaunchedEffect(state.searchWanted) { if (state.searchWanted > 0) wantsFocus.requestFocus() }
 
@@ -253,7 +259,7 @@ private fun SearchBox(state: AppState, onTyping: (Boolean) -> Unit) {
         if (!focused) Spacer(Modifier.width(32.dp))
         Box(Modifier.weight(1f).onSizeChanged { width = it.width }) {
         Row(
-            Modifier.fillMaxWidth().height(40.dp).clip(shape).background(if (dark) Color(0xFF121212) else Color.White)
+            Modifier.fillMaxWidth().height(40.dp).clip(shape).background(glass?.button ?: if (dark) Color(0xFF121212) else Color.White)
                 .border(1.dp, if (focused) Color(0xFF1C62B9) else outline, shape).padding(start = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -299,7 +305,7 @@ private fun SearchBox(state: AppState, onTyping: (Boolean) -> Unit) {
             Popup(offset = IntOffset(0, with(density) { 44.dp.roundToPx() })) {
                 Column(
                     Modifier.width(with(density) { width.toDp() }).clip(RoundedCornerShape(12.dp)).background(colors.surfaceContainerLow)
-                        .then(if (dark) Modifier else Modifier.border(1.dp, outline, RoundedCornerShape(12.dp))).padding(8.dp),
+                        .then(if (dark && glass == null) Modifier else Modifier.border(1.dp, outline, RoundedCornerShape(12.dp))).padding(8.dp),
                 ) {
                     suggestions.forEachIndexed { index, suggestion ->
                         Row(

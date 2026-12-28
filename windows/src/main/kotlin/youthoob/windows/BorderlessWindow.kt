@@ -20,7 +20,7 @@ class BorderlessWindow(windowId: Long) {
         if (!user32.GetWindowPlacement(window, before).booleanValue()) return
         styleBefore = user32.GetWindowLong(window, WinUser.GWL_STYLE)
         active = true
-        user32.SetWindowLong(window, WinUser.GWL_STYLE, styleBefore and FRAME.inv())
+        user32.SetWindowLong(window, WinUser.GWL_STYLE, styleBefore and (FRAME or WinUser.WS_MAXIMIZE).inv())
         val screen = monitor.rcMonitor
         user32.SetWindowPos(
             window, null, screen.left, screen.top, screen.right - screen.left, screen.bottom - screen.top,
@@ -31,7 +31,9 @@ class BorderlessWindow(windowId: Long) {
     fun leave() {
         if (!active) return
         active = false
-        user32.SetWindowLong(window, WinUser.GWL_STYLE, styleBefore)
+        // It must not count as maximized until Windows has maximized it again. Otherwise Java misses the new size, and
+        // the video sits over the top bar.
+        user32.SetWindowLong(window, WinUser.GWL_STYLE, styleBefore and WinUser.WS_MAXIMIZE.inv())
         user32.SetWindowPlacement(window, before)
         user32.SetWindowPos(
             window, null, 0, 0, 0, 0,

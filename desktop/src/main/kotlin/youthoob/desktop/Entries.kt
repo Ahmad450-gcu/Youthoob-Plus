@@ -1,5 +1,6 @@
 package youthoob.desktop
 
+import youthoob.shared.LocalGlass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -119,7 +120,8 @@ private fun ShelfRow(shelf: Shelf, state: AppState) {
         }
         Spacer(Modifier.height(16.dp))
         Box {
-            LazyRow(Modifier.fillMaxWidth(), row, horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(end = 8.dp)) {
+            val glass = LocalGlass.current != null
+            LazyRow(Modifier.fillMaxWidth().then(if (glass) Modifier.reaching(8.dp) else Modifier), row, horizontalArrangement = Arrangement.spacedBy(if (glass) 24.dp else 8.dp), contentPadding = if (glass) PaddingValues(8.dp, 0.dp, 16.dp, 8.dp) else PaddingValues(end = 8.dp)) {
                 items(shelf.entries, key = { it.key }, contentType = { it::class }) { entry ->
                     when (entry) {
                         is VideoSummary -> if (entry.isShort) ShortCard(entry, state, shelf.entries.filterIsInstance<VideoSummary>(), Modifier.width(210.dp)) else SmallCard(entry, state, Modifier.width(210.dp).padding(top = 1.dp))

@@ -178,8 +178,21 @@ Measured on the development laptop (Ryzen 5 PRO 2500U), December 2026.
 - **The menu and the mini player use the same trick.** The menu (`MenuDrawer`) is part of the page, and the page draws the video under it. A window of its own took over 0.1 s to appear, in which most of the movement was lost. Its icons and words are drawn once, almost invisibly, before it moves. Only when the video cannot be lifted does it get its own window. `MiniPlayer` lifts the video while it is dragged (`MiniDrag`).
 - **The video's controls stay open** and are only not drawn while they are away. Opening their window took about 0.55 s, and now they appear in about 0.2 s. Waiting outside the screen does not work: Compose moves a popup back inside, to the top left corner. They keep still while the page scrolls, and are opened again when the size of the window changes. Comments and suggestions are built a few per frame.
 - **Previews on Home** (`PreviewSession`) have their buttons and their line in a popup above the video. The video, the popup and the card below each see the mouse leave when it goes to another of them, so the app looks 20 times per second where the mouse is. Subtitles are only loaded once CC is on.
+- **In full screen the window does not count as maximized** (`BorderlessWindow`). Otherwise Windows does not maximize it anew afterwards, and Java misses its new size: the video sat too high by the height of the title bar, and the end of the page was cut off.
 - **The title bar keeps its color when a menu opens** (`SteadyTitleBar`). A menu is a window of its own, so Windows painted the title bar as inactive for a moment.
 - Turning off `skiko.vsync.enabled` is no way out: the page then stopped reacting to the wheel.
+
+## The Glass look
+
+Chosen in Settings under "Look"; YouTube's look stays the default. `Glass.kt` in `shared` serves both apps.
+
+- **`LocalGlass` is null in every other look.** Each screen asks for it and otherwise draws exactly what it drew before. `LooksTest` draws ten pages in each look into `desktop/build/looks`, so that pictures from before and after a change can be compared.
+- **The background** is one small picture with three soft lights, stretched over the page. `coverBackground` draws the part of it that belongs to a place, for headers that stay while the page moves below them.
+- **Panes on the page** (cards, details, settings) only let the background through and blur nothing, so scrolling costs little.
+- **Floating panes** (the side menu, the drawer, the mini player, the phone's buttons) blur the page below them. `keptFor` keeps the page as a layer for that. A pane must not be inside the page it blurs.
+- **Glass effects:** Full blurs, Lite uses a nearly solid pane instead. Auto blurs on Windows if the graphics chip draws the app, and on phones with Android 12 or newer and 6 GB of memory. Android cannot blur before version 12, so those phones always show Lite.
+- Menus and lists that open in a window of their own cannot see the page, so they are solid in the same color.
+- The player's controls and full screen are the same in every look.
 
 ## Not solved yet
 
