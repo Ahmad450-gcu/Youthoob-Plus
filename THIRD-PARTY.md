@@ -22,3 +22,5 @@ It is built with these libraries:
 | OkHttp | Apache 2.0 | https://github.com/square/okhttp |
 | JNA | Apache 2.0 or LGPL 2.1 | https://github.com/java-native-access/jna |
 | Roboto font | Apache 2.0 | https://github.com/googlefonts/roboto |
+
+The way the app finds sponsors by listening (`sponsors.bin`) was learned with sponsor times from the [SponsorBlock](https://sponsor.ajay.app) database, used under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). That one file has the same license, so it is not for commercial use.
