@@ -1,5 +1,9 @@
 package youthoob.desktop
 
+import youthoob.shared.rememberPageBehind
+import youthoob.shared.pageBackground
+import youthoob.shared.keptFor
+import org.jetbrains.skiko.GraphicsApi
 import youthoob.shared.Splash
 import androidx.compose.runtime.rememberCoroutineScope
 import youthoob.shared.Downloads
@@ -273,7 +277,9 @@ fun main(args: Array<String>) {
                     Toolkit.getDefaultToolkit().removeAWTEventListener(mouse)
                 }
             }
-            AppTheme(settings.current) {
+            // Known once the window has drawn. Without a graphics card, everything is drawn by the processor.
+            val canBlur = remember { window.renderApi !in setOf(GraphicsApi.SOFTWARE_COMPAT, GraphicsApi.SOFTWARE_FAST) }
+            CompositionLocalProvider(LocalCanBlur provides canBlur) { AppTheme(settings.current) {
                 MatchWindowTo(MaterialTheme.colorScheme.background)
                 CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
                     state.playing?.let { key(it) { PlaybackSession(it, state, player) } }
@@ -282,11 +288,12 @@ fun main(args: Array<String>) {
                     if (state.playing == null && preview == null) SideEffect { player.place = null }
                     LaunchedEffect(state.screen) { state.endPreview() }
                     val watching = state.screen is Screen.Watch
-                    val hasMenu = settings.current.layout == LayoutChoice.YOUTUBE
+                    val hasMenu = settings.current.layout != LayoutChoice.SIMPLE
+                    val behind = rememberPageBehind()
                     val menuFits = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } >= RoomForWideMenu
                     val menuOpensOver = watching || !menuFits || state.screen is Screen.Shorts
                     Column(
-                        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+                        Modifier.fillMaxSize().keptFor(behind).pageBackground(MaterialTheme.colorScheme.background)
                             .onPointerEvent(PointerEventType.Scroll, PointerEventPass.Initial) { state.scrolled() }
                             // Only looks at the click, which still reaches whatever is there.
                             .onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) { if (!state.searchArea.contains(it.changes.first().position)) state.leaveSearch() },
@@ -316,14 +323,14 @@ fun main(args: Array<String>) {
                             }
                         }
                     }
-                    state.playing?.takeIf { state.isMini && !it.isShort }?.let { MiniPlayer(it, state, player) }
+                    state.playing?.takeIf { state.isMini && !it.isShort }?.let { MiniPlayer(it, state, player, behind) }
                     PlayerLayer(player)
-                    if (menuOpensOver && hasMenu && menuOver && !fullscreen) MenuDrawer(state, player) { menuOver = false }
+                    if (menuOpensOver && hasMenu && menuOver && !fullscreen) MenuDrawer(state, player, behind) { menuOver = false }
                     Dialogs(state)
                     if (splash) Splash { splash = false }
                     FrameMeter(log::add)
                 }
-            }
+            } }
         }
     }
 }

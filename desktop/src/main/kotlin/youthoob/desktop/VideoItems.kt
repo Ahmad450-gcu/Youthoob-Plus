@@ -1,5 +1,7 @@
 package youthoob.desktop
 
+import youthoob.shared.drawPane
+import youthoob.shared.LocalGlass
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.border
@@ -116,7 +118,7 @@ fun VideoCard(listed: VideoSummary, state: AppState, onRemove: (() -> Unit)? = n
     val video = state.complete(listed)
     val simple = state.settings.current.layout == LayoutChoice.SIMPLE
     val color = remember(video.id) { PictureColor() }
-    Column(Modifier.padding(bottom = if (simple) 24.dp else 36.dp).videoLink(video, state, color)) {
+    Column(Modifier.padding(bottom = if (simple || LocalGlass.current != null) 24.dp else 36.dp).videoLink(video, state, color)) {
         Thumbnail(video, state, Modifier.fillMaxWidth(), color = color)
         Spacer(Modifier.height(if (simple) 8.dp else 12.dp))
         Row {
@@ -272,7 +274,7 @@ fun ShortsShelf(shorts: List<VideoSummary>, state: AppState, cardWidth: Dp = 200
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(if (cardWidth < 150.dp) 8.dp else 16.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(if (cardWidth < 150.dp && LocalGlass.current == null) 8.dp else cardGap())) {
                 shorts.take(fitting).forEach { key(it.id) { ShortCard(it, state, shorts, Modifier.weight(1f)) } }
                 repeat(fitting - shorts.size) { Spacer(Modifier.weight(1f)) }
             }
@@ -284,7 +286,8 @@ fun ShortsShelf(shorts: List<VideoSummary>, state: AppState, cardWidth: Dp = 200
 @Composable
 fun LoadingCard() {
     val grey = MaterialTheme.colorScheme.surfaceVariant
-    Column(Modifier.padding(bottom = 36.dp)) {
+    val glass = LocalGlass.current
+    Column(if (glass == null) Modifier.padding(bottom = 36.dp) else Modifier.padding(bottom = 24.dp).drawPane(glass, 20.dp, PaneEdge)) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(grey, RoundedCornerShape(12.dp)))
         Row(Modifier.padding(top = 12.dp)) {
             Box(Modifier.size(36.dp).background(grey, CircleShape))
@@ -294,6 +297,13 @@ fun LoadingCard() {
             }
         }
     }
+}
+
+/** Makes a row wider by [by] on both sides, so that it does not cut off what is drawn around its first and last card. */
+internal fun Modifier.reaching(by: Dp) = layout { measurable, constraints ->
+    val more = by.roundToPx()
+    val placed = measurable.measure(constraints.copy(minWidth = constraints.maxWidth + more * 2, maxWidth = constraints.maxWidth + more * 2))
+    layout(constraints.maxWidth, placed.height) { placed.place(-more, 0) }
 }
 
 /** A part of the width there is, up to [max]. */
@@ -444,7 +454,7 @@ fun VideoRow(video: VideoSummary, state: AppState, thumbnailWidth: Dp = 168.dp, 
     val color = remember(video.id) { PictureColor() }
     if (suggested) {
         val large = thumbnailWidth > 230.dp
-        Row(Modifier.fillMaxWidth().videoLink(video, state, color)) {
+        Row(Modifier.fillMaxWidth().videoLink(video, state, color, 6.dp)) {
             Thumbnail(video, state, Modifier.width(thumbnailWidth), radius = 8.dp, color = color, isNew = isNew(video.published))
             Spacer(Modifier.width(12.dp))
             Box(Modifier.weight(1f).heightIn(min = thumbnailWidth * 9 / 16)) {
@@ -454,7 +464,8 @@ fun VideoRow(video: VideoSummary, state: AppState, thumbnailWidth: Dp = 168.dp, 
         }
         return
     }
-    Row(Modifier.fillMaxWidth().videoLink(video, state, color)) {
+    // The smallest ones are in a panel or menu already.
+    Row(Modifier.fillMaxWidth().videoLink(video, state, color, 6.dp.takeIf { thumbnailWidth > 130.dp })) {
         Thumbnail(video, state, Modifier.width(thumbnailWidth), radius = 8.dp, color = color)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) { SmallText(video, state, color, lines = if (thumbnailWidth > 200.dp) 3 else 2) }
@@ -463,9 +474,9 @@ fun VideoRow(video: VideoSummary, state: AppState, thumbnailWidth: Dp = 168.dp, 
 }
 
 @Composable
-private fun Modifier.videoLink(video: VideoSummary, state: AppState, color: PictureColor): Modifier {
+private fun Modifier.videoLink(video: VideoSummary, state: AppState, color: PictureColor, pane: Dp? = PaneEdge): Modifier {
     val pointer = remember { MutableInteractionSource() }
-    return highlight(pointer, color, previewed = { state.pointerOnVideo && state.preview?.video?.id == video.id }) { state.prepareAhead(video.id) }.pointerHoverIcon(PointerIcon.Hand)
+    return highlight(pointer, color, pane, previewed = { state.pointerOnVideo && state.preview?.video?.id == video.id }) { state.prepareAhead(video.id) }.pointerHoverIcon(PointerIcon.Hand)
         .clickable(pointer, indication = null) { if (video.isShort) state.openShorts(video) else state.openVideo(video.id, video) }
 }
 
@@ -474,7 +485,7 @@ private fun Modifier.videoLink(video: VideoSummary, state: AppState, color: Pict
  * The mouse may also be on its preview, which has a window of its own.
  */
 @Composable
-private fun Modifier.highlight(pointer: MutableInteractionSource, color: PictureColor, previewed: () -> Boolean = { false }, whileHovered: suspend () -> Unit = {}): Modifier {
+private fun Modifier.highlight(pointer: MutableInteractionSource, color: PictureColor, pane: Dp? = PaneEdge, previewed: () -> Boolean = { false }, whileHovered: suspend () -> Unit = {}): Modifier {
     val onLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
     LaunchedEffect(pointer) {
         // Nothing here is read while composing, so that pointing at a video does not lay it out again.
@@ -489,6 +500,11 @@ private fun Modifier.highlight(pointer: MutableInteractionSource, color: Picture
             }
         }
     }
+    val glass = LocalGlass.current
+    if (glass != null && pane != null) {
+        LaunchedEffect(color.picture, glass) { if (color.light == null && color.picture != null) withContext(Dispatchers.Default) { color.findLight() } }
+        return hovers(pointer).drawPane(glass, 12.dp + pane, pane, { color.light }) { color.strength.value }
+    }
     return hovers(pointer).drawBehind {
         val strength = color.strength.value
         if (strength == 0f) return@drawBehind
@@ -500,6 +516,9 @@ private fun Modifier.highlight(pointer: MutableInteractionSource, color: Picture
         )
     }
 }
+
+/** How far the glass around a video reaches beyond it. */
+private val PaneEdge = 8.dp
 
 private val HighlightEasing = CubicBezierEasing(0.05f, 0f, 0f, 1f)
 

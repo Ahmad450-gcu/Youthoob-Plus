@@ -1,5 +1,6 @@
 package youthoob.desktop
 
+import youthoob.shared.glassEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,7 +58,7 @@ private val OnlyInFilters = setOf(SearchKind.CHANNELS, SearchKind.PLAYLISTS)
 private fun FiltersDialog(list: Screen.Results, state: AppState, onClose: () -> Unit) = WideDialog(onClose) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
-    Column(Modifier.width(696.dp).heightIn(max = 560.dp).clip(RoundedCornerShape(12.dp)).background(colors.surfaceContainerLow).padding(horizontal = 16.dp, vertical = 12.dp)) {
+    Column(Modifier.width(696.dp).heightIn(max = 560.dp).clip(RoundedCornerShape(12.dp)).background(colors.surfaceContainerLow).glassEdge(RoundedCornerShape(12.dp)).padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Search filters", Modifier.weight(1f), colors.onSurface, style = type.titleLarge)
             IconButton(onClose, Modifier.size(40.dp)) { Icon(Icons.Default.Close, "Close", tint = colors.onSurface) }

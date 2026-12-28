@@ -1,5 +1,6 @@
 package youthoob.desktop
 
+import youthoob.shared.glassEdge
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -166,7 +167,7 @@ private val TopLeft = object : PopupPositionProvider {
 @Composable
 internal fun Card(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Dialog(onDismissRequest = onClose, properties = DialogProperties()) {
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-        Column(Modifier.background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(12.dp)).padding(24.dp)) {
+        Column(Modifier.background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(12.dp)).glassEdge(RoundedCornerShape(12.dp)).padding(24.dp)) {
             Text(title, Modifier.padding(bottom = 16.dp), style = MaterialTheme.typography.titleLarge)
             content()
         }

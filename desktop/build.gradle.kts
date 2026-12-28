@@ -120,4 +120,6 @@ compose.desktop {
 
 tasks.test {
     useJUnitPlatform()
+    // The classes do not share anything.
+    maxParallelForks = 2
 }

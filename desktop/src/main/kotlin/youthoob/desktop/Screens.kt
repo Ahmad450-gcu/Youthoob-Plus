@@ -1,5 +1,11 @@
 package youthoob.desktop
 
+import youthoob.shared.glassPanel
+import youthoob.shared.LookTile
+import youthoob.shared.GlassEffects
+import youthoob.shared.fadesAtEnds
+import youthoob.shared.glassEdge
+import youthoob.shared.LocalGlass
 import youthoob.shared.MadeBy
 import youthoob.shared.AppUpdates
 import androidx.compose.ui.layout.layout
@@ -158,16 +164,18 @@ fun <T> Chips(options: List<T>, selected: T?, name: (T) -> String, start: Dp = 2
     val colors = MaterialTheme.colorScheme
     val row = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val glass = LocalGlass.current
+    val shape = if (glass == null) RoundedCornerShape(8.dp) else CircleShape
     Box(Modifier.fillMaxWidth()) {
         LazyRow(
-            Modifier.fillMaxWidth(), row, contentPadding = PaddingValues(horizontal = start, vertical = 12.dp),
+            Modifier.fillMaxWidth().then(if (glass == null) Modifier else Modifier.fadesAtEnds({ row.canScrollBackward }, { row.canScrollForward }, 80.dp)), row, contentPadding = PaddingValues(horizontal = start, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(options) { option ->
                 val on = option == selected
                 Text(
                     name(option),
-                    Modifier.clip(RoundedCornerShape(8.dp)).background(if (on) colors.onBackground else colors.surfaceVariant)
+                    Modifier.clip(shape).background(if (on) colors.onBackground else colors.surfaceVariant).glassEdge(shape)
                         .clickableRow { onPick(option) }.height(32.dp).padding(horizontal = 12.dp).wrapContentHeight(),
                     color = if (on) colors.background else colors.onBackground,
                     style = MaterialTheme.typography.labelLarge,
@@ -177,7 +185,7 @@ fun <T> Chips(options: List<T>, selected: T?, name: (T) -> String, start: Dp = 2
         /** The arrow at an end that has more buttons, on a background that they fade into. */
         @Composable
         fun arrow(name: String, icon: ImageVector, end: Alignment, fade: List<Color>, by: Int) = Box(
-            Modifier.align(end).width(64.dp).height(56.dp).background(Brush.horizontalGradient(fade)), end,
+            Modifier.align(end).width(64.dp).height(56.dp).then(if (glass == null) Modifier.background(Brush.horizontalGradient(fade)) else Modifier), end,
         ) {
             IconButton({ scope.launch { row.animateScrollBy(by * row.layoutInfo.viewportSize.width * 0.6f) } }, Modifier.size(40.dp)) { Icon(icon, name) }
         }
@@ -223,7 +231,7 @@ fun VideoGrid(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val smallLists = tab != null && list.playlists.isNotEmpty() && tab.tab == ChannelTab.PLAYLISTS
         val shortsTab = tab?.tab == ChannelTab.SHORTS
-        val gap = if (smallLists) 8.dp else if (shortsTab) 4.dp else 16.dp
+        val gap = if (smallLists) 8.dp else if (shortsTab) 4.dp else cardGap()
         // The website keeps room for its scrollbar on these pages.
         val scrollbar = if (tab != null || list is Screen.Results) SCROLLBAR else 0.dp
         val place = channelPlace(maxWidth)
@@ -240,7 +248,7 @@ fun VideoGrid(
             GridCells.Fixed(columns), Modifier.fillMaxSize(), list.scroll,
             contentPadding = PaddingValues(left, if (tab != null) 0.dp else if (cards && header == null) 24.dp else 8.dp, maxWidth - left - space, 8.dp),
             horizontalArrangement = Arrangement.spacedBy(gap),
-            verticalArrangement = Arrangement.spacedBy(if (tab != null || cards) 0.dp else if (rows) rowGap else if (simple) 8.dp else 16.dp),
+            verticalArrangement = Arrangement.spacedBy(if (tab != null || cards) 0.dp else if (rows) rowGap + (cardGap() - 16.dp) else if (simple) 8.dp else 16.dp),
         ) {
             if (header != null) item(key = "header", span = { GridItemSpan(maxLineSpan) }) { if (tab == null) header() else Box(Modifier.wider(left, maxWidth - left - space)) { header() } }
             if (sticky != null) stickyHeader(key = "sticky") { Box(Modifier.wider(left, maxWidth - left - space)) { sticky() } }
@@ -340,105 +348,126 @@ fun SettingsScreen(state: AppState, updates: AppUpdates? = null) {
     ) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium)
 
-        SectionTitle("Google account")
-        if (state.signedIn) {
-            Text("Signed in. Home, Subscriptions, and your lists come from your YouTube account.")
-            SwitchRow(
-                "Tell YouTube what I watch",
-                "Adds videos to your YouTube history, so your home feed learns from them.",
-                settings.reportWatching,
-            ) { on -> store.update { it.copy(reportWatching = on) } }
-            OutlinedButton(state::signOut) { Text("Sign out") }
-        } else {
-            Text("Sign in to see your own YouTube home feed and subscriptions.")
-            Button(state::openSignIn) { Text("Sign in") }
-        }
-
-        SectionTitle("Comments")
-        Text(if (state.commentsReady) "You comment as ${state.commentName ?: "your YouTube channel"}." else "Reading works without a setup. Writing needs a free key from Google, once.")
-        OutlinedButton(state::openCommentSetup) { Text(if (state.commentsReady) "Change" else "Set up commenting") }
-
-        SectionTitle("Layout")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LayoutChoice.entries.forEach { layout ->
-                FilterChip(settings.layout == layout, { store.update { it.copy(layout = layout) } }, { Text(layout.label) })
+        SettingsPart("Google account") {
+            if (state.signedIn) {
+                Text("Signed in. Home, Subscriptions, and your lists come from your YouTube account.")
+                SwitchRow(
+                    "Tell YouTube what I watch",
+                    "Adds videos to your YouTube history, so your home feed learns from them.",
+                    settings.reportWatching,
+                ) { on -> store.update { it.copy(reportWatching = on) } }
+                OutlinedButton(state::signOut) { Text("Sign out") }
+            } else {
+                Text("Sign in to see your own YouTube home feed and subscriptions.")
+                Button(state::openSignIn) { Text("Sign in") }
             }
         }
 
-        SectionTitle("Theme")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ThemeChoice.entries.forEach { theme ->
-                FilterChip(settings.theme == theme, { store.update { it.copy(theme = theme) } }, { Text(theme.label) })
+        SettingsPart("Comments") {
+            Text(if (state.commentsReady) "You comment as ${state.commentName ?: "your YouTube channel"}." else "Reading works without a setup. Writing needs a free key from Google, once.")
+            OutlinedButton(state::openCommentSetup) { Text(if (state.commentsReady) "Change" else "Set up commenting") }
+        }
+
+        SettingsPart("Look") {
+            val accent = accentColor(settings.accent)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LayoutChoice.entries.forEach { layout ->
+                    val glass = if (layout == LayoutChoice.GLASS) glassOf(settings.copy(layout = layout)) else null
+                    LookTile(
+                        layout.label, settings.layout == layout, if (layout == LayoutChoice.SIMPLE) Color(0xFF1B1B1B) else Color(0xFF0F0F0F), glass?.ink ?: Color.White, accent, glass, Modifier.width(150.dp),
+                    ) { store.update { it.copy(layout = layout) } }
+                }
+            }
+            if (settings.layout == LayoutChoice.GLASS) {
+                Text("Glass effects", style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GlassEffects.entries.forEach { effects ->
+                        FilterChip(settings.glassEffects == effects, { store.update { it.copy(glassEffects = effects) } }, { Text(effects.title) })
+                    }
+                }
+                Text(settings.glassEffects.about, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
         }
 
-        SwitchRow("Ambient glow", "Lights up the page around a video in the video's colors. Only in the dark themes.", settings.glow) { on ->
-            store.update { it.copy(glow = on) }
+        SettingsPart("Theme") {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ThemeChoice.entries.forEach { theme ->
+                    FilterChip(settings.theme == theme, { store.update { it.copy(theme = theme) } }, { Text(theme.label) })
+                }
+            }
+
+            SwitchRow("Ambient glow", "Lights up the page around a video in the video's colors. Only in the dark themes.", settings.glow) { on ->
+                store.update { it.copy(glow = on) }
+            }
         }
 
-        SectionTitle("Accent color")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            AccentColors.forEach { (name, rgb) ->
-                val color = accentColor(rgb)
-                Box(
-                    Modifier.size(40.dp).clip(CircleShape).background(color)
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                        .clickable(onClickLabel = name) { store.update { it.copy(accent = rgb) } },
-                    Alignment.Center,
-                ) {
-                    if (settings.accent == rgb) Icon(Icons.Default.Check, "$name, selected", tint = Color.Black)
+        SettingsPart("Accent color") {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                AccentColors.forEach { (name, rgb) ->
+                    val color = accentColor(rgb)
+                    Box(
+                        Modifier.size(40.dp).clip(CircleShape).background(color)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                            .clickable(onClickLabel = name) { store.update { it.copy(accent = rgb) } },
+                        Alignment.Center,
+                    ) {
+                        if (settings.accent == rgb) Icon(Icons.Default.Check, "$name, selected", tint = Color.Black)
+                    }
                 }
             }
         }
 
-        SectionTitle("Best quality to play")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Qualities.forEach { quality ->
-                FilterChip(
-                    settings.quality == quality,
-                    { store.update { it.copy(quality = quality) } },
-                    { Text(qualityLabel(quality)) },
-                )
+        SettingsPart("Best quality to play") {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Qualities.forEach { quality ->
+                    FilterChip(
+                        settings.quality == quality,
+                        { store.update { it.copy(quality = quality) } },
+                        { Text(qualityLabel(quality)) },
+                    )
+                }
             }
         }
 
-        SectionTitle("Playing")
-        SwitchRow("Skip sponsors", "Jumps over paid promotion inside videos. Uses times that viewers sent to SponsorBlock, or finds sponsors by what is said.", settings.skipSponsors) { on ->
-            store.update { it.copy(skipSponsors = on) }
-        }
-        SwitchRow(
-            "Show dislikes", "Estimates from the free project Return YouTube Dislike (returnyoutubedislike.com). It is told which video you open, but nothing about your account.",
-            settings.showDislikes,
-        ) { on -> store.update { it.copy(showDislikes = on) } }
-        SwitchRow("Previews", "Plays a video while the mouse rests on its picture. The sound is off at first.", settings.hoverPreviews) { on ->
-            store.update { it.copy(hoverPreviews = on) }
-        }
-        SwitchRow("Mini player", "Keeps the video playing in the corner when you leave its page.", settings.miniPlayer) { on ->
-            store.update { it.copy(miniPlayer = on) }
-        }
-        SwitchRow("Autoplay", "Starts the next video when one ends.", settings.autoplay) { on -> store.update { it.copy(autoplay = on) } }
+        SettingsPart("Playing") {
+            SwitchRow("Skip sponsors", "Jumps over paid promotion inside videos. Uses times that viewers sent to SponsorBlock, or finds sponsors by what is said.", settings.skipSponsors) { on ->
+                store.update { it.copy(skipSponsors = on) }
+            }
+            SwitchRow(
+                "Show dislikes", "Estimates from the free project Return YouTube Dislike (returnyoutubedislike.com). It is told which video you open, but nothing about your account.",
+                settings.showDislikes,
+            ) { on -> store.update { it.copy(showDislikes = on) } }
+            SwitchRow("Previews", "Plays a video while the mouse rests on its picture. The sound is off at first.", settings.hoverPreviews) { on ->
+                store.update { it.copy(hoverPreviews = on) }
+            }
+            SwitchRow("Mini player", "Keeps the video playing in the corner when you leave its page.", settings.miniPlayer) { on ->
+                store.update { it.copy(miniPlayer = on) }
+            }
+            SwitchRow("Autoplay", "Starts the next video when one ends.", settings.autoplay) { on -> store.update { it.copy(autoplay = on) } }
 
-        SwitchRow(
-            "Keep the backup up to date", "When YouTube changes something, the app opens videos with the free tool yt-dlp. This looks for a new version once a day and installs it.",
-            settings.updateBackup,
-        ) { on -> store.update { it.copy(updateBackup = on) } }
-
-        SectionTitle("Notifications")
-        SwitchRow("New videos", "Shows a Windows message when a channel you subscribe to uploads. Needs a sign-in.", settings.notifyUploads) { on ->
-            store.update { it.copy(notifyUploads = on) }
-        }
-        SwitchRow("Keep running when closed", "Youthoob+ stays next to the clock, so messages still arrive. Quit it from its icon there.", settings.keepRunning) { on ->
-            store.update { it.copy(keepRunning = on) }
+            SwitchRow(
+                "Keep the backup up to date", "When YouTube changes something, the app opens videos with the free tool yt-dlp. This looks for a new version once a day and installs it.",
+                settings.updateBackup,
+            ) { on -> store.update { it.copy(updateBackup = on) } }
         }
 
-        SectionTitle("Browsing")
-        SwitchRow("Hide Shorts", "Removes Shorts from feeds, search results, and related videos.", settings.hideShorts) { on ->
-            store.update { it.copy(hideShorts = on) }
+        SettingsPart("Notifications") {
+            SwitchRow("New videos", "Shows a Windows message when a channel you subscribe to uploads. Needs a sign-in.", settings.notifyUploads) { on ->
+                store.update { it.copy(notifyUploads = on) }
+            }
+            SwitchRow("Keep running when closed", "Youthoob+ stays next to the clock, so messages still arrive. Quit it from its icon there.", settings.keepRunning) { on ->
+                store.update { it.copy(keepRunning = on) }
+            }
+        }
+
+        SettingsPart("Browsing") {
+            SwitchRow("Hide Shorts", "Removes Shorts from feeds, search results, and related videos.", settings.hideShorts) { on ->
+                store.update { it.copy(hideShorts = on) }
+            }
         }
 
         if (updates != null) {
-            SectionTitle("Version")
-            VersionRow(updates)
+            SettingsPart("Version") { VersionRow(updates) }
         }
         MadeBy()
     }
@@ -458,6 +487,18 @@ private fun SwitchRow(title: String, explanation: String, on: Boolean, onChange:
 @Composable
 private fun SectionTitle(text: String) {
     Text(text, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium)
+}
+
+/** Settings that belong together. Each part is a pane in Glass, and just goes on below the last one otherwise. */
+@Composable
+private fun SettingsPart(title: String, content: @Composable () -> Unit) {
+    if (LocalGlass.current == null) {
+        SectionTitle(title)
+        content()
+    } else Column(Modifier.fillMaxWidth().glassPanel().padding(start = 20.dp, end = 20.dp, bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
+        SectionTitle(title)
+        content()
+    }
 }
 
 fun qualityLabel(quality: Int) = when (quality) {

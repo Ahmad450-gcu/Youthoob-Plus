@@ -1,5 +1,9 @@
 package youthoob.desktop
 
+import youthoob.shared.fadesBelow
+import youthoob.shared.glassEdge
+import youthoob.shared.glassPanel
+import youthoob.shared.LocalGlass
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -268,13 +272,21 @@ fun WatchScreen(watch: Screen.Watch, state: AppState, player: PlayerController, 
                     }
                     Row {
                         Column(Modifier.weight(1f).padding(horizontal = if (theater) 24.dp else 0.dp)) {
-                            Details(watch, state, player, width = videoColumn, described = !strip)
+                            // In Glass, what belongs together is on a pane.
+                            val glass = LocalGlass.current != null
+                            if (glass) Column(Modifier.padding(top = 9.dp).fillMaxWidth().glassPanel().padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) {
+                                Details(watch, state, player, width = videoColumn - 32.dp, described = !strip)
+                            } else Details(watch, state, player, width = videoColumn, described = !strip)
                             if (panel) {
                                 SuggestionsBelow(watch, state)
                                 return@Column
                             }
                             if (!twoColumns) SideList(watch, state, player, Modifier.fillMaxWidth(), videoHeight)
-                            watch.comments?.let { Comments(it, state, watch) { time -> player.seekTo(time.toDouble()) } }
+                            watch.comments?.let {
+                                Box(if (glass) Modifier.padding(top = 16.dp).fillMaxWidth().glassPanel().padding(horizontal = 16.dp) else Modifier) {
+                                    Comments(it, state, watch) { time -> player.seekTo(time.toDouble()) }
+                                }
+                            }
                             LoadCommentsWhenNear(watch, state, windowHeight)
                         }
                         if (theater && twoColumns) SideList(watch, state, player, Modifier.padding(end = margin).width(sideWidth), videoHeight)
@@ -341,14 +353,15 @@ private fun Glow(watch: Screen.Watch, height: Dp) {
     val background = MaterialTheme.colorScheme.background
     if (background.luminance() > 0.5f) return
     val picture = watch.summary?.thumbnailUrl ?: "https://i.ytimg.com/vi/${watch.videoId}/mqdefault.jpg"
-    Box(Modifier.fillMaxWidth().height(height)) {
+    val glass = LocalGlass.current != null
+    Box(Modifier.fillMaxWidth().height(height).then(if (glass) Modifier.fadesBelow(0.6f) else Modifier)) {
         AsyncImage(
             ImageRequest.Builder(LocalPlatformContext.current).data(picture).size(12, 7).precision(Precision.EXACT)
                 // Otherwise the large picture of the lists would be used again.
                 .memoryCacheKey("glow-${watch.videoId}").build(), null, Modifier.fillMaxSize(),
             contentScale = ContentScale.FillBounds, alpha = 0.22f, filterQuality = FilterQuality.High,
         )
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to background)))
+        if (!glass) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to background)))
     }
 }
 
@@ -385,7 +398,8 @@ private fun LoadCommentsWhenNear(watch: Screen.Watch, state: AppState, windowHei
 /** Beside the video: the live chat, the queue, and YouTube's suggestions. */
 @Composable
 private fun SideList(watch: Screen.Watch, state: AppState, player: PlayerController, modifier: Modifier, videoHeight: Dp, thumbnail: Dp? = null) {
-    Column(modifier, Arrangement.spacedBy(8.dp)) {
+    val glass = LocalGlass.current != null
+    Column(if (glass) modifier.padding(top = 6.dp) else modifier, Arrangement.spacedBy(if (glass) 20.dp else 8.dp)) {
         if (watch.stream?.details?.isLive == true) LiveChatPanel(watch, state, Modifier.fillMaxWidth().height(videoHeight).padding(bottom = 8.dp))
         watch.transcript?.let { key(it) { TranscriptPanel(it, watch, state, player, Modifier.fillMaxWidth().height(videoHeight).padding(bottom = 8.dp)) } }
         if (watch.queue.isNotEmpty()) QueuePanel(watch, state)
@@ -410,9 +424,11 @@ private fun SuggestionsBelow(watch: Screen.Watch, state: AppState) {
     Spacer(Modifier.height(16.dp))
     if (watch.queue.isNotEmpty()) QueuePanel(watch, state)
     val videos = related(watch, state).filter { !it.isShort }
+    // Room for the panes, which reach beyond the cards.
+    val inset = if (LocalGlass.current != null) 8.dp else 0.dp
     videos.take(fewAtATime(videos.size, first = 4)).chunked(2).forEach { pair ->
         key(pair.first().id) {
-            Row(Modifier.padding(bottom = 32.dp), Arrangement.spacedBy(16.dp)) {
+            Row(Modifier.padding(start = inset, end = inset, bottom = 32.dp), Arrangement.spacedBy(cardGap())) {
                 pair.forEach { key(it.id) { SuggestionCard(state.complete(it), state, Modifier.weight(1f)) } }
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
@@ -433,7 +449,7 @@ private fun QueuePanel(watch: Screen.Watch, state: AppState) {
     val place = watch.queue.indexOfFirst { it.id == watch.videoId }
     val scroll = rememberLazyListState(place.coerceAtLeast(0))
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp))) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp).glassPanel(12.dp, otherwise = Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))).clip(RoundedCornerShape(12.dp))) {
         Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)).padding(16.dp)) {
             Text(watch.queueTitle ?: "Queue", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("${place + 1} / ${watch.queue.size}", color = muted, style = MaterialTheme.typography.bodySmall)
@@ -611,6 +627,7 @@ private fun OverlayControls(
 }
 
 private val PanelColor = Color(0xFF212121)
+private val GlassPanelColor = Color(0xF21B2438)
 
 /** The row of buttons with the space around it, and the line above them. */
 private val BarHeight = 72.dp
@@ -625,7 +642,7 @@ private fun SettingsPanel(watch: Screen.Watch, state: AppState, player: PlayerCo
     if (part != null) last[0] = part
     AnimatedVisibility(part != null, modifier, enter = fadeIn(tween(90)), exit = fadeOut(tween(70))) {
         Column(
-            Modifier.clip(RoundedCornerShape(12.dp)).background(PanelColor)
+            Modifier.clip(RoundedCornerShape(12.dp)).background(if (LocalGlass.current != null) GlassPanelColor else PanelColor).glassEdge(RoundedCornerShape(12.dp))
                 .onPointerEvent(PointerEventType.Press) { event -> event.changes.forEach { it.consume() } }
                 .onPointerEvent(PointerEventType.Scroll) { event -> event.changes.forEach { it.consume() } }
                 .animateContentSize(tween(140)).heightIn(max = maxHeight).verticalScroll(rememberScrollState()).padding(vertical = 8.dp).width(IntrinsicSize.Max),
@@ -1047,7 +1064,7 @@ private fun Details(watch: Screen.Watch, state: AppState, player: PlayerControll
             if (channelId != null) SubscribeButton(channelId, state)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.height(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.height(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).glassEdge(CircleShape), verticalAlignment = Alignment.CenterVertically) {
                 Row(
                     Modifier.fillMaxHeight().clickableRow { state.rate(watch, Rating.LIKE) }.padding(start = 16.dp, end = 12.dp),
                     Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
