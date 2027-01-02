@@ -77,6 +77,7 @@ Resting the mouse on a video for a quarter of a second starts the search for lin
 - **Sign-in** is the same as on Windows. It is stored encrypted, with a key that never leaves the phone's key store.
 - **Video page:** `WatchLayer` lies above every page and moves one video between the full page and the small window.
 - **Layout:** sizes were measured on m.youtube.com, signed out, at 360 dp. The phone's own font size still applies.
+- **Tabs:** `Pages` in `MainActivity.kt` keeps the first pages of Home, Subscriptions and You alive behind the open one, without measuring or drawing them. Building a page anew froze the test phone for 150 to 250 ms at every change; now it is about 80 ms. A waiting page sees `LocalPageShown` as false and must neither play nor load. Shorts is built anew, because it holds a player.
 - **Speed:** measure only the release build. On the test phone, the debug build needs 14 seconds to open and the release build 1.1 to 1.2.
 
 ## Feeds and Google sign-in
@@ -126,6 +127,8 @@ Every 15 minutes while signed in, the app loads the Subscriptions feed and compa
 |---|---|
 | mpv as the player | Plays every format YouTube uses, with hardware decoding |
 | Ask for 4 MB at a time | YouTube slows down requests for a whole video |
+| The original language first | YouTube names a track "hi.4" when it is the original and "en.3" or "en.10" when it is dubbed. Its default is the language it expects the viewer to want. YouTube's own player gets the original from `ORIGINAL_SOUND`, once for each video. Where YouTube gives only an HLS stream, the languages are read from its playlist (`hlsAudio`). |
+| Own handling of taps on the phone's player (`VideoTaps.kt`) | Android's double tap allows 0.3 s and a still finger, and the gesture that makes the video small takes fingers that slide. |
 | Only one quality in the HLS playlist | mpv otherwise opens every quality. Livestreams also failed to start with sound and picture opened separately. |
 | The app handles all keys and mouse input, not mpv | Works the same in and out of full screen, whichever part has the focus |
 | Full screen removes the window's frame through Windows itself | Compose's own full-screen mode ends when the controls open their window |
@@ -218,6 +221,7 @@ Chosen in Settings under "Look"; YouTube's look stays the default. `Skin.kt` in 
 - **A `Skin` knows** its colors, shapes, background, and what surrounds a pane: a thin edge (Glass), a glow (Aurora), a shadow (Paper) or nothing (Cinema). Only YouTube's look and Glass follow the chosen theme. Paper is always bright, Aurora and Cinema always dark. The accent is the look's own until the user picks one.
 - **The background** is one small picture with soft lights, stretched over the page. `coverBackground` draws the part of it that belongs to a place, for headers that stay while the page moves below them.
 - **Panes on the page** (cards, details, settings) blur nothing, so scrolling costs little.
+- **Glass** is plain black in the dark themes until a color is picked, which then glows softly behind the page. Videos have no panes. Buttons, the search box, the topics (one strip) and the bars are panes of glass with light falling across them. The page of a video glows in the colors of the video, which a switch in Settings turns off. Plain black has a circle of its own in Settings, apart from blue, with white buttons and YouTube's red for the progress of a video.
 - **Floating panes** exist in Glass only (the side menu, the drawer, the mini player, the phone's buttons). They blur the page below them. `keptFor` keeps the page as a layer for that. A pane must not be inside the page it blurs.
 - **Glass effects:** Full blurs, Lite uses a nearly solid pane instead. Auto blurs on Windows if the graphics chip draws the app, and on phones with Android 12 or newer and 6 GB of memory. Android cannot blur before version 12, so those phones always show Lite.
 - **Aurora's lights** drift around once in 26 seconds on devices that are strong enough, and rest while a video plays or the window is not in use. "Moving" lets them move on every device, except on the page of a video.
