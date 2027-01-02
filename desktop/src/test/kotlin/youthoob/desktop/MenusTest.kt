@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.interaction.HoverInteraction
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
@@ -86,6 +87,15 @@ class MenusTest {
         waitForIdle()
         // Otherwise the video would stay with the page, and Escape would do nothing.
         assertTrue(!player.menuOver && state.closeMenu == null)
+    }
+
+    @Test
+    fun `the list of the bell can be closed with its own button`() = runComposeUiTest {
+        val state = appState(FakeSource())
+        setContent { AppTheme(Settings()) { NotificationBell(state) } }
+        onNodeWithContentDescription("Notifications").performClick()
+        onNodeWithContentDescription("Close notifications").performClick()
+        waitUntil { onAllNodesWithContentDescription("Close notifications").fetchSemanticsNodes().isEmpty() }
     }
 
     @Test

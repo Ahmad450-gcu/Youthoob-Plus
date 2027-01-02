@@ -79,7 +79,11 @@ fun PlaybackSession(watch: Screen.Watch, state: AppState, player: PlayerControll
     }
     DisposableEffect(Unit) {
         player.onOfficialTitle = { id, title, channel -> state.nameOfficial(watch, id, title, channel) }
-        onDispose { player.onOfficialTitle = null }
+        player.onPicked = { id -> state.openVideo(id, null) }
+        onDispose {
+            player.onOfficialTitle = null
+            player.onPicked = null
+        }
     }
     LaunchedEffect(stream) {
         if (stream != null) {

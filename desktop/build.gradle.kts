@@ -89,6 +89,8 @@ compose.desktop {
         mainClass = "youthoob.desktop.MainKt"
         // The simpler compiler gets the code fast much sooner, which matters more here than the last bit of speed.
         jvmArgs("-Xmx512m", "-XX:TieredStopAtLevel=1")
+        // Everything is drawn by Compose, so Java need not prepare its own use of the graphics card.
+        jvmArgs("-Dsun.java2d.d3d=false")
         // Java shows this picture before it loads anything else, and takes it away when the window opens.
         jvmArgs("-splash:\$APPDIR/resources/splash.png")
         buildTypes.release {

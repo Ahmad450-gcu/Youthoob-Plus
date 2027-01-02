@@ -166,6 +166,8 @@ sealed interface Screen {
         var official by mutableStateOf(false)
         /** True when that is because YouTube refuses this internet connection. */
         var refused by mutableStateOf(false)
+        /** YouTube's own player failed too, which a sign-in often cures. */
+        var officialFailed by mutableStateOf(false)
         /** The links failed while playing, and new ones were already tried. */
         internal var renewed = false
         /** The queue's name, when it is a playlist. */
@@ -414,7 +416,42 @@ class AppState(
         }
     }
 
+    private var website: Website? = null
+    /** Whether YouTube's own player is signed in, which helps when YouTube refuses unknown visitors. Null where there is none. */
+    var websiteSignedIn by mutableStateOf<Boolean?>(null)
+        private set
+
+    fun useWebsite(website: Website) {
+        this.website = website
+        websiteSignedIn = website.signedIn
+    }
+
+    /** Opens Google's page in a window. A video that waits for it in YouTube's own player then starts again. */
+    fun signInToWebsite() {
+        website?.signIn { done ->
+            scope.launch {
+                websiteSignedIn = website?.signedIn
+                val watch = playing ?: return@launch
+                if (!done || !watch.official && watch.error == null) return@launch
+                watch.official = false
+                watch.error = null
+                // The player notices the change only once the page has shown it.
+                delay(100)
+                if (watch === playing && watch.stream == null) useOfficial(watch)
+            }
+        }
+    }
+
+    /** The sign-in to offer on a video that failed, or null where it would not help. */
+    fun signInFor(watch: Screen.Watch): (() -> Unit)? = ::signInToWebsite.takeIf { watch.officialFailed && websiteSignedIn == false }
+
+    fun signOutOfWebsite() {
+        website?.signOut()
+        websiteSignedIn = website?.signedIn
+    }
+
     fun signOut() {
+        signOutOfWebsite()
         scope.launch {
             withContext(Dispatchers.IO) { account.signOut() }
             startOver()
@@ -1373,9 +1410,12 @@ class AppState(
 
     /** The player could not go on. New links often help, and otherwise YouTube's own player does. */
     fun playbackFailed(message: String, linksFailed: Boolean) {
+        // YouTube can end that sign-in by itself.
+        websiteSignedIn = website?.signedIn
         val watch = playing ?: return
         when {
             !linksFailed || watch.official || downloads.saved(watch.videoId) != null -> {
+                if (watch.official) watch.officialFailed = true
                 watch.official = false
                 watch.error = message
             }

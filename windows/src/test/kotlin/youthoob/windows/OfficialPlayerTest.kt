@@ -15,6 +15,14 @@ class OfficialPlayerTest {
     }
 
     @Test
+    fun `only pages of Google and YouTube open in the sign-in window`() {
+        for (good in listOf("https://accounts.google.com/v3/signin", "https://www.youtube.com/signin?next=/", "https://accounts.google.com.pk/accounts/SetSID", "https://gds.google.com/web"))
+            assertTrue(WebAccount.isGooglePage(good), good)
+        for (bad in listOf("http://accounts.google.com/", "https://google.com.evil.example/", "https://notyoutube.com/", "https://evil.example/?a=.google.com", "https://accounts.google.evil.com/", "https://accounts.google.com@evil.example/"))
+            assertTrue(!WebAccount.isGooglePage(bad), bad)
+    }
+
+    @Test
     fun `knows YouTube's reasons for not playing`() {
         assertEquals(OfficialPlayer.Problem.NOT_ALLOWED, OfficialPlayer.problemOf("150"))
         assertEquals(OfficialPlayer.Problem.GONE, OfficialPlayer.problemOf("100"))

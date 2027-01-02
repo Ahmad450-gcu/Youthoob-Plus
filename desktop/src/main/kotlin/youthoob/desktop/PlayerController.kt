@@ -56,6 +56,7 @@ import youthoob.core.Subtitles
 import youthoob.windows.LiveRelay
 import youthoob.windows.MpvPlayer
 import youthoob.windows.OfficialPlayer
+import youthoob.windows.WebAccount
 import youthoob.shared.Section
 
 data class Playback(
@@ -103,6 +104,7 @@ class PlayerController(
     private val log: (String) -> Unit = {},
     /** Hears why a video stopped, and whether another way of playing it may work. */
     private val onError: (message: String, linksFailed: Boolean) -> Unit,
+    private val webAccount: WebAccount = WebAccount(dataDir),
 ) {
     // mpv's pipe handles one request at a time, so all calls share one thread.
     private val executor = Executors.newSingleThreadExecutor { Thread(it, "mpv").apply { isDaemon = true } }
@@ -153,8 +155,13 @@ class PlayerController(
     /** Set by the page of the video. */
     var fullscreen = false
     private var pageWasFullscreen = false
+    /** Hears which video the user picked inside YouTube's own player. */
+    var onPicked: ((videoId: String) -> Unit)? = null
     private val officialPlayer = lazy {
-        OfficialPlayer(dataDir, { state -> onMain { hear(state) } }, { id, problem -> onMain { if (isOfficial && playingId == id) officialFailed(problem) } }, log)
+        OfficialPlayer(
+            webAccount, { state -> onMain { hear(state) } }, { id, problem -> onMain { if (isOfficial && playingId == id) officialFailed(problem) } },
+            { id -> onMain { if (isOfficial) onPicked?.invoke(id) } }, log,
+        )
     }
     private val official: OfficialPlayer? get() = if (isOfficial) officialPlayer.value else null
 
@@ -197,6 +204,7 @@ class PlayerController(
         report(
             when (problem) {
                 OfficialPlayer.Problem.NOT_ALLOWED -> "The owner of this video only lets it play on youtube.com."
+                OfficialPlayer.Problem.SIGNED_OUT -> "YouTube has ended your sign-in for its website. Sign in again in Settings."
                 OfficialPlayer.Problem.GONE -> "This video is not available."
                 OfficialPlayer.Problem.OTHER -> "YouTube's own player could not open this video either."
             },
@@ -596,6 +604,7 @@ class PlayerController(
     fun close() {
         closing = true
         if (officialPlayer.isInitialized()) officialPlayer.value.close()
+        webAccount.close()
         scope.launch {
             player?.close()
             player = null

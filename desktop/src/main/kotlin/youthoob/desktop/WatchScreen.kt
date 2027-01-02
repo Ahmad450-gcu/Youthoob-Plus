@@ -219,7 +219,8 @@ fun WatchScreen(watch: Screen.Watch, state: AppState, player: PlayerController, 
         val columnWidth = if (strip) maxWidth - leastSideWidth - margin * 2 - stripSpace else if (twoColumns && !theater) maxWidth - leastSideWidth - margin * 3 else if (edgeToEdge) maxWidth else maxWidth - margin * 2
         val (videoColumn, videoHeight) = when {
             fullscreen -> maxWidth to maxHeight
-            theater -> maxWidth to (minOf(maxWidth * 9 / 16, maxHeight * 0.82f).value.toInt() / 4 * 4).dp
+            // The video is a window of its own, which would cover the scrollbar.
+            theater -> ((maxWidth - SCROLLBAR).value.toInt() / 4 * 4).dp to (minOf(maxWidth * 9 / 16, maxHeight * 0.82f).value.toInt() / 4 * 4).dp
             // Leaves room for the title and the buttons below, as youtube.com does.
             // At 100%, 150% and 200%, half the step already gives whole pixels.
             else -> videoSize(columnWidth, (maxHeight - if (strip) 138.dp else 112.dp).coerceAtLeast(240.dp), step = if (density.density * 2 % 1f == 0f) 2 else 4)
@@ -253,7 +254,7 @@ fun WatchScreen(watch: Screen.Watch, state: AppState, player: PlayerController, 
                     if (error == null && atTop) SkipNotice(player)
                     if (error != null) {
                         MaterialTheme(MaterialTheme.colorScheme.copy(onSurface = Color.White)) {
-                            ErrorMessage(error, { state.openOutside(watch) }) { state.retry(watch) }
+                            ErrorMessage(error, { state.openOutside(watch) }, state.signInFor(watch)) { state.retry(watch) }
                         }
                     } else if (!fullscreen && !controlsBelow && !watch.official) {
                         // Their window would lie above the menu.
@@ -341,10 +342,12 @@ internal fun OfficialNotice(watch: Screen.Watch, state: AppState) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            if (watch.refused) "YouTube is refusing our ad-free player right now, so this is YouTube's own player. It may show ads."
+            if (watch.refused && state.websiteSignedIn == false) "YouTube wants a sign-in from this internet connection. Sign in once, and its own player can play. It may show ads."
+            else if (watch.refused) "YouTube is refusing our ad-free player right now, so this is YouTube's own player. It may show ads."
             else "Our ad-free player could not open this video, so this is YouTube's own player. It may show ads.",
             Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.bodyMedium,
         )
+        if (watch.refused && state.websiteSignedIn == false) TextButton(state::signInToWebsite) { Text("Sign in") }
         TextButton({ state.openOutside(watch) }) { Text("youtube.com") }
         TextButton({ state.retry(watch) }) { Text("Try without ads") }
     }

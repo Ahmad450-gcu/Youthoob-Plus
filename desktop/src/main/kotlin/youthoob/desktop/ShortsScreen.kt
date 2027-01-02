@@ -137,7 +137,7 @@ fun ShortsScreen(page: Screen.Shorts, state: AppState, player: PlayerController)
             val problem = watch.error
             if (problem != null) {
                 Box(Modifier.offset(x, y).size(width, height).background(Color.Black.copy(alpha = 0.8f), RoundedCornerShape(12.dp)), Alignment.Center) {
-                    CompositionLocalProvider(LocalContentColor provides Color.White) { ErrorMessage(problem, { state.openOutside(watch) }) { state.retry(watch) } }
+                    CompositionLocalProvider(LocalContentColor provides Color.White) { ErrorMessage(problem, { state.openOutside(watch) }, state.signInFor(watch)) { state.retry(watch) } }
                 }
             }
             val still = !slide.isRunning

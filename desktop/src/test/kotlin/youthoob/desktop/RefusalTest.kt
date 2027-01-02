@@ -43,6 +43,35 @@ class RefusalTest {
     }
 
     @Test
+    fun `a refusal offers the sign-in, and the video goes on after it`() = runComposeUiTest {
+        var end: ((Boolean) -> Unit)? = null
+        val website = object : Website {
+            override var signedIn = false
+            override fun signIn(onEnd: (Boolean) -> Unit) { end = onEnd }
+            override fun signOut() { signedIn = false }
+        }
+        state.useWebsite(website)
+        source.failing = true
+        source.isRefused = true
+        val watch = runOnUiThread { open("a") }
+        waitUntil { watch.official }
+        setContent { AppTheme(state.settings.current) { OfficialNotice(watch, state) } }
+        onNodeWithText("Sign in").performClick()
+        runOnUiThread { website.signedIn = true; end!!(true) }
+        waitUntil { state.websiteSignedIn == true && watch.official }
+        onNodeWithText("Sign in").assertDoesNotExist()
+        runOnUiThread { state.signOut() }
+        assertEquals(false, state.websiteSignedIn)
+
+        // Also when YouTube's own player fails without a sign-in.
+        runOnUiThread { state.playbackFailed("It only plays on youtube.com.", linksFailed = false) }
+        assertEquals("It only plays on youtube.com.", watch.error)
+        runOnUiThread { state.signInFor(watch)!!(); website.signedIn = true; end!!(true) }
+        waitUntil { watch.official && watch.error == null }
+        assertEquals(null, state.signInFor(watch))
+    }
+
+    @Test
     fun `links that stop working are renewed once before YouTube's own player is used`() = runComposeUiTest {
         val watch = runOnUiThread { open("a") }
         waitUntil { watch.stream != null }

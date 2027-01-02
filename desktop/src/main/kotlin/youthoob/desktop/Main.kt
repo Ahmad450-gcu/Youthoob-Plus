@@ -91,7 +91,9 @@ import youthoob.core.tv.TvWatchReporter
 import youthoob.windows.LocalReturn
 import youthoob.shared.AppUpdates
 import youthoob.windows.ProtectedFile
+import youthoob.windows.WebAccount
 import youthoob.windows.YtDlpLoader
+import youthoob.windows.keepUnseen
 
 @OptIn(ExperimentalComposeUiApi::class)
 fun main(args: Array<String>) {
@@ -109,7 +111,7 @@ fun main(args: Array<String>) {
     val dataDir = File(System.getenv("APPDATA") ?: System.getProperty("user.home"), "Youthoob")
     val settings = SettingsStore(File(dataDir, "settings.properties"))
     val log = AppLog(File(dataDir, "app.log"))
-    val primary = NewPipeVideoSource()
+    val primary = NewPipeVideoSource(File(dataDir, "visitor.json"))
     // The programs that come with the app. See "packTools" in build.gradle.kts.
     val tools = File(System.getProperty("compose.application.resources.dir"))
     // Set by the installed program. The other one is for trying the update.
@@ -135,6 +137,12 @@ fun main(args: Array<String>) {
         { stream, section, file -> clips.save(stream, section.from, section.to, file) }, File(dataDir, "channels.json"), log::add,
     )
     state.hasOfficialPlayer = true
+    val webAccount = WebAccount(dataDir, log::add)
+    state.useWebsite(object : Website {
+        override val signedIn get() = webAccount.signedIn
+        override fun signIn(onEnd: (Boolean) -> Unit) = webAccount.signIn(onEnd)
+        override fun signOut() = webAccount.signOut()
+    })
     // Supports opening the app with a YouTube link or a search.
     state.submit(args.joinToString(" "))
     // Prepares the first video while the user is still choosing one.
@@ -146,7 +154,8 @@ fun main(args: Array<String>) {
 
     application {
         val windowState = rememberWindowState(
-            position = WindowPosition(Alignment.Center), size = startingSize(),
+            // Out of sight while it only records what it loads.
+            position = if (trainingRun) WindowPosition((-20_000).dp, (-20_000).dp) else WindowPosition(Alignment.Center), size = startingSize(),
         )
         var fullscreen by remember { mutableStateOf(false) }
         var wideMenu by remember { mutableStateOf(true) }
@@ -160,7 +169,7 @@ fun main(args: Array<String>) {
         val player = remember {
             PlayerController(
                 mpvPath, dataDir, settings.current.volume, onToggleFullscreen = { fullscreenToggle() }, log = log::add,
-                onError = state::playbackFailed,
+                onError = state::playbackFailed, webAccount = webAccount,
             )
         }
 
@@ -180,8 +189,15 @@ fun main(args: Array<String>) {
                 delay(AppUpdates.HALF_A_DAY_MS + 1000)
             }
         }
+        LaunchedEffect(Unit) {
+            val program = System.getProperty("jpackage.app-path")?.let(::File)
+            if (trainingRun || program == null || version == null) return@LaunchedEffect
+            // Once the first page and the first video are there.
+            delay(30_000)
+            withContext(Dispatchers.IO) { QuickStart(program, version, File(dataDir, "start"), log::add).makeIfMissing() }
+        }
         if (trainingRun) {
-            // Packaging runs the app once to record what it loads. Show a search, then close.
+            // Runs once to record what the app loads. Show a search, then close.
             LaunchedEffect(Unit) {
                 state.submit("nature")
                 delay(12_000)
@@ -229,7 +245,9 @@ fun main(args: Array<String>) {
             visible = visible,
             title = "Youthoob+",
             icon = icon,
+            focusable = !trainingRun,
         ) {
+            if (trainingRun) remember { keepUnseen(Native.getWindowID(window)) }
             // Compose has a full-screen mode, but it ends by itself when the controls open their own window.
             val borderless = remember { BorderlessWindow(Native.getWindowID(window)) }
             val titleBar = remember { SteadyTitleBar(Native.getWindowID(window)) }

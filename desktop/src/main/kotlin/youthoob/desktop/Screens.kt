@@ -335,12 +335,13 @@ fun scrollbarStyle() = LocalScrollbarStyle.current.copy(
 )
 
 @Composable
-fun ErrorMessage(message: String, onOpenOutside: (() -> Unit)? = null, onRetry: () -> Unit) {
+fun ErrorMessage(message: String, onOpenOutside: (() -> Unit)? = null, onSignIn: (() -> Unit)? = null, onRetry: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(message, Modifier.widthIn(max = 480.dp), textAlign = TextAlign.Center)
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onRetry) { Text("Try again") }
+            onSignIn?.let { Button(it) { Text("Sign in and play") } }
+            if (onSignIn == null) Button(onRetry) { Text("Try again") } else OutlinedButton(onRetry) { Text("Try again") }
             onOpenOutside?.let { OutlinedButton(it) { Text("Open on youtube.com") } }
         }
     }
@@ -376,6 +377,16 @@ fun SettingsScreen(state: AppState, updates: AppUpdates? = null) {
             } else {
                 Text("Sign in to see your own YouTube home feed and subscriptions.")
                 Button(state::openSignIn) { Text("Sign in") }
+            }
+        }
+
+        state.websiteSignedIn?.let { signedIn ->
+            SettingsPart("YouTube's own player") {
+                Text(
+                    if (signedIn) "Signed in. When YouTube asks unknown visitors to sign in, the app goes on in YouTube's own player, which may show ads."
+                    else "YouTube sometimes asks for a sign-in before it plays a video, often with a VPN. Sign in here once, and the app can then go on in YouTube's own player. You type your password on Google's page, and the app never sees it.",
+                )
+                if (signedIn) OutlinedButton(state::signOutOfWebsite) { Text("Sign out of the player") } else Button(state::signInToWebsite) { Text("Sign in for the player") }
             }
         }
 
