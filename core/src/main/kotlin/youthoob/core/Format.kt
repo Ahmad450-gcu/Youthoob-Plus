@@ -78,6 +78,11 @@ fun VideoSummary.statsLine(): String = listOfNotNull(
     published?.let(::shortAge),
 ).joinToString(" • ")
 
+/** Whether the connection is to blame, and not YouTube or the video. Then asking again helps once it is back. */
+fun isConnectionLoss(error: Throwable): Boolean = generateSequence(error) { it.cause }.take(10).any {
+    it is java.net.SocketException || it is java.net.UnknownHostException || it is java.nio.channels.UnresolvedAddressException || it is java.net.SocketTimeoutException
+}
+
 fun friendlyError(error: Throwable): String = when (error) {
     is java.net.ConnectException, is java.net.UnknownHostException, is java.nio.channels.UnresolvedAddressException,
     is java.net.SocketTimeoutException -> "Can't reach YouTube. Check your internet connection."
