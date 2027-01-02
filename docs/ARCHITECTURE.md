@@ -91,6 +91,23 @@ Resting the mouse on a video for a quarter of a second starts the search for lin
 
 - **Followed channels** come from the tabs in the Subscriptions feed. The channel ID is inside the encoded link of each tab.
 
+### The sign-in on YouTube's website
+
+One sign-in on Google's own page inside the app does what the TV sign-in cannot: the same Home as on youtube.com, comments, and new playlists, without any setup. It also lets refused videos play.
+
+- **The session stays in the web component** (WebView2 on Windows, WebView on Android). A hidden page on youtube.com asks YouTube, and `WebsiteSession` hands only the answer to the app. The app never sees the password, the cookies, or what is made from them.
+- **`WebsiteAccount`** asks for Home, Subscriptions and topics, writes comments and replies, makes and deletes playlists, and passes on "Not interested" and "Don't recommend channel". `AccountFeeds`, `WebsiteActions` and `WebsiteCommenting` use it where they can, and the TV sign-in otherwise.
+- **The TV sign-in** is still used for history, lists, likes, subscribing and watch reports. It happens in the same window, where its code is confirmed.
+- **Accounts without a channel** cannot comment on YouTube. The app then offers YouTube's own page for creating one.
+- The ad-free player still asks for videos without the account.
+- `WebsiteOffer` on Home asks those who signed in before this existed.
+
+### Channels
+
+The TV feed has no pictures of channels, and for music it gives the artist instead of the channel. `ChannelBook` therefore asks about up to 48 videos together: `watch_videos` makes a temporary list of them, and that list tells the real channel, its picture and its tick in about 1.5 seconds. Asking video by video took over a minute and risked a refusal.
+
+**Hidden channels** are kept on the device and told to YouTube, so other devices with the same account follow. They are also left out of Shorts, whose channels are looked up the same way.
+
 ## Downloads
 
 - `Downloads` in `shared` keeps the list for both apps. Android saves to `Movies/Youthoob+` and `Music/Youthoob+`, and `DownloadService` keeps the app alive meanwhile.
@@ -211,9 +228,8 @@ Chosen in Settings under "Look"; YouTube's look stays the default. `Skin.kt` in 
 
 ## Not solved yet
 
-- Creating playlists on a real account: YouTube refused it through the TV sign-in (error 400, "Precondition check failed"; five other client types gave "invalid argument"). It now goes through Google's official service (`CommentAccount`), which needs the user's one-time setup. Tested only against stand-ins
-- "Not interested" and "Don't recommend channel" on a real account: tested only against stand-ins. Whether YouTube's TV feed offers the second one at all is not known; hiding on the device works either way
-- Posting a comment: tested against a stand-in for Google's service, not yet with a real comment
+- Comments, new playlists, "Not interested" and "Don't recommend channel" through the website sign-in: the reading side works with a real account, the writing side is tested only against stand-ins
+- Google's own service (`CommentAccount`, with its one-time setup) is only used where the app has no website
 
 ## Sizes of the Home page
 

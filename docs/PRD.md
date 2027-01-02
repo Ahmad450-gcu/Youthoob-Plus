@@ -59,7 +59,7 @@ Priority: **P0** = required for v1. **P1** = planned after v1. **P2** = later, i
 | F-03 | Open a channel page with YouTube's tabs (Home, Videos, Shorts, Releases, Playlists, Posts and more), a search in the channel, and its details (built on Windows) | P0 |
 | F-04 | Open YouTube links shared or pasted into the app | P0 |
 | F-05 | Read comments and replies (built on Windows) | P1 |
-| F-08 | Write comments and replies through Google's official API, after a one-time setup (built on Windows, not confirmed with a real comment) | P1 |
+| F-08 | Write comments and replies with the sign-in inside the app, without any setup (built on both, not confirmed with a real comment) | P1 |
 | F-06 | Home feed: the videos YouTube recommends to the user, with their own topics as buttons, when signed in, and popular topics otherwise | P0 |
 | F-07 | Topic feeds: music, gaming, news, sports, live, and podcasts | P0 |
 | F-09 | Shorts in an upright player, one after another (built on Windows) | P0 |
@@ -90,7 +90,7 @@ Priority: **P0** = required for v1. **P1** = planned after v1. **P2** = later, i
 | P-18 | Repeat a part of a video, and save it as an MP4 clip of up to 5 minutes (built on both) | P1 |
 | P-19 | Save a screenshot of the video (built on Windows) | P1 |
 | P-20 | When YouTube refuses the ad-free player, play the video in YouTube's own player inside the app, with its ads, and say so. The app does not get around YouTube's bot check (built on Windows) | P1 |
-| P-29 | When YouTube asks unknown visitors to sign in, let the user sign in on Google's own page inside the app, and go on in YouTube's own player with that sign-in (built on Windows; planned on Android, where a test showed that Google's page allows it) | P0 |
+| P-29 | When YouTube asks unknown visitors to sign in, let the user sign in on Google's own page inside the app, and go on in YouTube's own player with that sign-in (built on both) | P0 |
 | P-30 | On phones, lower the quality by itself when the phone or the internet cannot keep up, unless the user picked one (built on Android) | P0 |
 | P-21 | Keep the backup tool yt-dlp up to date, with an off switch (built on Windows) | P1 |
 | P-22 | Skip intros and "please subscribe" reminders that viewers marked, each with its own switch (built on both) | P1 |
@@ -117,7 +117,7 @@ Priority: **P0** = required for v1. **P1** = planned after v1. **P2** = later, i
 | L-11 | Tell YouTube what the signed-in user watches, so the home feed learns, with an off switch | P0 |
 | L-13 | Subscribe, like, dislike, and save to Watch later on the signed-in account | P0 |
 | L-12 | No promoted videos in any feed | P0 |
-| L-14 | Create and delete playlists on the signed-in account, and save videos to them (built on Windows). YouTube refuses to create playlists through the TV sign-in, so creating them needs the same one-time setup as comments (F-08); not confirmed with a real playlist yet | P0 |
+| L-14 | Create and delete playlists on the signed-in account, and save videos to them, with the sign-in inside the app (built on both, not confirmed with a real playlist) | P0 |
 | L-09 | Sync phone and laptop over home Wi-Fi | P2 |
 
 ### 4.4 Appearance and control
