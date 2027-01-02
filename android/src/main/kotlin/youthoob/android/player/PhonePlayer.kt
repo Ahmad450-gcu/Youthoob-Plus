@@ -1,5 +1,10 @@
 package youthoob.android.player
 
+import android.view.Surface
+import android.os.Looper
+import android.os.Handler
+import android.graphics.SurfaceTexture
+import androidx.media3.common.MimeTypes
 import androidx.media3.datasource.DefaultDataSource
 import java.io.File
 import android.content.ComponentName
@@ -191,7 +196,7 @@ class PhonePlayer(private val context: Context, http: OkHttpClient, private val 
             }
             is PlayableStream.Hls -> {
                 engine.trackSelectionParameters = engine.trackSelectionParameters.buildUpon().setMaxVideoSize(Int.MAX_VALUE, stream.quality.coerceAtLeast(144))
-                    .setPreferredAudioLanguage(stream.language).build()
+                    .setPreferredAudioLanguage(stream.language).apply { if (PhoneTracks.onlyH264) setPreferredVideoMimeType(MimeTypes.VIDEO_H264) }.build()
                 HlsMediaSource.Factory(pieces).setAllowChunklessPreparation(true).createMediaSource(item(stream.details.hlsUrl!!))
             }
         }
@@ -249,8 +254,33 @@ class PhonePlayer(private val context: Context, http: OkHttpClient, private val 
 
     fun showOn(view: SurfaceView) = engine.setVideoSurfaceView(view)
     fun hideFrom(view: SurfaceView) = engine.clearVideoSurfaceView(view)
-    fun showOn(view: TextureView) = engine.setVideoTextureView(view)
-    fun hideFrom(view: TextureView) = engine.clearVideoTextureView(view)
+    /**
+     * The player itself would make the app wait until the decoder has let go of the picture, which froze the screen for
+     * 0.14 s whenever a preview ended. So the picture outlives its view for a moment, until the decoder is done with it.
+     */
+    fun showOn(view: TextureView) {
+        view.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+            private var surface: Surface? = null
+
+            override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
+                surface = Surface(texture).also(engine::setVideoSurface)
+            }
+
+            override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+                val old = surface
+                surface = null
+                Handler(Looper.getMainLooper()).postDelayed({
+                    old?.let(engine::clearVideoSurface)
+                    old?.release()
+                    texture.release()
+                }, 600)
+                return false
+            }
+
+            override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = Unit
+            override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
+        }
+    }
 
     /** Without a screen to show it on, downloading the picture would waste mobile data. */
     fun wantPicture(on: Boolean) {

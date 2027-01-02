@@ -146,7 +146,7 @@ class WebsiteAccount(private val session: WebsiteSession) {
 /** Home and the subscriptions as on YouTube's website while the user is signed in there, and everything else from [tv]. */
 class AccountFeeds(private val tv: FeedSource, private val website: WebsiteAccount, private val log: (String) -> Unit = {}) : FeedSource by tv {
     override fun load(feed: Feed): SearchPage =
-        (if (website.ready && website.offers(feed)) tried("$feed") { website.load(feed).takeIf { it.videos.isNotEmpty() } } else null) ?: tv.load(feed)
+        (if (website.ready && website.offers(feed)) tried("$feed") { website.load(feed).takeIf { it.videos.isNotEmpty() }.also { log("$feed from the website: ${it?.videos?.size ?: "empty"}") } } else null) ?: tv.load(feed)
 
     override fun homeTopics(): List<HomeTopic> =
         (if (website.ready) tried("topics") { website.topics().ifEmpty { null } } else null) ?: tv.homeTopics()

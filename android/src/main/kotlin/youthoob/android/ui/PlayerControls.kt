@@ -108,7 +108,7 @@ fun VideoPicture(player: PhonePlayer, modifier: Modifier = Modifier) {
 @Composable
 fun PreviewPicture(player: PhonePlayer, modifier: Modifier = Modifier) {
     Box(modifier.background(Color.Black), Alignment.Center) {
-        AndroidView({ TextureView(it).also(player::showOn) }, Modifier.aspectRatio(player.shape), onRelease = player::hideFrom)
+        AndroidView({ TextureView(it).also(player::showOn) }, Modifier.aspectRatio(player.shape))
     }
 }
 

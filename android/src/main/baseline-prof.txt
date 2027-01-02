@@ -1,0 +1,9 @@
+# Android compiles these when the app is installed. Otherwise it runs them slowly until it has noticed what is used often.
+Lyouthoob/**;
+HSPLyouthoob/**->**(**)**
+Landroidx/compose/**;
+HSPLandroidx/compose/**->**(**)**
+Lcoil3/**;
+HSPLcoil3/**->**(**)**
+Lkotlinx/coroutines/**;
+HSPLkotlinx/coroutines/**->**(**)**
