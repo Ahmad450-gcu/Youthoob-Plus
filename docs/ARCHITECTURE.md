@@ -77,7 +77,11 @@ Resting the mouse on a video for a quarter of a second starts the search for lin
 - **Sign-in** is the same as on Windows. It is stored encrypted, with a key that never leaves the phone's key store.
 - **Video page:** `WatchLayer` lies above every page and moves one video between the full page and the small window.
 - **Layout:** sizes were measured on m.youtube.com, signed out, at 360 dp. The phone's own font size still applies.
-- **Tabs:** `Pages` in `MainActivity.kt` keeps the first pages of Home, Subscriptions and You alive behind the open one, without measuring or drawing them. Building a page anew froze the test phone for 150 to 250 ms at every change; now it is about 80 ms. A waiting page sees `LocalPageShown` as false and must neither play nor load. Shorts is built anew, because it holds a player.
+- **Tabs:** `Pages` in `MainActivity.kt` keeps the first pages of Home, Subscriptions and You alive behind the open one, without measuring or drawing them. Building a page anew froze the test phone for 150 to 250 ms at every change; now it is about 50 ms on a fresh install, and 30 ms once Android has compiled the app. A waiting page sees `LocalPageShown` as false and must neither play nor load. Shorts is built anew, because it holds a player.
+- **Previews end without waiting:** the player would block the app until the decoder lets go of its picture (136 ms on the test phone). `PhonePlayer.showOn(TextureView)` therefore keeps the picture for 0.6 s longer than its view.
+- **Decoders:** MediaTek calls its `...SW.VP9` decoder hardware, though it runs on the processor. `PhoneTracks` goes by the name as well, and phones without a VP9 chip play H.264.
+- **Compiling:** `baseline-prof.txt` lists what Android should compile ahead. For an APK from outside the store it does so while the phone is idle and charging, so a fresh install is slower at first (2.5 s to open instead of 0.8 to 1.3 s).
+- **Loading Home again:** YouTube mostly repeats itself, so `SearchPage.newFirst` (also on Windows) looks up to three pages further and puts new videos first.
 - **Speed:** measure only the release build. On the test phone, the debug build needs 14 seconds to open and the release build 1.1 to 1.2.
 
 ## Feeds and Google sign-in
