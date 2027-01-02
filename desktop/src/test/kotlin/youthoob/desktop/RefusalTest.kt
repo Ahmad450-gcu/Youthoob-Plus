@@ -1,6 +1,7 @@
 package youthoob.desktop
 
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
@@ -85,7 +86,7 @@ class RefusalTest {
         onNodeWithText("Sign in once more").assertExists()
         onNodeWithText("Sign in").performClick()
         runOnIdle { assertEquals(1, asked) }
-        onNodeWithText("Not now").performClick()
+        onNodeWithContentDescription("Not now").performClick()
         onNodeWithText("Sign in once more").assertDoesNotExist()
         assertFalse(state.settings.current.offersWebsite)
     }

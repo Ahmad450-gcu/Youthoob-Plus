@@ -7,10 +7,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -20,13 +23,13 @@ import androidx.compose.ui.unit.dp
 /** Above Home, for those who signed in before the app had YouTube's website. Shown until they answer it. */
 @Composable
 fun WebsiteOffer(onSignIn: () -> Unit, onLater: () -> Unit, modifier: Modifier = Modifier) = Row(
-    modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+    modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
     Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
 ) {
     Column(Modifier.weight(1f)) {
         Text("Sign in once more", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleSmall)
-        Text("For the same Home as on YouTube, comments and new playlists.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        Text("For your real Home, comments and playlists", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }
-    TextButton(onLater) { Text("Not now") }
     Button(onSignIn) { Text("Sign in") }
+    IconButton(onLater) { Icon(Icons.Default.Close, "Not now", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
 }

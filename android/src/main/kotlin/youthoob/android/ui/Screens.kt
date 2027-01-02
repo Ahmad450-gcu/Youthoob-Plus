@@ -571,7 +571,7 @@ fun SignInScreen(state: AppState) = Column(Modifier.fillMaxSize()) {
     val waiting = state.signInCode
     if (inside && waiting != null && state.signInError == null) {
         if (state.websiteSignedIn) Text("Now allow Youthoob+ on Google's page. Code: ${waiting.userCode}", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyMedium)
-        GooglePage(state, state.codePage(waiting), onSignedIn = state::websiteBegan)
+        Column(Modifier.padding(bottom = roomBelow())) { GooglePage(state, state.codePage(waiting), onSignedIn = state::websiteBegan) }
         return@Column
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp).padding(bottom = roomBelow()), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
@@ -610,7 +610,7 @@ fun SignInScreen(state: AppState) = Column(Modifier.fillMaxSize()) {
 
 /** For those who signed in before the app had YouTube's website, and for creating a channel. */
 @Composable
-fun WebsiteScreen(page: youthoob.android.Page.Website, state: AppState) = Column(Modifier.fillMaxSize()) {
+fun WebsiteScreen(page: youthoob.android.Page.Website, state: AppState) = Column(Modifier.fillMaxSize().padding(bottom = roomBelow())) {
     BackBar(if (page.address == null) "Sign in to YouTube" else "YouTube", state)
     if (page.address != null) GooglePage(state, null, page.address) {}
     else GooglePage(state, null) {
