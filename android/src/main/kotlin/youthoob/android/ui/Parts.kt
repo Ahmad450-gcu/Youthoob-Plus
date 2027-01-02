@@ -1,5 +1,7 @@
 package youthoob.android.ui
 
+import androidx.compose.runtime.compositionLocalOf
+import youthoob.shared.glassCircle
 import youthoob.shared.titleOf
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
@@ -174,9 +176,13 @@ fun VideoCard(listed: VideoSummary, state: AppState, onOpen: () -> Unit = { stat
     val skin = LocalSkin.current
     val shade = if (skin == null) cardShade() else Color.Transparent
     val pane = skin?.shape() ?: RoundedCornerShape(20.dp)
-    Column((if (skin != null) Modifier.padding(start = if (skin.cards) 10.dp else 0.dp, end = if (skin.cards) 10.dp else 0.dp, bottom = 14.dp).fillMaxWidth().then(if (skin.cards) Modifier.skinPanel() else Modifier).clip(if (skin.cards) pane else RectangleShape) else Modifier.padding(bottom = 20.dp).fillMaxWidth().clip(RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp)).background(shade)).clickable(onClick = onOpen)) {
+    // Glass has no panes around videos. Only the picture is round.
+    val glass = skin?.floats == true
+    val inset = skin?.cards == true || glass
+    val side = if (glass) 6.dp else 16.dp
+    Column((if (skin != null) Modifier.padding(start = if (inset) 10.dp else 0.dp, end = if (inset) 10.dp else 0.dp, bottom = if (glass) 6.dp else 14.dp).fillMaxWidth().then(if (skin.cards) Modifier.skinPanel() else Modifier).clip(if (inset) pane else RectangleShape) else Modifier.padding(bottom = 20.dp).fillMaxWidth().clip(RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp)).background(shade)).clickable(onClick = onOpen)) {
         val preview = state.preview?.takeIf { it.video.id == video.id }
-        Box(Modifier.zIndex(1f)) { if (preview == null) Thumbnail(video, Modifier.fillMaxWidth(), large = true) else PreviewPicture(preview, state) }
+        Box(Modifier.zIndex(1f)) { if (preview == null) Thumbnail(video, if (glass) Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)) else Modifier.fillMaxWidth(), large = true) else PreviewPicture(preview, state) }
         Box {
             // The colors of the picture shine through at the bottom. It is loaded so small that stretching it makes it soft.
             val context = LocalContext.current
@@ -185,11 +191,11 @@ fun VideoCard(listed: VideoSummary, state: AppState, onOpen: () -> Unit = { stat
             if (strength > 0) AsyncImage(glow, null, Modifier.matchParentSize(), alpha = strength, contentScale = ContentScale.FillBounds)
             if (skin == null) Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.3f to shade, 1f to Color.Transparent)))
             Column(Modifier.padding(top = 11.dp, bottom = 14.dp)) {
-                Text(titleOf(video.id, video.title), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (video.labels.isNotEmpty()) Row(Modifier.padding(start = 16.dp, top = 4.dp), Arrangement.spacedBy(4.dp)) {
+                Text(titleOf(video.id, video.title), Modifier.padding(horizontal = side), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (video.labels.isNotEmpty()) Row(Modifier.padding(start = side, top = 4.dp), Arrangement.spacedBy(4.dp)) {
                     for (label in video.labels) Text(label, Modifier.border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(2.dp)).padding(horizontal = 4.dp), color = muted, style = MaterialTheme.typography.labelSmall)
                 }
-                Row(Modifier.padding(start = 16.dp, end = 6.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(start = side, end = if (glass) 0.dp else 6.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     ChannelPicture(video.channelAvatarUrl, video.channel, 36.dp, Modifier.clip(CircleShape).clickable { state.openChannel(video.channelId, video.channel) })
                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
                         if (video.channel.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -224,8 +230,9 @@ private fun PreviewPicture(preview: Preview, state: AppState) {
     val player = state.previewer
     val details = preview.stream?.details
     Box(Modifier.fillMaxWidth().aspectRatio(16f / 9)) {
-        PreviewPicture(player, Modifier.fillMaxSize().clipToBounds())
-        if (!player.hasPicture) return@Box Thumbnail(preview.video, Modifier.fillMaxSize(), large = true)
+        val round = if (LocalSkin.current?.floats == true) Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp)) else Modifier.fillMaxSize()
+        PreviewPicture(player, round.clipToBounds())
+        if (!player.hasPicture) return@Box Thumbnail(preview.video, round, large = true)
         LengthLabel(preview.video, large = true)
         preview.transcript?.takeIf { state.previewCaptions }?.let { SubtitleLine(it, player.position / 1000.0, 32) }
         Column(Modifier.align(Alignment.TopEnd).padding(4.dp)) {
@@ -234,7 +241,7 @@ private fun PreviewPicture(preview: Preview, state: AppState) {
                 PreviewButton(if (state.previewCaptions) Icons.Filled.ClosedCaption else Icons.Outlined.ClosedCaption, if (state.previewCaptions) "Turn subtitles off" else "Turn subtitles on", state::switchPreviewCaptions)
             }
         }
-        if (details?.isLive == false) Timeline(player, Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {}
+        if (details?.isLive == false) Timeline(player, Modifier.align(Alignment.BottomCenter).padding(horizontal = if (LocalSkin.current?.floats == true) 12.dp else 0.dp).fillMaxWidth()) {}
     }
 }
 
@@ -245,12 +252,15 @@ private fun PreviewButton(icon: ImageVector, name: String, onClick: () -> Unit) 
     Icon(icon, name, Modifier.size(24.dp), Color.White)
 }
 
+/** False on a page that waits behind another one, where it must neither play nor load anything. */
+val LocalPageShown = compositionLocalOf { true }
+
 /** Lets the first video that is whole on the screen play once the list rests. It stops when most of it has left. */
 @Composable
 private fun Previews(list: Listing, state: AppState) {
     DisposableEffect(list) { onDispose { state.endPreview() } }
     val seen by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
-    val free = seen.isAtLeast(Lifecycle.State.RESUMED) && state.watch == null && !state.searching && state.choosingDownload == null && state.saving == null && state.settings.current.previews != PreviewChoice.OFF
+    val free = LocalPageShown.current && seen.isAtLeast(Lifecycle.State.RESUMED) && state.watch == null && !state.searching && state.choosingDownload == null && state.saving == null && state.settings.current.previews != PreviewChoice.OFF
     LaunchedEffect(list, free) {
         if (!free) return@LaunchedEffect state.endPreview()
         /** The videos of which at least [part] of the picture is on the screen. */
@@ -482,7 +492,8 @@ fun EndlessList(
     LaunchedEffect(list) { state.start(list) }
     if (!small && across == 1) Previews(list, state)
     val nearEnd by remember(list) { derivedStateOf { list.scroll.layoutInfo.let { (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - 6 } } }
-    LaunchedEffect(nearEnd, list.loading, list.entries.size) { if (nearEnd && list.entries.isNotEmpty()) state.loadMore(list) }
+    val open = LocalPageShown.current
+    LaunchedEffect(open, nearEnd, list.loading, list.entries.size) { if (open && nearEnd && list.entries.isNotEmpty()) state.loadMore(list) }
     val hideShorts = state.settings.current.hideShorts
     PullToRefreshBox(list.refreshing, { state.refresh(list) }, modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), list.scroll, contentPadding = PaddingValues(bottom = 24.dp + roomBelow())) {
@@ -578,7 +589,7 @@ val FLOATING_NAVIGATION = 74.dp
 @Composable
 fun BackBar(title: String, state: AppState, actions: @Composable RowScope.() -> Unit = {}) {
     Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton({ state.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+        IconButton({ state.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", Modifier.glassCircle()) }
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         actions()
     }

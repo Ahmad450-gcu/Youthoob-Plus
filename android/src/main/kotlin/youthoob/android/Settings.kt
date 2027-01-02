@@ -30,6 +30,8 @@ data class Settings(
     val look: LookChoice = LookChoice.YOUTUBE,
     /** Only matters in the Glass look. */
     val glassEffects: GlassEffects = GlassEffects.AUTO,
+    /** Whether the page of a video glows in its colors in the Glass look. */
+    val glassGlow: Boolean = true,
     /** Only matters in the Aurora look. */
     val movingLights: MovingLights = MovingLights.AUTO,
     /** Only matters in the Paper look. */
@@ -73,6 +75,7 @@ class SettingsStore(context: Context) {
             Settings(
                 look = LookChoice.entries.firstOrNull { look -> look.name == saved.getString("look", null) } ?: it.look,
                 glassEffects = GlassEffects.entries.firstOrNull { effects -> effects.name == saved.getString("glassEffects", null) } ?: it.glassEffects,
+                glassGlow = saved.getBoolean("glassGlow", it.glassGlow),
                 movingLights = MovingLights.entries.firstOrNull { lights -> lights.name == saved.getString("movingLights", null) } ?: it.movingLights,
                 textSize = TextSize.entries.firstOrNull { size -> size.name == saved.getString("textSize", null) } ?: it.textSize,
                 pictureSize = PictureSize.entries.firstOrNull { size -> size.name == saved.getString("pictureSize", null) } ?: it.pictureSize,
@@ -105,6 +108,7 @@ class SettingsStore(context: Context) {
         saved.edit {
             putString("look", new.look.name)
             putString("glassEffects", new.glassEffects.name)
+            putBoolean("glassGlow", new.glassGlow)
             putString("movingLights", new.movingLights.name)
             putString("textSize", new.textSize.name)
             putString("pictureSize", new.pictureSize.name)

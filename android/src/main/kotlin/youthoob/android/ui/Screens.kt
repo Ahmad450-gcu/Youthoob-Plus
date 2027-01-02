@@ -20,6 +20,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import youthoob.android.LookChoice
 import youthoob.shared.coverBackground
 import youthoob.shared.pageBackground
+import youthoob.shared.glassCircle
 import youthoob.shared.skinPanel
 import youthoob.shared.skinEdge
 import youthoob.shared.GlassEffects
@@ -118,7 +119,7 @@ import youthoob.core.formatSubscribers
 
 @Composable
 private fun MainBar(state: AppState, title: String? = null, settings: Boolean = false) {
-    Row(Modifier.fillMaxWidth().height(48.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(48.dp).padding(start = 12.dp, end = if (LocalSkin.current?.floats == true) 8.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
         if (title == null) {
             AppMark(29.dp, colorOf(state.settings.current.accent))
             Text(buildAnnotatedString {
@@ -127,16 +128,16 @@ private fun MainBar(state: AppState, title: String? = null, settings: Boolean = 
             }, Modifier.padding(start = 4.dp), style = MaterialTheme.typography.headlineSmall)
         } else Text(title, style = MaterialTheme.typography.headlineSmall)
         Spacer(Modifier.weight(1f))
-        IconButton({ state.searching = true }) { Icon(SearchIcon, "Search", Modifier.size(24.dp)) }
-        if (settings) IconButton({ state.go(Page.Settings) }) { Icon(Icons.Outlined.Settings, "Settings") }
+        IconButton({ state.searching = true }) { Icon(SearchIcon, "Search", Modifier.size(24.dp).glassCircle()) }
+        if (settings) IconButton({ state.go(Page.Settings) }) { Icon(Icons.Outlined.Settings, "Settings", Modifier.glassCircle()) }
     }
 }
 
 @Composable
-fun Chip(text: String, chosen: Boolean, onClick: () -> Unit) {
+fun Chip(text: String, chosen: Boolean, inStrip: Boolean = false, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Box(
-        Modifier.height(32.dp).chip(chosen, colors.surfaceVariant, colors.onBackground).clickable(onClick = onClick).padding(horizontal = 12.dp),
+        Modifier.height(32.dp).chip(chosen, colors.surfaceVariant, colors.onBackground, inStrip).clickable(onClick = onClick).padding(horizontal = 12.dp),
         Alignment.Center,
     ) { Text(text, color = chipText(chosen, colors.onBackground, colors.background), style = MaterialTheme.typography.labelLarge) }
 }
@@ -146,9 +147,14 @@ fun HomeScreen(page: Page.Home, state: AppState) {
     LaunchedEffect(page) { state.startHome() }
     Column(Modifier.fillMaxSize()) {
         MainBar(state)
-        LazyRow(Modifier.height(48.dp), contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            item { Chip("All", state.topic == null) { state.choose(null) } }
-            items(state.topics, key = { it.title }) { Chip(it.title, state.topic == it) { state.choose(it) } }
+        // In Glass they share one strip.
+        val strip = LocalSkin.current?.floats == true
+        LazyRow(
+            if (strip) Modifier.padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 10.dp).height(40.dp).skinPanel(20.dp).clip(CircleShape) else Modifier.height(48.dp),
+            contentPadding = PaddingValues(horizontal = if (strip) 4.dp else 12.dp), horizontalArrangement = Arrangement.spacedBy(if (strip) 2.dp else 8.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            item { Chip("All", state.topic == null, strip) { state.choose(null) } }
+            items(state.topics, key = { it.title }) { Chip(it.title, state.topic == it, strip) { state.choose(it) } }
         }
         if (state.signedIn && !state.websiteSignedIn && state.settings.current.offersWebsite)
             WebsiteOffer({ state.go(Page.Website()) }, { state.settings.update { it.copy(offersWebsite = false) } }, Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
@@ -300,7 +306,7 @@ fun PlaylistScreen(page: Page.Playlist, state: AppState) = Column(Modifier.fillM
 fun ResultsScreen(page: Page.Search, state: AppState) = Column(Modifier.fillMaxSize()) {
     var filters by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton({ state.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+        IconButton({ state.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", Modifier.glassCircle()) }
         Row(Modifier.weight(1f).padding(end = 12.dp).height(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).clickable { state.searching = true }.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(page.query, Modifier.weight(1f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (page.list.filters.isNotEmpty()) IconButton({ filters = true }, Modifier.size(48.dp, 32.dp)) { Icon(FilterIcon, "Filters", Modifier.size(24.dp)) }
@@ -337,7 +343,7 @@ fun SearchScreen(state: AppState) {
     }
     Column(Modifier.fillMaxSize().pageBackground(MaterialTheme.colorScheme.background).clickable(remember { MutableInteractionSource() }, null) {}) {
         Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton({ state.searching = false }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            IconButton({ state.searching = false }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", Modifier.glassCircle()) }
             Row(Modifier.weight(1f).padding(end = 12.dp).height(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
                     if (text.text.isEmpty()) Text("Search or paste a link", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -463,10 +469,13 @@ fun SettingsScreen(state: AppState) = Column(Modifier.fillMaxSize()) {
             }
             when (now.look) {
                 LookChoice.YOUTUBE -> Unit
-                LookChoice.GLASS -> LookOption(
-                    "Glass effects", GlassEffects.entries, now.glassEffects, { it.title },
-                    if (now.glassEffects == GlassEffects.FULL && !CAN_BLUR) "Real blur needs Android 12 or newer, so this phone shows Lite" else now.glassEffects.about,
-                ) { chosen -> state.settings.update { it.copy(glassEffects = chosen) } }
+                LookChoice.GLASS -> {
+                    LookOption(
+                        "Glass effects", GlassEffects.entries, now.glassEffects, { it.title },
+                        if (now.glassEffects == GlassEffects.FULL && !CAN_BLUR) "Real blur needs Android 12 or newer, so this phone shows Lite" else now.glassEffects.about,
+                    ) { chosen -> state.settings.update { it.copy(glassEffects = chosen) } }
+                    Option("Glow behind the video", "Lights up the page of a video in its colors. Only in the dark themes.", now.glassGlow) { on -> state.settings.update { it.copy(glassGlow = on) } }
+                }
                 LookChoice.AURORA -> LookOption("Moving lights", MovingLights.entries, now.movingLights, { it.title }, now.movingLights.about) { chosen -> state.settings.update { it.copy(movingLights = chosen) } }
                 LookChoice.PAPER -> LookOption("Text size", TextSize.entries, now.textSize, { it.title }, "Changes every page") { chosen -> state.settings.update { it.copy(textSize = chosen) } }
                 LookChoice.CINEMA -> LookOption("Picture size", PictureSize.entries, now.pictureSize, { it.title }, "How large the pictures are on Home") { chosen -> state.settings.update { it.copy(pictureSize = chosen) } }
@@ -626,7 +635,7 @@ private fun ColorPart(now: Settings, update: ((Settings) -> Settings) -> Unit) {
     androidx.compose.runtime.key(look) {
         ColorChoice(
             if (look == LookChoice.YOUTUBE) now.accent.takeIf { it != Settings().accent } else now.colors[look], LocalSkin.current?.ownAccent ?: colorOf(Settings().accent), AccentColors,
-            Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            Modifier.padding(horizontal = 16.dp, vertical = 8.dp), LocalSkin.current?.plain,
         ) { rgb ->
             update {
                 if (look == LookChoice.YOUTUBE) it.copy(accent = rgb ?: Settings().accent) else it.copy(colors = if (rgb == null) it.colors - look else it.colors + (look to rgb))

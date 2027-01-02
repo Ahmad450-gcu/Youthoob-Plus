@@ -1,5 +1,18 @@
 package youthoob.android
 
+import youthoob.android.ui.LocalPageShown
+import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import androidx.compose.material.icons.outlined.VisibilityOff
 import youthoob.shared.LocalTitles
 import youthoob.android.ui.SaveSheet
@@ -26,6 +39,7 @@ import youthoob.shared.keptFor
 import youthoob.shared.floatingPane
 import youthoob.shared.PageBehind
 import youthoob.shared.LocalSkin
+import youthoob.shared.hereBackground
 import youthoob.shared.Skin
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -236,7 +250,7 @@ private fun App(state: AppState) {
                 Text("  You're incognito. Tap to turn off.", style = MaterialTheme.typography.labelMedium)
             }
             if (state.page !is Page.Shorts) UpdateNotice(state)
-            Box(Modifier.weight(1f)) { key(state.page) { PageContent(state.page, state) } }
+            Pages(state, Modifier.weight(1f))
             // A Short fills its page, so there the buttons stay below it.
             if (skin?.floats != true) Navigation(state) else if (state.page is Page.Shorts) FloatingNavigation(state, skin, null, Modifier.padding(top = 6.dp))
         }
@@ -248,6 +262,47 @@ private fun App(state: AppState) {
             state.saving?.let { SaveSheet(it, state) }
             state.draft?.let { DraftDialog(it, state) }
         }
+    }
+}
+
+/**
+ * The page that is open. The first pages of the tabs stay alive behind it: building one anew takes so long on a slow
+ * phone that changing the tab would stutter. They are not measured or drawn there, so waiting costs nothing.
+ */
+@Composable
+private fun Pages(state: AppState, modifier: Modifier) {
+    val now = state.page
+    var shown by remember { mutableStateOf(now) }
+    val waiting = remember { mutableStateListOf<Page>() }
+    val appear = remember { Animatable(1f) }
+    LaunchedEffect(now) {
+        if (now === shown || now is Page.Shorts || shown is Page.Shorts) {
+            shown = now
+            appear.snapTo(1f)
+            return@LaunchedEffect
+        }
+        // The button lights up in this picture, and the page comes in the next one. So a touch is answered at once.
+        withFrameNanos { }
+        appear.snapTo(0f)
+        shown = now
+        appear.animateTo(1f, tween(180, easing = LinearOutSlowInEasing))
+    }
+    // A Short fills the page and has its own place for the buttons, so the two must change together.
+    val page = if (now is Page.Shorts || shown is Page.Shorts) now else shown
+    val roots = state.roots
+    LaunchedEffect(page, roots) {
+        waiting.removeAll { it !in roots }
+        if (page in roots && page !is Page.Shorts && page !in waiting) waiting += page
+    }
+    Layout({
+        for (one in if (page in waiting) waiting else waiting + page) key(one) {
+            CompositionLocalProvider(LocalPageShown provides (one === page)) {
+                Box(Modifier.layoutId(one).graphicsLayer { alpha = appear.value }) { PageContent(one, state) }
+            }
+        }
+    }, modifier.fillMaxWidth()) { pages, room ->
+        val open = pages.first { it.layoutId === page }.measure(room)
+        layout(open.width, open.height) { open.place(0, 0) }
     }
 }
 
@@ -285,12 +340,19 @@ private fun FloatingNavigation(state: AppState, skin: Skin, behind: PageBehind?,
     val shape = RoundedCornerShape(26.dp)
     // Taps between the buttons must not reach the page below.
     Row(modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp).fillMaxWidth().height(NAVIGATION + 3.dp).floatingPane(skin, behind, shape).clip(shape).pointerInput(Unit) { detectTapGestures { } }.padding(5.dp)) {
-        Tabs(state) { on -> Modifier.clip(RoundedCornerShape(21.dp)).then(if (on) Modifier.background(skin.button) else Modifier) }
+        val tabs = Tab.entries.filter { it != Tab.SHORTS || !state.settings.current.hideShorts }
+        val at = animateFloatAsState(tabs.indexOf(state.tab).coerceAtLeast(0).toFloat(), tween(260, easing = FastOutSlowInEasing), label = "tab")
+        val round = RoundedCornerShape(21.dp)
+        // The light slides over to the button that was touched.
+        Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(1f / tabs.size).graphicsLayer { translationX = size.width * at.value }.clip(round).hereBackground(skin.button))
+            Row { Tabs(state) { Modifier.clip(round) } }
+        }
     }
 }
 
 @Composable
-private fun RowScope.Tabs(state: AppState, look: (on: Boolean) -> Modifier) {
+private fun RowScope.Tabs(state: AppState, look: @Composable (on: Boolean) -> Modifier) {
     for (tab in Tab.entries) {
         if (tab == Tab.SHORTS && state.settings.current.hideShorts) continue
         val on = state.tab == tab

@@ -1,5 +1,11 @@
 package youthoob.android.ui
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import youthoob.shared.glassOverVideo
+import youthoob.shared.LocalSkin
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.filled.MoreVert
@@ -152,6 +158,9 @@ private fun Overlay(watch: Watch, state: AppState) {
 
 @Composable
 private fun Action(icon: ImageVector, name: String, count: String, on: Boolean = false, onClick: () -> Unit) = Column(Modifier.width(64.dp).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
-    Icon(icon, name, Modifier.padding(4.dp).size(24.dp), tint = if (on) Color(0xFFFF0033) else Color.White)
-    Text(count, color = Color.White, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+    val round = if (LocalSkin.current?.floats == true) Modifier.padding(bottom = 3.dp).size(42.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.4f)).glassOverVideo().padding(9.dp) else Modifier.padding(4.dp).size(24.dp)
+    Icon(icon, name, round, tint = if (on) Color(0xFFFF0033) else Color.White)
+    // On a bright picture, white words need a shadow.
+    val words = MaterialTheme.typography.labelMedium
+    Text(count, color = Color.White, style = if (LocalSkin.current?.floats == true) words.copy(shadow = Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 1f), 5f)) else words, maxLines = 1)
 }

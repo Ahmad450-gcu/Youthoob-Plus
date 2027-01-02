@@ -158,6 +158,8 @@ class AppState(private val app: YouthoobApp) {
     private val trails = Tab.entries.associateWith { mutableStateListOf(rootOf(it)) }
     private val trail get() = trails.getValue(tab)
     val page: Page get() = trail.last()
+    /** The first page of every tab. */
+    val roots: List<Page> get() = trails.values.map { it.first() }
     val atStart get() = tab == Tab.HOME && trail.size == 1
 
     /** The subject chosen above Home. Null for all. */
@@ -570,6 +572,7 @@ class AppState(private val app: YouthoobApp) {
                 target.details = details
                 val stream = withContext(Dispatchers.IO) { sources.resolver.begin(details, maxQuality) }
                 target.stream = stream
+                log("Sound: ${stream.details.language ?: "one language"}, ${stream.details.languages.size} to choose from${if (details.usedBackup) ", backup" else ""}${if (stream is PlayableStream.Hls) ", HLS" else ""}")
                 player.play(stream, target.video, if (stream.details.isLive) androidx.media3.common.C.TIME_UNSET else from)
                 if (stream.details.subtitles.isNotEmpty() && settings.current.subtitles) loadSubtitles(target)
                 launch { follow(target) }
@@ -736,6 +739,19 @@ class AppState(private val app: YouthoobApp) {
         scope.launch {
             val changed = withContext(Dispatchers.IO) { runCatching { sources.resolver.select(details, maxQuality) } }
             changed.onSuccess {
+                if (watch !== target) return@onSuccess
+                target.stream = it
+                player.play(it, target.video, player.engine.currentPosition)
+            }.onFailure { say(friendlyError(it)) }
+        }
+    }
+
+    /** Changes to another of the languages that the video has, for this video only. */
+    fun changeLanguage(title: String) {
+        val target = watch ?: return
+        val details = target.stream?.details ?: return
+        scope.launch {
+            withContext(Dispatchers.IO) { runCatching { sources.resolver.select(details.copy(spoken = title), maxQuality) } }.onSuccess {
                 if (watch !== target) return@onSuccess
                 target.stream = it
                 player.play(it, target.video, player.engine.currentPosition)
