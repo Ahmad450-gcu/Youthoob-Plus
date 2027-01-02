@@ -41,7 +41,7 @@ class YouthoobApp : Application(), SingletonImageLoader.Factory {
 /** The shared code, put together for this phone. */
 class Sources(filesDir: File) {
     val log: (String) -> Unit = { Log.i("Youthoob", it) }
-    val videos = FallbackVideoSource(NewPipeVideoSource(), listOf(KidsLoader()), log = log)
+    val videos = FallbackVideoSource(NewPipeVideoSource(File(filesDir, "visitor.json")), listOf(KidsLoader()), log = log)
 
     /** Only offers what the phone can play well. */
     val loader = object : VideoLoader {

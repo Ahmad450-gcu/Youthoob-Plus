@@ -2,7 +2,7 @@ package youthoob.core
 
 /** YouTube turns down this internet connection for now, whichever video is asked for. */
 class RefusedException(cause: Throwable? = null) :
-    Exception("YouTube is refusing requests from this internet connection right now. This usually passes by itself.", cause)
+    Exception("YouTube is refusing this internet connection for now. If a VPN is on, turn it off and try again. Otherwise it usually passes by itself.", cause)
 
 /** True for YouTube's way of saying that it wants no more requests without a sign-in. */
 fun isRefusal(message: String?) = message != null &&

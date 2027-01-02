@@ -5,7 +5,14 @@ import org.schabi.newpipe.extractor.downloader.Request
 import org.schabi.newpipe.extractor.downloader.Response
 import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
 import java.io.IOException
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import youthoob.core.net.Web
 import youthoob.core.net.WebRequest
 
@@ -17,7 +24,8 @@ private val TRACE = System.getenv("YOUTHOOB_TRACE") != null
 /** The extractor rejects answers shorter than 50 characters. */
 private const val EMPTY_PAGE = """{"contents": {}, "note": "left out so that playback can start sooner"}"""
 
-internal class HttpDownloader : Downloader() {
+/** [kept] holds the visitor numbers between two starts of the app. */
+internal class HttpDownloader(private val kept: File? = null) : Downloader() {
     private val client = Web.client(followRedirects = true)
 
     /** Opens connections early so the first search or video does not wait for them. */
@@ -51,16 +59,51 @@ internal class HttpDownloader : Downloader() {
     }
 
     private class Visitor(val answer: Response, val at: Long)
-    private val visitors = ConcurrentHashMap<String, Visitor>()
+    private val visitors by lazy { ConcurrentHashMap(readKept()) }
 
     /** Makes the next video ask YouTube for a new visitor number, in case the last one is no longer welcome. */
-    fun forgetVisitor() = visitors.clear()
+    fun forgetVisitor() {
+        visitors.clear()
+        forgetKept()
+    }
+
+    /** The next start of the app introduces itself anew. Until then, the visitor stays the same. */
+    @Synchronized
+    fun forgetKept() {
+        kept?.delete()
+        saved = emptySet()
+    }
+
+    private var saved = emptySet<String>()
+
+    /**
+     * Keeps the visitor numbers that work. A browser is the same visitor for months, while YouTube soon wants a sign-in
+     * from a computer that brings a new visitor with every start.
+     */
+    @Synchronized
+    fun keepVisitor() {
+        val file = kept ?: return
+        if (visitors.isEmpty() || visitors.keys == saved) return
+        val rows = visitors.map { (kind, visitor) -> JsonArray(listOf(JsonPrimitive(kind), JsonPrimitive(visitor.at), JsonPrimitive(visitor.answer.responseBody()), JsonPrimitive(visitor.answer.latestUrl()))) }
+        runCatching {
+            file.parentFile?.mkdirs()
+            file.writeText(JsonArray(rows).toString())
+            saved = visitors.keys.toSet()
+        }
+    }
+
+    private fun readKept(): Map<String, Visitor> = runCatching {
+        Json.parseToJsonElement(kept!!.readText()).jsonArray.associate {
+            val (kind, at, body, url) = it.jsonArray.map { part -> part.jsonPrimitive }
+            kind.content to Visitor(Response(200, "", emptyMap(), body.content, url.content), at.long)
+        }
+    }.getOrDefault(emptyMap()).also { saved = it.keys }
 
     /** The extractor asks for a new visitor number for every video. Browsers keep theirs, and so does this. */
     private fun visitor(request: Request): Response {
         val kind = CLIENT_NAME.find(request.dataToSend()?.decodeToString().orEmpty())?.value.orEmpty()
-        visitors[kind]?.takeIf { System.nanoTime() - it.at < VISITOR_LIFETIME }?.let { return it.answer }
-        return download(request).also { if (it.responseCode() == 200) visitors[kind] = Visitor(it, System.nanoTime()) }
+        visitors[kind]?.takeIf { System.currentTimeMillis() - it.at in 0..VISITOR_LIFETIME }?.let { return it.answer }
+        return download(request).also { if (it.responseCode() == 200) visitors[kind] = Visitor(it, System.currentTimeMillis()) }
     }
 
     override fun execute(request: Request): Response {
@@ -79,7 +122,7 @@ internal class HttpDownloader : Downloader() {
 
     private companion object {
         const val WEB_PLAYER = "https://www.youtube.com/youtubei/v1/player"
-        const val VISITOR_LIFETIME = 6 * 3600 * 1_000_000_000L
+        const val VISITOR_LIFETIME = 60L * 24 * 3600 * 1000
         val CLIENT_NAME = Regex("\"clientName\":\"\\w+\"")
     }
 

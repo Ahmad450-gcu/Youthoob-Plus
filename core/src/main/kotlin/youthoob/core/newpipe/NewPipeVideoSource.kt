@@ -4,6 +4,7 @@ import youthoob.core.Chapter
 import youthoob.core.Storyboard
 import youthoob.core.VideoOrder
 import youthoob.core.web.YouTubeWeb
+import java.io.File
 import java.io.IOException
 import org.schabi.newpipe.extractor.Image
 import org.schabi.newpipe.extractor.InfoItem
@@ -22,6 +23,7 @@ import org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException
 import org.schabi.newpipe.extractor.exceptions.PaidContentException
 import org.schabi.newpipe.extractor.exceptions.PrivateContentException
 import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
+import org.schabi.newpipe.extractor.exceptions.SignInConfirmNotBotException
 import org.schabi.newpipe.extractor.linkhandler.SearchQueryHandler
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
@@ -67,8 +69,9 @@ internal fun decodeEntities(html: String): String = Regex("&(?:#(\\d+)|#[xX]([0-
 
 private val ENTITIES = mapOf("amp" to "&", "lt" to "<", "gt" to ">", "quot" to "\"", "apos" to "'", "nbsp" to " ")
 
-class NewPipeVideoSource : VideoSource {
-    private val downloader = HttpDownloader()
+/** [visitor] is the file that keeps who the app is to YouTube. */
+class NewPipeVideoSource(visitor: File? = null) : VideoSource {
+    private val downloader = HttpDownloader(visitor)
     private val web = YouTubeWeb()
 
     init {
@@ -243,14 +246,13 @@ class NewPipeVideoSource : VideoSource {
         val recording = Recording()
         val info = try {
             downloader.recording(recording) { StreamInfo.getInfo(YouTube, url) }
-        } catch (e: ContentNotAvailableException) {
-            throw if (isGone(e)) VideoGoneException(e) else if (isRefusal(e.message)) RefusedException(e) else e
-        } catch (e: ReCaptchaException) {
-            throw RefusedException(e)
         } catch (e: Exception) {
-            downloader.forgetVisitor()
-            throw e
+            val meaning = meaningOf(e)
+            if (meaning === e && e !is ContentNotAvailableException) downloader.forgetVisitor()
+            if (meaning is RefusedException) downloader.forgetKept()
+            throw meaning
         }
+        downloader.keepVisitor()
         val video = info.videoStreams.filter(::isDirect).map { it.toTrack(hasAudio = true) } +
             info.videoOnlyStreams.filter(::isDirect).map { it.toTrack(hasAudio = false) }
         return VideoDetails(
@@ -300,6 +302,13 @@ class NewPipeVideoSource : VideoSource {
     }
 
     /** YouTube uses the status ERROR for videos that do not exist, and others for those that another way may still open. */
+    /** The extractor has several kinds of errors for a refusal, and not all of them say that the video is not available. */
+    internal fun meaningOf(e: Exception): Exception = when {
+        e is ContentNotAvailableException && isGone(e) -> VideoGoneException(e)
+        e is SignInConfirmNotBotException || e is ReCaptchaException || isRefusal(e.message) -> RefusedException(e)
+        else -> e
+    }
+
     private fun isGone(e: ContentNotAvailableException) =
         e is PrivateContentException || e is PaidContentException || e is AccountTerminatedException ||
             e.message.orEmpty().startsWith("Got error ERROR:")
