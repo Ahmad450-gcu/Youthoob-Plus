@@ -169,7 +169,7 @@ fun PlayerControls(watch: Watch, state: AppState) {
             color = Color.White, style = MaterialTheme.typography.labelLarge,
         )
         if (fast) DoubleSpeed(Modifier.align(Alignment.TopCenter))
-        val loading = watch.error == null && (watch.stream == null || player.waiting)
+        val loading = watch.error == null && (watch.stream == null || watch.offline || player.waiting)
         AnimatedVisibility(shown || player.ended || watch.error != null, enter = fadeIn(), exit = fadeOut()) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f))) {
                 Row(Modifier.fillMaxWidth().padding(4.dp)) {

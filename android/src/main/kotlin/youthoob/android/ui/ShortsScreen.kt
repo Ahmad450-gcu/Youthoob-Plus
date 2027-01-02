@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -124,7 +125,7 @@ private fun Overlay(watch: Watch, state: AppState) {
     var comments by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         watch.error?.let { Box(Modifier.align(Alignment.Center)) { Problem(it) { state.showShort(state.page as? Page.Shorts ?: return@Problem, (state.page as Page.Shorts).index) } } }
-        if (watch.error == null && (watch.stream == null || player.waiting)) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
+        if (watch.error == null && (watch.stream == null || watch.offline || player.waiting)) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
         else if (watch.error == null && !player.playing) Icon(Icons.Default.PlayArrow, "Play", Modifier.align(Alignment.Center).size(72.dp), tint = Color.White.copy(alpha = 0.85f))
         Column(Modifier.align(Alignment.BottomEnd).padding(bottom = 24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
             Action(if (watch.rating == Rating.LIKE) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Like", watch.page?.likes?.let(::formatCount) ?: "Like", watch.rating == Rating.LIKE) { state.rate(watch, Rating.LIKE) }
@@ -150,8 +151,8 @@ private fun Overlay(watch: Watch, state: AppState) {
         }
         if (player.duration > 0) Timeline(player, Modifier.align(Alignment.BottomCenter).fillMaxWidth(), inside = true) {}
     }
-    if (comments) ModalBottomSheet({ comments = false }) { Column(Modifier.fillMaxHeight(0.7f)) {
-        CommentBox(watch, state)
+    if (comments) ModalBottomSheet({ comments = false }) { Column(Modifier.fillMaxHeight(if (state.draft?.videoId == watch.id) 0.95f else 0.7f).imePadding()) {
+        if (!isAnswering(watch, state)) CommentBox(watch, state)
         Comments(watch, state)
     } }
 }

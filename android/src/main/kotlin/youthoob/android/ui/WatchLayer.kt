@@ -1,5 +1,25 @@
 package youthoob.android.ui
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.focus.onFocusChanged
+import kotlinx.coroutines.delay
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
+import youthoob.android.Draft
+import youthoob.android.SENDING
 import kotlin.math.abs
 import youthoob.shared.MAY_SLIDE
 import coil3.size.Precision
@@ -279,7 +299,7 @@ private fun WatchPage(watch: Watch, state: AppState) {
         AnimatedVisibility(watch.panel != null, enter = slideInVertically(tween(240)) { it }, exit = slideOutVertically(tween(200)) { it }) {
             // Keeps what it shows while it slides away.
             val panel = remember { watch.panel }
-            Column(Modifier.fillMaxSize().pageBackground(MaterialTheme.colorScheme.background).clickable(enabled = false) {}) {
+            Column(Modifier.fillMaxSize().pageBackground(MaterialTheme.colorScheme.background).clickable(enabled = false) {}.imePadding()) {
                 Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp).size(40.dp, 4.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)))
                 Row(Modifier.fillMaxWidth().height(64.dp).padding(start = 12.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (panel == Panel.COMMENTS) "Comments" else "Description", style = MaterialTheme.typography.titleLarge)
@@ -289,9 +309,12 @@ private fun WatchPage(watch: Watch, state: AppState) {
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 if (panel == Panel.COMMENTS) {
-                    CommentBox(watch, state)
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    if (watch.commentsState != Loading.OFF) Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp), Arrangement.spacedBy(8.dp)) {
+                    val answering = isAnswering(watch, state)
+                    if (!answering) {
+                        CommentBox(watch, state)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
+                    if (watch.commentsState != Loading.OFF && !answering) Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp), Arrangement.spacedBy(8.dp)) {
                         Chip("Top", !watch.newestComments) { state.sortComments(watch, newestFirst = false) }
                         Chip("Newest", watch.newestComments) { state.sortComments(watch, newestFirst = true) }
                     }
@@ -425,20 +448,80 @@ private fun linked(text: String, state: AppState): AnnotatedString {
     }
 }
 
-/** Looks like a field, and opens the place to write. */
+/** Looks like a field until it is touched. Then it is one, in the same place. */
 @Composable
-fun CommentBox(watch: Watch, state: AppState) = Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-    ChannelPicture(state.owner?.pictureUrl, state.owner?.name ?: "", 40.dp)
+fun CommentBox(watch: Watch, state: AppState) = Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 16.dp)) {
+    ChannelPicture(state.owner?.pictureUrl, state.owner?.name ?: "", 40.dp, Modifier.padding(top = 4.dp))
+    val draft = state.draftFor(watch)
+    if (draft != null) return@Row WriteBox(draft, state, Modifier.padding(start = 12.dp).weight(1f)) { state.send(draft, watch, watch.comments) }
     Box(Modifier.padding(start = 12.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)).clickable { state.write(watch) }.padding(horizontal = 12.dp), Alignment.CenterStart) {
         Text("Add a comment...", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
     }
 }
+
+/** With the keyboard open, a small phone has no room for more than the reply that is written. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun isAnswering(watch: Watch, state: AppState) = WindowInsets.isImeVisible && state.draft?.let { it.videoId == watch.id && it.replyTo != null } == true
+
+/** Where a comment or a reply is written, with what can be done with it below. */
+@Composable
+private fun WriteBox(draft: Draft, state: AppState, modifier: Modifier, onSend: () -> Unit) {
+    // A list only keeps the line that is written above the keyboard, not the buttons below it.
+    val whole = remember { BringIntoViewRequester() }
+    var writing by remember { mutableStateOf(false) }
+    val keyboard = WindowInsets.ime.getBottom(LocalDensity.current)
+    LaunchedEffect(keyboard, writing, draft.text.count { it == '\n' }) {
+        if (!writing || keyboard == 0) return@LaunchedEffect
+        delay(120)
+        whole.bringIntoView()
+    }
+    WriteField(draft, state, modifier.bringIntoViewRequester(whole).onFocusChanged { writing = it.hasFocus }, onSend)
+}
+
+@Composable
+private fun WriteField(draft: Draft, state: AppState, modifier: Modifier, onSend: () -> Unit) = Column(modifier) {
+    val colors = MaterialTheme.colorScheme
+    val focus = remember { FocusRequester() }
+    var words by remember(draft) { mutableStateOf(TextFieldValue(draft.text, TextRange(draft.text.length))) }
+    LaunchedEffect(draft) {
+        if (!draft.greeted) focus.requestFocus()
+        draft.greeted = true
+    }
+    BasicTextField(
+        words,
+        {
+            if (it.text.length <= LONGEST_COMMENT) {
+                words = it
+                draft.text = it.text
+            }
+        },
+        Modifier.fillMaxWidth().focusRequester(focus), maxLines = 6, cursorBrush = SolidColor(colors.onBackground),
+        textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onBackground), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
+    ) { line ->
+        Box(Modifier.heightIn(min = 48.dp).border(1.dp, colors.onBackground, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 13.dp), Alignment.CenterStart) {
+            if (words.text.isEmpty()) Text(if (draft.replyTo == null) "Add a comment..." else "Add a reply...", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            line()
+        }
+    }
+    draft.error?.let { Text(it, Modifier.padding(top = 6.dp), color = colors.error, style = MaterialTheme.typography.bodySmall) }
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.End, Alignment.CenterVertically) {
+        if (draft.needsChannel) TextButton(state::createChannel) { Text("Create a channel") }
+        TextButton({ state.draft = null }) { Text("Cancel", color = colors.onBackground) }
+        TextButton(onSend, enabled = words.text.isNotBlank()) { Text(if (draft.replyTo == null) "Comment" else "Reply", fontWeight = FontWeight.Bold) }
+    }
+}
+
+private const val LONGEST_COMMENT = 10_000
 
 @Composable
 fun Comments(watch: Watch, state: AppState) {
     val scroll = rememberLazyListState()
     val nearEnd by remember { derivedStateOf { scroll.layoutInfo.let { (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - 5 } } }
     LaunchedEffect(nearEnd, watch.commentsState) { if (nearEnd && watch.commentsState == Loading.DONE) state.loadComments(watch, more = true) }
+    // The list stays at the comment it showed, so the user's own new one would be hidden above it.
+    val newest = watch.comments.firstOrNull()?.id
+    LaunchedEffect(newest) { if (newest?.startsWith(SENDING) == true) scroll.scrollToItem(0) }
     LazyColumn(Modifier.fillMaxSize(), scroll, contentPadding = PaddingValues(vertical = 8.dp)) {
         items(watch.comments, key = { it.id }) { OneComment(it, watch, state) }
         // Another name for the first wait. Otherwise the list would stay with it, below the comments that come in above.
@@ -510,6 +593,8 @@ private fun OneComment(comment: Comment, watch: Watch, state: AppState, back: Dp
                 maxLines = if (long) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis, onTextLayout = { if (it.hasVisualOverflow) isLong = true },
             )
             if (isLong) Text(if (long) "Show less" else "Read more", Modifier.clickable { long = !long }.padding(vertical = 3.dp), color = muted, style = MaterialTheme.typography.bodyMedium)
+            // Nothing can be done with it before YouTube has it.
+            if (comment.id.startsWith(SENDING)) return@Column
             Row(Modifier.offset(x = (-10).dp).height(36.dp), verticalAlignment = Alignment.CenterVertically) {
                 @Composable
                 fun action(icon: ImageVector, name: String, text: String = "", onClick: () -> Unit = onYouTube) = Row(Modifier.fillMaxHeight().clip(CircleShape).clickable(onClickLabel = name, onClick = onClick).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -519,12 +604,15 @@ private fun OneComment(comment: Comment, watch: Watch, state: AppState, back: Dp
                 action(LikeIcon, "Like on YouTube", if (comment.likes > 0) formatCount(comment.likes) else "")
                 action(DislikeIcon, "Dislike on YouTube")
                 action(Icons.AutoMirrored.Outlined.Comment, "Reply") {
-                    state.write(watch, comment) { posted ->
-                        replies.add(0, posted)
-                        open = true
-                    }
+                    state.write(watch, comment)
                 }
                 if (comment.hearted) Icon(Icons.Default.Favorite, "Liked by the creator", Modifier.padding(start = 8.dp).size(14.dp), tint = Color(0xFFFF0033))
+            }
+            state.draftFor(watch, comment)?.let { draft ->
+                WriteBox(draft, state, Modifier.padding(top = 4.dp)) {
+                    open = true
+                    state.send(draft, watch, replies)
+                }
             }
             if (comment.replies == null) {
                 for (own in replies) OneComment(own, watch, state)

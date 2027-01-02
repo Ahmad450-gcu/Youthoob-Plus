@@ -71,6 +71,9 @@ import youthoob.core.SignInException
 import youthoob.core.Transcript
 import youthoob.core.VideoSummary
 import youthoob.core.friendlyError
+import youthoob.core.isConnectionLoss
+import androidx.media3.common.PlaybackException
+import android.net.NetworkCapabilities
 import youthoob.shared.ChannelBook
 import youthoob.shared.WatchTracker
 import java.io.File
@@ -158,8 +161,8 @@ class AppState(private val app: YouthoobApp) {
     private val trails = Tab.entries.associateWith { mutableStateListOf(rootOf(it)) }
     private val trail get() = trails.getValue(tab)
     val page: Page get() = trail.last()
-    /** The first page of every tab. */
-    val roots: List<Page> get() = trails.values.map { it.first() }
+    /** What each tab shows first, and what is open in it now. Changing the tab leads to one of these. Pages that do something by themselves are left out. */
+    val kept: List<Page> get() = trails.values.flatMap { listOf(it.first(), it.last()) }.distinct().filter { it !is Page.Shorts && it !is Page.Website && it != Page.SignIn }
     val atStart get() = tab == Tab.HOME && trail.size == 1
 
     /** The subject chosen above Home. Null for all. */
@@ -447,7 +450,8 @@ class AppState(private val app: YouthoobApp) {
         player.onStarted = { log("Playing after ${(System.nanoTime() - askedAt) / 1_000_000} ms") }
         player.onFailed = { error ->
             log("Player failed: ${error.errorCodeName}")
-            (short ?: watch)?.let(::recover)
+            val lost = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED || error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+            (short ?: watch)?.let { recover(it, lost) }
         }
         player.onStruggling = ::playEasier
     }
@@ -554,42 +558,69 @@ class AppState(private val app: YouthoobApp) {
         scope.launch { loadAround(next) }
     }
 
-    private fun play(target: Watch, from: Long = 0, known: VideoDetails? = null) {
+    private fun isOnline(): Boolean {
+        val networks = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        return networks.getNetworkCapabilities(networks.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    }
+
+    private fun isOpen(target: Watch) = watch === target || short === target
+
+    /** With [goesOn], the video was playing before and lost its connection. */
+    private fun play(target: Watch, from: Long = 0, known: VideoDetails? = null, goesOn: Boolean = false) {
         playJob?.cancel()
         askedAt = System.nanoTime()
         target.error = null
         target.refused = false
         target.official = false
+        target.offline = goesOn
         playJob = scope.launch {
-            try {
+            if (goesOn) delay(1_000)
+            var tries = 0
+            while (true) try {
+                if (goesOn || tries > 0) while (!isOnline()) delay(500)
                 downloads.saved(target.id)?.let { saved ->
                     val stream = savedStream(saved)
                     target.details = stream.details
                     target.stream = stream
                     player.play(stream, target.video, from)
+                    target.offline = false
                     launch { follow(target) }
                     return@launch
                 }
-                val details = known ?: target.ahead?.await() ?: withContext(Dispatchers.IO) { sources.loader.load(target.id) }
+                val details = (if (tries == 0) known ?: target.ahead?.await() else null) ?: withContext(Dispatchers.IO) { sources.loader.load(target.id) }
                 target.details = details
                 val stream = withContext(Dispatchers.IO) { sources.resolver.begin(details, maxQuality) }
                 target.stream = stream
                 log("Sound: ${stream.details.language ?: "one language"}, ${stream.details.languages.size} to choose from${if (details.usedBackup) ", backup" else ""}${if (stream is PlayableStream.Hls) ", HLS" else ""}")
+                // Whoever paused the video while it waited does not want it to start.
+                val paused = goesOn && !player.engine.playWhenReady
                 player.play(stream, target.video, if (stream.details.isLive) androidx.media3.common.C.TIME_UNSET else from)
+                if (paused) player.engine.pause()
+                target.offline = false
                 if (stream.details.subtitles.isNotEmpty() && settings.current.subtitles) loadSubtitles(target)
                 launch { follow(target) }
                 val confirmed = withContext(Dispatchers.IO) { runCatching { sources.resolver.confirm(stream, maxQuality) }.getOrDefault(stream) }
                 if (confirmed !== stream) {
                     target.details = confirmed.details
                     target.stream = confirmed
+                    val resting = !player.engine.playWhenReady
                     player.play(confirmed, target.video, player.engine.currentPosition)
+                    if (resting) player.engine.pause()
                 }
+                return@launch
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 log("Video failed: $e")
+                if (isConnectionLoss(e) || !isOnline()) {
+                    target.offline = true
+                    delay(minOf(1_000L * ++tries, 8_000L))
+                    continue
+                }
+                target.offline = false
                 target.refused = e is RefusedException || isRefusal(e.message)
                 if (target.refused && sources.website.signedIn && !target.video.isShort) useOfficial(target) else target.error = friendlyError(e)
+                return@launch
             }
         }
     }
@@ -611,13 +642,15 @@ class AppState(private val app: YouthoobApp) {
     private var recovered: Watch? = null
 
     /** Links end after some hours, and connections break. New links go on from the same place, but only once in a row. */
-    private fun recover(target: Watch) {
+    private fun recover(target: Watch, lost: Boolean) {
+        target.ahead = null
+        // Without a connection it just waits, however long that takes.
+        if (lost && downloads.saved(target.id) == null) return play(target, player.engine.currentPosition, goesOn = true)
         if (recovered === target) {
-            target.error = "This video stopped. Check your internet connection."
+            target.error = "This video stopped. Try again."
             return
         }
         recovered = target
-        target.ahead = null
         play(target, player.engine.currentPosition)
     }
 
@@ -675,7 +708,7 @@ class AppState(private val app: YouthoobApp) {
     }
 
     private suspend fun loadAround(target: Watch) {
-        while (target.stream == null && target.error == null) delay(50)
+        while (target.stream == null && target.error == null && isOpen(target)) delay(50)
         val stream = target.stream ?: return
         if (target.page == null) scope.launch { loadPage(target, stream.details) }
         if (target.dislikes == null) scope.launch { loadDislikes(target) }
@@ -693,6 +726,8 @@ class AppState(private val app: YouthoobApp) {
     }
 
     private fun ended() {
+        // A Short starts over until the user moves on.
+        if (short != null) return if (sleep.endsHere()) Unit else player.replay()
         val now = watch ?: return
         if (sleep.endsHere() || !settings.current.autoplay || now.video.isShort) return
         next()
@@ -1066,7 +1101,7 @@ class AppState(private val app: YouthoobApp) {
         target.surrounded = visible
         if (target.dislikes == null) scope.launch { loadDislikes(target) }
         if (target.commentsState == Loading.NOT_YET || target.commentsState == Loading.FAILED) loadComments(target)
-        while (target.details == null && target.error == null) delay(30)
+        while (target.details == null && target.error == null && (!visible || isOpen(target))) delay(30)
         val details = target.details ?: return
         if (target.page == null && !target.pageAsked) {
             target.pageAsked = true
@@ -1166,36 +1201,50 @@ class AppState(private val app: YouthoobApp) {
 
     var draft by mutableStateOf<Draft?>(null)
 
-    fun write(watch: Watch, replyTo: Comment? = null, onPosted: (Comment) -> Unit = {}) {
+    private var sendingComment = false
+
+    fun write(watch: Watch, replyTo: Comment? = null) {
         if (!websiteSignedIn) return go(Page.Website())
-        draft = Draft(watch, replyTo, onPosted)
+        // If that one fails, its words come back, and need the place.
+        if (sendingComment) return say("Your last comment is still being posted")
+        draft = Draft(watch.id, replyTo)
     }
 
-    fun send(draft: Draft) {
-        if (draft.sending) return
-        draft.sending = true
+    /** What is being written here, to [replyTo] or to the video itself. */
+    fun draftFor(watch: Watch, replyTo: Comment? = null) = draft?.takeIf { it.videoId == watch.id && it.replyTo?.id == replyTo?.id }
+
+    /** Shows the comment in [list] at once, and posts it meanwhile. If YouTube refuses it, the words come back. */
+    fun send(draft: Draft, watch: Watch, list: MutableList<Comment>) {
+        val text = draft.text.trim()
+        if (sendingComment || text.isEmpty()) return
+        sendingComment = true
         draft.error = null
         draft.needsChannel = false
+        this.draft = null
+        // The ID of a reply begins with the ID of the comment it belongs to.
+        val parent = draft.replyTo?.id?.substringBefore('.')
+        fun mine(id: String, published: String) = Comment(id, owner?.handle ?: owner?.name ?: "You", text, avatarUrl = owner?.pictureUrl, published = published)
+        val waiting = mine(SENDING + System.nanoTime(), "Posting...")
+        list.add(0, waiting)
         scope.launch {
-            val text = draft.text.trim()
-            // The ID of a reply begins with the ID of the comment it belongs to.
-            val parent = draft.replyTo?.id?.substringBefore('.')
-            withContext(Dispatchers.IO) { runCatching { sources.onWebsite.post(draft.watch.id, text, parent) } }.onSuccess { id ->
-                val posted = Comment(id ?: "new ${System.nanoTime()}", owner?.handle ?: owner?.name ?: "You", text, avatarUrl = owner?.pictureUrl, published = "just now")
-                if (parent == null) {
-                    draft.watch.comments.add(0, posted)
-                    draft.watch.commentCount = draft.watch.commentCount?.plus(1)
-                }
-                draft.onPosted(posted)
-                if (this@AppState.draft === draft) this@AppState.draft = null
+            val result = withContext(Dispatchers.IO) { runCatching { sources.onWebsite.post(draft.videoId, text, parent) } }
+            sendingComment = false
+            val place = list.indexOfFirst { it.id == waiting.id }
+            result.onSuccess { id ->
+                val posted = mine(id ?: "new ${System.nanoTime()}", "just now")
+                // The list may have been loaded again meanwhile.
+                if (place >= 0) list[place] = posted else if (list.none { it.id == posted.id }) list.add(0, posted)
+                if (parent == null) watch.commentCount = watch.commentCount?.plus(1)
                 say(if (parent == null) "Comment posted" else "Reply posted")
             }.onFailure {
                 log("Comment failed: $it")
+                if (place >= 0) list.removeAt(place)
                 draft.error = friendlyError(it)
                 draft.needsChannel = it is ChannelNeededException
+                this@AppState.draft = draft
                 websiteSignedIn = sources.website.signedIn
+                say(if (parent == null) "The comment was not posted" else "The reply was not posted")
             }
-            draft.sending = false
         }
     }
 
@@ -1322,3 +1371,6 @@ class AppState(private val app: YouthoobApp) {
     /** The videos in a list, for playing it as a whole. */
     fun videosIn(entries: List<Entry>): List<VideoSummary> = entries.flatMap { if (it is Shelf) it.entries else listOf(it) }.filterIsInstance<VideoSummary>()
 }
+
+/** How the ID of a comment begins until YouTube has given it one. */
+const val SENDING = "sending "

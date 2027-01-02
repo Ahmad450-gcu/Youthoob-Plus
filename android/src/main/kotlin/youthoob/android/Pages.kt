@@ -103,6 +103,8 @@ class Watch(val video: VideoSummary, queue: List<VideoSummary> = emptyList()) {
     var goesOn = false
     var page by mutableStateOf<VideoPage?>(null)
     var error by mutableStateOf<String?>(null)
+    /** The connection is gone. The video goes on by itself when it is back. */
+    var offline by mutableStateOf(false)
     /** YouTube wants a sign-in from this connection. */
     var refused by mutableStateOf(false)
     /** True while YouTube's own player shows it. */
@@ -130,10 +132,12 @@ class Watch(val video: VideoSummary, queue: List<VideoSummary> = emptyList()) {
     val channelId get() = stream?.details?.channelId ?: video.channelId
 }
 
-/** A comment while it is written. */
-class Draft(val watch: Watch, val replyTo: Comment?, val onPosted: (Comment) -> Unit) {
-    var text by mutableStateOf("")
-    var sending by mutableStateOf(false)
+/** A comment while it is written. It stays when the user leaves the comments, so that no words are lost. */
+class Draft(val videoId: String, val replyTo: Comment?) {
+    // A reply to a reply goes in the same thread, so it names the person.
+    var text by mutableStateOf(if (replyTo != null && '.' in replyTo.id) "${replyTo.author} " else "")
+    /** The keyboard opens once, and not again each time the comments do. */
+    var greeted = false
     var error by mutableStateOf<String?>(null)
     var needsChannel by mutableStateOf(false)
 }

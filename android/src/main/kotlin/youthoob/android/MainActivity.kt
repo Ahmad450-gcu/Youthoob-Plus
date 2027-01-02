@@ -112,7 +112,6 @@ import youthoob.android.ui.ResultsScreen
 import youthoob.android.ui.SearchScreen
 import youthoob.android.ui.SettingsScreen
 import youthoob.android.ui.ShortsScreen
-import youthoob.android.ui.DraftDialog
 import youthoob.android.ui.SignInScreen
 import youthoob.android.ui.WebsiteScreen
 import youthoob.android.ui.SubscriptionsScreen
@@ -260,13 +259,12 @@ private fun App(state: AppState) {
             if (state.searching) SearchScreen(state)
             state.choosingDownload?.let { DownloadSheet(it, state) }
             state.saving?.let { SaveSheet(it, state) }
-            state.draft?.let { DraftDialog(it, state) }
         }
     }
 }
 
 /**
- * The page that is open. The first pages of the tabs stay alive behind it: building one anew takes so long on a slow
+ * The page that is open. The first and the open page of each tab stay alive behind it: building one anew takes so long on a slow
  * phone that changing the tab would stutter. They are not measured or drawn there, so waiting costs nothing.
  */
 @Composable
@@ -289,10 +287,10 @@ private fun Pages(state: AppState, modifier: Modifier) {
     }
     // A Short fills the page and has its own place for the buttons, so the two must change together.
     val page = if (now is Page.Shorts || shown is Page.Shorts) now else shown
-    val roots = state.roots
-    LaunchedEffect(page, roots) {
-        waiting.removeAll { it !in roots }
-        if (page in roots && page !is Page.Shorts && page !in waiting) waiting += page
+    val kept = state.kept
+    LaunchedEffect(page, kept) {
+        waiting.removeAll { it !in kept }
+        if (page in kept && page !in waiting) waiting += page
     }
     Layout({
         for (one in if (page in waiting) waiting else waiting + page) key(one) {

@@ -14,11 +14,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,7 +29,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
 import org.json.JSONTokener
 import youthoob.android.AppState
-import youthoob.android.Draft
 import youthoob.android.Watch
 import youthoob.core.web.WebsiteScript
 
@@ -126,23 +122,3 @@ fun OfficialPicture(watch: Watch, state: AppState, modifier: Modifier = Modifier
 private const val ONLY_PLAYER = """(function(){if(document.getElementById('youthoob'))return;var c=document.createElement('style');c.id='youthoob';
 c.textContent='html,body{overflow:hidden!important;background:#000!important}#player-container-id,#player,#movie_player{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;z-index:2147483000!important;transform:none!important}';
 document.head.appendChild(c);setTimeout(function(){window.dispatchEvent(new Event('resize'));var v=document.querySelector('video');if(v&&v.paused)v.play()},300)})()"""
-
-/** Where a comment or a reply is written. */
-@Composable
-fun DraftDialog(draft: Draft, state: AppState) {
-    AlertDialog(
-        { if (!draft.sending) state.draft = null },
-        confirmButton = { TextButton({ state.send(draft) }, enabled = draft.text.isNotBlank() && !draft.sending) { Text(if (draft.sending) "Posting..." else if (draft.replyTo == null) "Comment" else "Reply") } },
-        dismissButton = {
-            if (draft.needsChannel) TextButton(state::createChannel) { Text("Create a channel") }
-            TextButton({ state.draft = null }, enabled = !draft.sending) { Text("Cancel") }
-        },
-        title = { Text(draft.replyTo?.let { "Reply to ${it.author}" } ?: "Add a comment") },
-        text = {
-            Column {
-                OutlinedTextField(draft.text, { draft.text = it.take(10_000) }, Modifier.fillMaxWidth(), enabled = !draft.sending, minLines = 3, maxLines = 8)
-                draft.error?.let { Text(it, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.error) }
-            }
-        },
-    )
-}
