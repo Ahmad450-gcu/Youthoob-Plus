@@ -262,7 +262,7 @@ fun ShortsShelf(shorts: List<VideoSummary>, state: AppState, cardWidth: Dp = 200
         val fitting = (maxWidth / cardWidth).toInt().coerceIn(1, 8)
         Column(Modifier.padding(bottom = 54.dp)) {
             Row(Modifier.padding(start = 8.dp, bottom = 18.dp).height(28.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(ShortsMark, null, tint = MaterialTheme.colorScheme.primary)
+                Icon(ShortsMark, null, tint = LocalSkin.current?.takeIf { it.floats }?.accentOverVideo ?: MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(8.dp))
                 Text("Shorts", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 if (menu) Box {

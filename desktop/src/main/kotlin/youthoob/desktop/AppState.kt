@@ -1576,7 +1576,16 @@ class AppState(
     /** Changes the quality of the open video and remembers it for later videos. */
     fun changeQuality(watch: Screen.Watch, quality: Int) {
         settings.update { it.copy(quality = quality) }
-        val details = watch.stream?.details ?: return
+        select(watch, watch.stream?.details ?: return, quality)
+    }
+
+    /** Changes to another of the languages that the video has, for this video only. */
+    fun changeLanguage(watch: Screen.Watch, title: String) {
+        val stream = watch.stream ?: return
+        select(watch, stream.details.copy(spoken = title), settings.current.quality)
+    }
+
+    private fun select(watch: Screen.Watch, details: VideoDetails, quality: Int) {
         scope.launch {
             try {
                 watch.stream = withContext(Dispatchers.IO) { resolver.select(details, quality) }

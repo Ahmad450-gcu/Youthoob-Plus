@@ -58,6 +58,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -180,17 +181,19 @@ fun <T> Chips(options: List<T>, selected: T?, name: (T) -> String, start: Dp = 2
     val row = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val skin = LocalSkin.current
-    Box(Modifier.fillMaxWidth()) {
+    // In Glass they share one strip, which is only as long as they need.
+    val strip = skin?.floats == true
+    Box(if (strip) Modifier.padding(start = start, end = start, top = 8.dp, bottom = 12.dp).wrapContentWidth(Alignment.Start).skinPanel(20.dp).clip(CircleShape) else Modifier.fillMaxWidth()) {
         LazyRow(
-            Modifier.fillMaxWidth().then(if (skin == null) Modifier else Modifier.fadesAtEnds({ row.canScrollBackward }, { row.canScrollForward }, 80.dp)), row, contentPadding = PaddingValues(horizontal = start, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            (if (strip) Modifier else Modifier.fillMaxWidth()).then(if (skin == null) Modifier else Modifier.fadesAtEnds({ row.canScrollBackward }, { row.canScrollForward }, 80.dp)), row, contentPadding = if (strip) PaddingValues(4.dp) else PaddingValues(horizontal = start, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (strip) 2.dp else 8.dp),
         ) {
             items(options) { option ->
                 val on = option == selected
                 Text(
                     name(option),
-                    Modifier.chip(on, colors.surfaceVariant, colors.onBackground)
-                        .clickableRow { onPick(option) }.height(32.dp).padding(horizontal = 12.dp).wrapContentHeight(),
+                    Modifier.chip(on, colors.surfaceVariant, colors.onBackground, strip)
+                        .clickableRow { onPick(option) }.height(32.dp).padding(horizontal = if (strip) 14.dp else 12.dp).wrapContentHeight(),
                     color = chipText(on, colors.onBackground, colors.background),
                     style = MaterialTheme.typography.labelLarge,
                 )
@@ -199,7 +202,7 @@ fun <T> Chips(options: List<T>, selected: T?, name: (T) -> String, start: Dp = 2
         /** The arrow at an end that has more buttons, on a background that they fade into. */
         @Composable
         fun arrow(name: String, icon: ImageVector, end: Alignment, fade: List<Color>, by: Int) = Box(
-            Modifier.align(end).width(64.dp).height(56.dp).then(if (skin == null) Modifier.background(Brush.horizontalGradient(fade)) else Modifier), end,
+            Modifier.align(end).width(64.dp).height(if (strip) 40.dp else 56.dp).then(if (skin == null) Modifier.background(Brush.horizontalGradient(fade)) else Modifier), end,
         ) {
             IconButton({ scope.launch { row.animateScrollBy(by * row.layoutInfo.viewportSize.width * 0.6f) } }, Modifier.size(40.dp)) { Icon(icon, name) }
         }
@@ -426,8 +429,8 @@ fun SettingsScreen(state: AppState, updates: AppUpdates? = null) {
                 }
             }
 
-            SwitchRow("Ambient glow", "Lights up the page around a video in the video's colors. Only in the dark themes.", settings.glow) { on ->
-                store.update { it.copy(glow = on) }
+            SwitchRow("Ambient glow", "Lights up the page around a video in the video's colors. Only in the dark themes.", if (settings.layout == LayoutChoice.GLASS) settings.glassGlow else settings.glow) { on ->
+                store.update { if (it.layout == LayoutChoice.GLASS) it.copy(glassGlow = on) else it.copy(glow = on) }
             }
         }
 
@@ -436,7 +439,7 @@ fun SettingsScreen(state: AppState, updates: AppUpdates? = null) {
             val layout = settings.layout
             val shared = layout == LayoutChoice.YOUTUBE || layout == LayoutChoice.SIMPLE
             androidx.compose.runtime.key(layout) {
-                ColorChoice(if (shared) settings.accent.takeIf { it != Settings().accent } else settings.colors[layout], LocalSkin.current?.ownAccent ?: accentColor(Settings().accent), AccentColors) { rgb ->
+                ColorChoice(if (shared) settings.accent.takeIf { it != Settings().accent } else settings.colors[layout], LocalSkin.current?.ownAccent ?: accentColor(Settings().accent), AccentColors, plain = LocalSkin.current?.plain) { rgb ->
                     store.update {
                         if (shared) it.copy(accent = rgb ?: Settings().accent) else it.copy(colors = if (rgb == null) it.colors - layout else it.colors + (layout to rgb))
                     }

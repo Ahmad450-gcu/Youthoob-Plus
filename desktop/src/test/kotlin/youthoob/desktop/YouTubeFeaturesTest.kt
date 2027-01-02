@@ -17,6 +17,8 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -152,6 +154,18 @@ class YouTubeFeaturesTest {
     }
 
     @Test
+    fun `blue is a color of its own in Glass, apart from plain black`() = runComposeUiTest {
+        runOnUiThread { state.settings.update { it.copy(layout = LayoutChoice.GLASS) } }
+        setContent { AppTheme(state.settings.current) { SettingsScreen(state) } }
+        onNodeWithContentDescription("No color").performScrollTo().assertIsSelected()
+        onNodeWithContentDescription("Blue").assertIsNotSelected().performClick()
+        assertEquals(mapOf(LayoutChoice.GLASS to 0x3EA6FF), state.settings.current.colors)
+        onNodeWithContentDescription("Blue").assertIsSelected()
+        onNodeWithContentDescription("No color").performClick()
+        assertEquals(emptyMap(), state.settings.current.colors)
+    }
+
+    @Test
     fun `the menu of a video saves it and hides it`() = runComposeUiTest {
         val video = summary("a").copy(dismissKey = "KEY")
         val home = state.screen as Screen.FeedPage
@@ -178,9 +192,11 @@ class YouTubeFeaturesTest {
 
     @Test
     fun `a channel that is not recommended leaves Home and can come back`() = runComposeUiTest {
-        val video = summary("a").copy(channel = "Loud", channelId = "UC1", hideChannelKey = "CHANNEL")
+        // With its picture known, nobody asks for the channel of a video, so its name stays as it is here.
+        fun of(id: String, channel: String, channelId: String?) = summary(id).copy(channel = channel, channelId = channelId, channelAvatarUrl = "file:/no-picture")
+        val video = of("a", "Loud", "UC1").copy(hideChannelKey = "CHANNEL")
         val home = state.screen as Screen.FeedPage
-        home.videos += listOf(video, summary("b").copy(channel = "Quiet", channelId = "UC2"), summary("c").copy(channel = "Loud", channelId = null))
+        home.videos += listOf(video, of("b", "Quiet", "UC2"), of("c", "Loud", null))
         setContent { AppTheme(state.settings.current) { Box(Modifier.width(300.dp)) { VideoCard(video, state) } } }
         onNodeWithContentDescription("More actions").performClick()
         onNodeWithText("Don't recommend channel").performClick()

@@ -1,5 +1,6 @@
 package youthoob.desktop
 
+import youthoob.shared.glassCircle
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.layout.Box
@@ -55,7 +56,7 @@ fun NotificationBell(state: AppState) {
             }
         }) {
             BadgedBox({ if (uploads.unread > 0) Badge(containerColor = Color(0xFFFF0033), contentColor = Color.White) { Text(if (uploads.unread > 9) "9+" else "${uploads.unread}") } }) {
-                Icon(Icons.Outlined.Notifications, "Notifications")
+                Icon(Icons.Outlined.Notifications, "Notifications", Modifier.glassCircle())
             }
         }
         // Short enough to fit below the bell, which then stays in reach.

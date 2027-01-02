@@ -69,6 +69,8 @@ data class Settings(
     val sound: Sound = Sound(),
     /** Colors of the video around it. Only in dark themes. */
     val glow: Boolean = false,
+    /** The same in the Glass look, where it belongs to the glass. */
+    val glassGlow: Boolean = true,
     /** Plays a preview while the mouse rests on a video. */
     val hoverPreviews: Boolean = true,
     /** Shows a Windows message when a followed channel uploads. */
@@ -114,6 +116,7 @@ class SettingsStore(private val file: File) {
             setProperty("equalizer", current.sound.bands.joinToString(","))
             setProperty("skipSilence", current.sound.skipSilence.toString())
             setProperty("glow", current.glow.toString())
+            setProperty("glassGlow", current.glassGlow.toString())
             setProperty("showDislikes", current.showDislikes.toString())
             setProperty("notifyUploads", current.notifyUploads.toString())
             setProperty("keepRunning", current.keepRunning.toString())
@@ -157,6 +160,7 @@ class SettingsStore(private val file: File) {
                 skipSilence = flag("skipSilence", false),
             ),
             glow = flag("glow", default.glow),
+            glassGlow = flag("glassGlow", default.glassGlow),
             // Anything unreadable counts as off, because this one sends data too.
             showDislikes = values.getProperty("showDislikes")?.let { it == "true" } ?: default.showDislikes,
             notifyUploads = flag("notifyUploads", default.notifyUploads),

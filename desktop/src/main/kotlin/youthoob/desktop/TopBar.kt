@@ -8,6 +8,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.zIndex
 import youthoob.shared.Skin
+import youthoob.shared.glassCircle
 import youthoob.shared.skinPanel
 import youthoob.shared.LocalSkin
 import youthoob.shared.AppMark
@@ -105,7 +106,7 @@ import youthoob.shared.SearchIcon
 fun TopBar(state: AppState, onMenu: (() -> Unit)?, onTyping: (Boolean) -> Unit) {
     val skin = LocalSkin.current
     val place = if (skin?.floats != true) Modifier.topBarLook(skin).fillMaxWidth().height(56.dp).background(skin?.bar ?: MaterialTheme.colorScheme.background).padding(horizontal = 16.dp)
-    else Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp).fillMaxWidth().height(56.dp).skinPanel(28.dp).padding(horizontal = 12.dp)
+    else Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp).fillMaxWidth().height(48.dp).padding(horizontal = 12.dp)
     Row(
         place,
         verticalAlignment = Alignment.CenterVertically,
@@ -115,7 +116,7 @@ fun TopBar(state: AppState, onMenu: (() -> Unit)?, onTyping: (Boolean) -> Unit) 
         if (cinema && LocalWindowInfo.current.containerSize.width / LocalDensity.current.density >= 1180) PageNames(state)
         // A browser has a button for this. Its place stays free, so that the search box does not move.
         Box(Modifier.size(40.dp)) {
-            if (state.canGoBack) IconButton(state::back, Modifier.size(40.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            if (state.canGoBack) IconButton(state::back, Modifier.size(40.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", Modifier.glassCircle()) }
         }
         BoxWithConstraints(Modifier.weight(1f)) {
             // Puts the box where it is on youtube.com, which has more buttons on its right.
@@ -132,7 +133,7 @@ fun TopBar(state: AppState, onMenu: (() -> Unit)?, onTyping: (Boolean) -> Unit) 
                     if (!state.incognito) state.accountPicture?.let { AsyncImage(it, null, Modifier.size(32.dp).clip(CircleShape), contentScale = ContentScale.Crop, filterQuality = FilterQuality.Medium) }
                 }
             } else {
-                AccountMenu(state) { Icon(Icons.Default.MoreVert, "Settings and more") }
+                AccountMenu(state) { Icon(Icons.Default.MoreVert, "Settings and more", Modifier.glassCircle()) }
                 Row(
                     Modifier.height(36.dp).clip(CircleShape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
                         .clickable(onClick = state::openSignIn).padding(horizontal = 12.dp),
@@ -149,7 +150,7 @@ fun TopBar(state: AppState, onMenu: (() -> Unit)?, onTyping: (Boolean) -> Unit) 
 @Composable
 fun MenuAndLogo(state: AppState, onMenu: (() -> Unit)?) {
     if (onMenu != null) {
-        IconButton(onMenu, Modifier.size(40.dp)) { Icon(Icons.Default.Menu, "Menu") }
+        IconButton(onMenu, Modifier.size(40.dp)) { Icon(Icons.Default.Menu, "Menu", Modifier.glassCircle()) }
         Spacer(Modifier.width(8.dp))
     }
     Row(
@@ -235,6 +236,7 @@ private fun SearchBox(state: AppState, onTyping: (Boolean) -> Unit) {
     val shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp)
     val dark = colors.background.luminance() < 0.5f
     val skin = LocalSkin.current
+    val glass = skin?.floats == true
     val outline = skin?.edge ?: if (dark) Color(0xFF303030) else Color(0xFFCCCCCC)
     val wantsFocus = remember { FocusRequester() }
     LaunchedEffect(state.searchWanted) { if (state.searchWanted > 0) wantsFocus.requestFocus() }
@@ -279,10 +281,12 @@ private fun SearchBox(state: AppState, onTyping: (Boolean) -> Unit) {
     // While typing, the box grows to the left to make room for the sign.
     Row(Modifier.widthIn(max = SearchWidth).fillMaxWidth().onGloballyPositioned { state.searchArea = it.boundsInRoot() }) {
         if (!focused) Spacer(Modifier.width(32.dp))
+        // In Glass both halves lie on one pane.
+        Row(Modifier.weight(1f).then(if (glass) Modifier.skinPanel(20.dp).then(if (focused) Modifier.border(1.dp, skin!!.accent, CircleShape) else Modifier) else Modifier)) {
         Box(Modifier.weight(1f).onSizeChanged { width = it.width }) {
         Row(
-            Modifier.fillMaxWidth().height(40.dp).clip(shape).background(skin?.button ?: if (dark) Color(0xFF121212) else Color.White)
-                .border(1.dp, if (focused) Color(0xFF1C62B9) else outline, shape).padding(start = 16.dp),
+            Modifier.fillMaxWidth().height(40.dp).clip(shape).then(if (glass) Modifier else Modifier.background(skin?.button ?: if (dark) Color(0xFF121212) else Color.White)
+                .border(1.dp, if (focused) Color(0xFF1C62B9) else outline, shape)).padding(start = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (focused) Icon(SearchIcon, null, Modifier.padding(end = 14.dp).size(20.dp))
@@ -353,10 +357,11 @@ private fun SearchBox(state: AppState, onTyping: (Boolean) -> Unit) {
         }
         }
         Box(
-            Modifier.width(64.dp).height(40.dp).clip(RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp)).background(colors.onSurface.copy(alpha = 0.08f))
-                .border(1.dp, outline, RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp)).clickable { submit(text) },
+            Modifier.width(64.dp).height(40.dp).clip(RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp)).then(if (glass) Modifier else Modifier.background(colors.onSurface.copy(alpha = 0.08f))
+                .border(1.dp, outline, RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp))).clickable { submit(text) },
             Alignment.Center,
         ) { Icon(SearchIcon, "Search") }
+        }
     }
 }
 

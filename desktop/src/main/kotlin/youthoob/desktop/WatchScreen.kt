@@ -5,6 +5,7 @@ import youthoob.shared.SleepTimer
 import youthoob.shared.titleOf
 import youthoob.shared.fadesBelow
 import youthoob.shared.skinEdge
+import youthoob.shared.glassOverVideo
 import youthoob.shared.skinPanel
 import youthoob.shared.LocalSkin
 import androidx.compose.animation.AnimatedVisibility
@@ -30,6 +31,7 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.ContentCut
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.automirrored.outlined.ManageSearch
 import coil3.size.Precision
@@ -230,6 +232,7 @@ fun WatchScreen(watch: Screen.Watch, state: AppState, player: PlayerController, 
         val sideWidth = (maxWidth - taken).coerceIn(leastSideWidth, if (strip) 460.dp else 440.dp)
         val spare = if (!twoColumns || edgeToEdge) 0.dp else ((maxWidth - taken - sideWidth) / 2).coerceAtLeast(0.dp)
         val left = if (edgeToEdge) 0.dp else margin + spare
+        val pageHeight = maxHeight
         val windowHeight = with(density) { maxHeight.toPx() }
         // These change rarely. Reading the position or the time directly would redraw the whole page all the time.
         val atTop by remember { derivedStateOf { scroll.value == 0 } }
@@ -245,7 +248,9 @@ fun WatchScreen(watch: Screen.Watch, state: AppState, player: PlayerController, 
                 event.changes.forEach { it.consume() }
             },
         ) {
-            if (!edgeToEdge && state.settings.current.glow) Glow(watch, videoHeight + above * 6)
+            // The glass shows the colors of the video, unless the user switched that off.
+            val glass = LocalSkin.current?.floats == true
+            if (glass && !fullscreen && state.settings.current.glassGlow) Glow(watch, pageHeight, 0.42f) else if (!glass && !edgeToEdge && state.settings.current.glow) Glow(watch, videoHeight + above * 6)
             Column(Modifier.padding(start = left, top = above).width(videoColumn)) {
                 // The video lies over this place. See VideoArea.
                 Box(Modifier.width(videoColumn).height(videoHeight).background(Color.Black, RoundedCornerShape(if (edgeToEdge) 0.dp else 12.dp)), Alignment.Center) {
@@ -278,7 +283,7 @@ fun WatchScreen(watch: Screen.Watch, state: AppState, player: PlayerController, 
                         Column(Modifier.weight(1f).padding(horizontal = if (theater) 24.dp else 0.dp)) {
                             // In the other looks, what belongs together is on a pane.
                             val skin = LocalSkin.current != null
-                            if (skin) Column(Modifier.padding(top = 9.dp).fillMaxWidth().skinPanel().padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) {
+                            if (skin && !glass) Column(Modifier.padding(top = 9.dp).fillMaxWidth().skinPanel().padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) {
                                 Details(watch, state, player, width = videoColumn - 32.dp, described = !strip)
                             } else Details(watch, state, player, width = videoColumn, described = !strip)
                             if (panel) {
@@ -355,17 +360,17 @@ internal fun OfficialNotice(watch: Screen.Watch, state: AppState) {
 
 /** The soft light of the video's colors around the player. The tiny picture is stretched, which blurs it for free. */
 @Composable
-private fun Glow(watch: Screen.Watch, height: Dp) {
+private fun Glow(watch: Screen.Watch, height: Dp, strength: Float = 0.22f) {
     val background = MaterialTheme.colorScheme.background
     if (background.luminance() > 0.5f) return
     val picture = watch.summary?.thumbnailUrl ?: "https://i.ytimg.com/vi/${watch.videoId}/mqdefault.jpg"
     val skin = LocalSkin.current != null
-    Box(Modifier.fillMaxWidth().height(height).then(if (skin) Modifier.fadesBelow(0.6f) else Modifier)) {
+    Box(Modifier.fillMaxWidth().height(height).then(if (LocalSkin.current?.floats == true) Modifier.fadesBelow(0.6f, top = 0.14f) else if (skin) Modifier.fadesBelow(0.6f) else Modifier)) {
         AsyncImage(
             ImageRequest.Builder(LocalPlatformContext.current).data(picture).size(12, 7).precision(Precision.EXACT)
                 // Otherwise the large picture of the lists would be used again.
                 .memoryCacheKey("glow-${watch.videoId}").build(), null, Modifier.fillMaxSize(),
-            contentScale = ContentScale.FillBounds, alpha = 0.22f, filterQuality = FilterQuality.High,
+            contentScale = ContentScale.FillBounds, alpha = strength, filterQuality = FilterQuality.High,
         )
         if (!skin) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to background)))
     }
@@ -404,7 +409,7 @@ private fun LoadCommentsWhenNear(watch: Screen.Watch, state: AppState, windowHei
 /** Beside the video: the live chat, the queue, and YouTube's suggestions. */
 @Composable
 private fun SideList(watch: Screen.Watch, state: AppState, player: PlayerController, modifier: Modifier, videoHeight: Dp, thumbnail: Dp? = null) {
-    val skin = LocalSkin.current != null
+    val skin = LocalSkin.current?.floats == false
     Column(if (skin) modifier.padding(top = 6.dp) else modifier, Arrangement.spacedBy(if (skin) 20.dp else 8.dp)) {
         if (watch.stream?.details?.isLive == true) LiveChatPanel(watch, state, Modifier.fillMaxWidth().height(videoHeight).padding(bottom = 8.dp))
         watch.transcript?.let { key(it) { TranscriptPanel(it, watch, state, player, Modifier.fillMaxWidth().height(videoHeight).padding(bottom = 8.dp)) } }
@@ -685,11 +690,11 @@ private fun OverVideoControls(watch: Screen.Watch, state: AppState, player: Play
     Row(Modifier.fillMaxWidth().hovers(pointer).padding(top = 2.dp, bottom = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         ControlButton(
             if (ended) Icons.Default.Replay else if (paused) Icons.Default.PlayArrow else Icons.Default.Pause,
-            if (ended) "Play again" else if (paused) "Play" else "Pause", Modifier.background(Dark, CircleShape), onClick = player::togglePause,
+            if (ended) "Play again" else if (paused) "Play" else "Pause", Modifier.background(Dark, CircleShape).glassOverVideo(), onClick = player::togglePause,
         )
-        if (next != null) ControlButton(Icons.Default.SkipNext, "Next", Modifier.background(Dark, CircleShape)) { state.playNext(watch) }
+        if (next != null) ControlButton(Icons.Default.SkipNext, "Next", Modifier.background(Dark, CircleShape).glassOverVideo()) { state.playNext(watch) }
         VolumeControl(state, player)
-        Row(Modifier.height(40.dp).clip(CircleShape).background(Dark).padding(horizontal = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        Row(Modifier.height(40.dp).clip(CircleShape).background(Dark).glassOverVideo().padding(horizontal = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             if (isLive) Box(Modifier.size(8.dp).background(Color(0xFFFF0033), CircleShape))
             val time by remember { derivedStateOf { "${formatDuration(now.value.position.toLong())} / ${formatDuration(now.value.duration.toLong())}" } }
             Text(
@@ -701,7 +706,7 @@ private fun OverVideoControls(watch: Screen.Watch, state: AppState, player: Play
         Box(Modifier.weight(1f)) {
             chapter?.let { Text(it, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
-        Row(Modifier.height(40.dp).clip(CircleShape).background(Dark).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.height(40.dp).clip(CircleShape).background(Dark).glassOverVideo().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Switch(
                 state.settings.current.autoplay, { on -> state.settings.update { it.copy(autoplay = on) } },
                 Modifier.scale(0.6f).semantics { contentDescription = "Autoplay" },
@@ -751,7 +756,7 @@ private fun VolumeControl(state: AppState, player: PlayerController) {
     val hovered by pointer.collectIsHoveredAsState()
     var volume by remember { mutableStateOf<Float?>(null) }
     Row(
-        Modifier.height(40.dp).clip(CircleShape).background(Dark).hovers(pointer).animateContentSize(tween(120))
+        Modifier.height(40.dp).clip(CircleShape).background(Dark).glassOverVideo().hovers(pointer).animateContentSize(tween(120))
             .onPointerEvent(PointerEventType.Scroll) { event ->
                 event.changes.forEach { it.consume() }
                 player.changeVolume((-5 * event.changes.first().scrollDelta.y).toInt())
@@ -776,7 +781,7 @@ private fun VolumeControl(state: AppState, player: PlayerController) {
     }
 }
 
-enum class PlayerSetting { ALL, SUBTITLES, SPEED, SLEEP, QUALITY, SOUND }
+enum class PlayerSetting { ALL, SUBTITLES, SPEED, SLEEP, QUALITY, SOUND, LANGUAGE }
 
 /** The gear, where people who know YouTube look for speed, quality, and subtitles. */
 @Composable
@@ -825,6 +830,7 @@ private fun PlayerSettingsList(part: PlayerSetting, onPart: (PlayerSetting?) -> 
         PlayerSetting.ALL -> {
             if (tracks.isNotEmpty()) row("Subtitles/CC", watch.subtitles?.name ?: "Off", Icons.Outlined.ClosedCaption, PlayerSetting.SUBTITLES)
             if (!live) row("Playback speed", if (speed == 1.0) "Normal" else speedLabel(speed), Icons.Outlined.Speed, PlayerSetting.SPEED)
+            if (stream.details.languages.isNotEmpty()) row("Audio track", stream.details.language.orEmpty(), Icons.Outlined.Language, PlayerSetting.LANGUAGE)
             row("Audio tools", if (state.settings.current.sound.isPlain) "Off" else "On", Icons.Outlined.GraphicEq, PlayerSetting.SOUND)
             row("Sleep timer", state.sleep.state(), Icons.Outlined.Bedtime, PlayerSetting.SLEEP)
             row("Quality", if (stream.quality == 0) "Audio" else qualityLabel(stream.quality), Icons.Outlined.Tune, PlayerSetting.QUALITY)
@@ -841,6 +847,7 @@ private fun PlayerSettingsList(part: PlayerSetting, onPart: (PlayerSetting?) -> 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             SoundTools(state.settings, live, player.playback.saved)
         }
+        PlayerSetting.LANGUAGE -> choices("Audio track", stream.details.languages.mapNotNull { it.title }, stream.details.language, { it.orEmpty() }) { state.changeLanguage(watch, it!!) }
         PlayerSetting.SUBTITLES -> choices<Subtitles?>(
             "Subtitles/CC", listOf(null) + tracks, watch.subtitles, { track -> track?.let { it.name + if (it.automatic) " (automatic)" else "" } ?: "Off" },
         ) { state.pickSubtitles(watch, it) }

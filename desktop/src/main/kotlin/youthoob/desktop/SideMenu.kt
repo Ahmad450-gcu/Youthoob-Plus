@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import youthoob.shared.Skin
 import androidx.compose.foundation.shape.RoundedCornerShape
+import youthoob.shared.hereBackground
 import youthoob.shared.skinPanel
 import youthoob.shared.floatingPane
 import youthoob.shared.PageBehind
@@ -276,7 +277,7 @@ private fun ChannelEntry(channel: ChannelSummary, selected: Boolean, onClick: ()
 @Composable
 private fun WideEntry(title: String, selected: Boolean, onClick: () -> Unit, icon: @Composable () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(40.dp).clip(CircleShape).background(selectedColor(selected))
+        Modifier.fillMaxWidth().height(40.dp).clip(CircleShape).then(if (selected) Modifier.hereBackground(selectedColor(true)) else Modifier)
             .clickableRow(onClick = onClick).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -292,7 +293,7 @@ private fun WideEntry(title: String, selected: Boolean, onClick: () -> Unit, ico
 
 @Composable
 private fun NarrowEntry(title: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
-    Box(Modifier.size(48.dp, 40.dp).clip(CircleShape).background(selectedColor(selected)).clickableRow(onClick = onClick), Alignment.Center) {
+    Box(Modifier.size(48.dp, 40.dp).clip(CircleShape).then(if (selected) Modifier.hereBackground(selectedColor(true)) else Modifier).clickableRow(onClick = onClick), Alignment.Center) {
         Icon(icon, title, tint = pageColor(selected))
     }
 }

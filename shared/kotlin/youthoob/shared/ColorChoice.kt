@@ -32,6 +32,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -76,16 +77,17 @@ internal fun shadeIn(color: Hsv) = if (color.value > 0.99f) ((color.saturation -
 private fun Color.rgb() = toArgb() and 0xFFFFFF
 
 /**
- * Ready colors, and two bars to mix any other one. [chosen] is null for the color that the look brings, which is [own].
+ * Ready colors, and two bars to mix any other one. [chosen] is null for the color that the look brings, which is [own]. A look without color has a [plain] circle for that.
  * A color is only handed on when the finger or the mouse lets go, because the whole app is painted anew with it.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ColorChoice(chosen: Int?, own: Color, ready: List<Pair<String, Int>>, modifier: Modifier = Modifier, onChoose: (Int?) -> Unit) = Column(modifier, Arrangement.spacedBy(14.dp)) {
+fun ColorChoice(chosen: Int?, own: Color, ready: List<Pair<String, Int>>, modifier: Modifier = Modifier, plain: Color? = null, onChoose: (Int?) -> Unit) = Column(modifier, Arrangement.spacedBy(14.dp)) {
     val mixed = chosen != null && ready.none { it.second == chosen }
     var mixing by remember { mutableStateOf(mixed) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Swatch("The color of this look", chosen == null || chosen == own.rgb(), Brush.linearGradient(listOf(own, own))) { onChoose(null) }
+        val first = plain ?: own
+        Swatch(if (plain != null) "No color" else "The color of this look", chosen == null || chosen == own.rgb(), SolidColor(first), plain != null) { onChoose(null) }
         for ((name, rgb) in ready) if (rgb != own.rgb()) Color(0xFF000000 or rgb.toLong()).let { color -> Swatch(name, chosen == rgb, Brush.linearGradient(listOf(color, color))) { onChoose(rgb) } }
         Swatch("Mix your own color", mixed, Brush.sweepGradient(Rainbow)) { mixing = !mixing }
     }
@@ -102,14 +104,14 @@ fun ColorChoice(chosen: Int?, own: Color, ready: List<Pair<String, Int>>, modifi
 private val Rainbow = List(13) { Color.hsv(it * 30f % 360, 1f, 1f) }
 
 @Composable
-private fun Swatch(name: String, chosen: Boolean, brush: Brush, onClick: () -> Unit) {
+private fun Swatch(name: String, chosen: Boolean, brush: Brush, plain: Boolean = false, onClick: () -> Unit) {
     val ring = MaterialTheme.colorScheme.onBackground
     // The ring stands apart from the color, so that it shows around every color.
     Box(
         Modifier.size(40.dp).clip(CircleShape).then(if (chosen) Modifier.border(2.dp, ring, CircleShape) else Modifier)
             .clickable(onClick = onClick).semantics { contentDescription = name; selected = chosen },
         Alignment.Center,
-    ) { Box(Modifier.size(if (chosen) 30.dp else 36.dp).clip(CircleShape).background(brush).border(1.dp, ring.copy(alpha = 0.2f), CircleShape)) }
+    ) { Box(Modifier.size(if (chosen) 30.dp else 36.dp).clip(CircleShape).background(brush).border(1.dp, ring.copy(alpha = if (plain) 0.6f else 0.2f), CircleShape)) }
 }
 
 @Composable

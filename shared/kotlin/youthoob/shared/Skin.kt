@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TileMode
@@ -105,8 +106,11 @@ class Skin(val kind: Kind, val shade: Shade, accent: Color?, val blurs: Boolean 
         Kind.CINEMA -> cinema
     }
 
+    /** The circle for "no color" in Settings. Glass is then plain, so the circle has the color of its page. */
+    val plain: Color? = if (!glass) null else if (onLight) Color.White else Color.Black
+
     /** What the look uses when no color is picked. */
-    val ownAccent = pick(Color(0xFF3EA6FF), Color(0xFF3FE0B8), Color(0xFF1F5F8B), RED)
+    val ownAccent = pick(if (onLight) Color(0xFF101828) else Color.White, Color(0xFF3FE0B8), Color(0xFF1F5F8B), RED)
     val accent = (accent ?: ownAccent).legible(onLight)
 
     private val picked = accent != null
@@ -114,6 +118,9 @@ class Skin(val kind: Kind, val shade: Shade, accent: Color?, val blurs: Boolean 
     /** The hue that the other colors of Glass and Aurora are gathered around, and how much color a picked one leaves them. */
     private val center = pick(222f, ownAccent.hsv().hue, 0f, 0f)
     private val depth = if (picked) minOf(1f, this.accent.hsv().saturation * 2) else 1f
+
+    /** The grey of dark glass, with a breath of the picked color. */
+    private fun grey(argb: Long) = Color(argb).let { if (picked) lerp(it, accent, 0.12f).copy(alpha = it.alpha) else it }
 
     private fun Color.tinted(): Color {
         if (!picked || kind == Kind.PAPER || kind == Kind.CINEMA) return this
@@ -123,30 +130,40 @@ class Skin(val kind: Kind, val shade: Shade, accent: Color?, val blurs: Boolean 
         return Color.hsv((this@Skin.accent.hsv().hue + apart * 0.3f + 360) % 360, from.saturation * depth, from.value, alpha)
     }
 
-    /** For the progress of a video. The deep colors that suit white paper would be lost on a dark picture. */
-    val accentOverVideo = if (kind == Kind.PAPER) lerp(this.accent, Color.White, 0.4f) else this.accent
+    /** For the progress of a video. White would be lost there too, so Glass without a color has the red of YouTube. The deep colors that suit white paper would be lost on a dark picture. */
+    val accentOverVideo = if (kind == Kind.PAPER) lerp(this.accent, Color.White, 0.4f) else if (glass && !picked) RED else this.accent
     val onAccent = if (this.accent.luminance() > 0.3f) Color(0xFF04211B) else Color.White
 
     /** Solid, and close to what is behind the page, for whatever cannot be see-through. */
-    val base = pick(when (shade) { Shade.LIGHT -> Color(0xFFE9EEF8); Shade.DARK -> Color(0xFF10192B); Shade.BLACK -> Color.Black }, Color(0xFF050B14), Color(0xFFEEEFEC), Color.Black).tinted()
+    val base = pick(when (shade) { Shade.LIGHT -> Color(0xFFE9EEF8); Shade.DARK, Shade.BLACK -> Color.Black }, Color(0xFF050B14), Color(0xFFEEEFEC), Color.Black).tinted()
     val ink = pick(if (onLight) Color(0xFF101828) else Color.White, Color(0xFFEEFCFF), Color(0xFF23282F), Color.White)
-    val muted = pick(if (onLight) Color(0xFF475069) else Color(0xFFD5DBE8), Color(0xFFA9C3CF), Color(0xFF59616B), Color(0xFFB3B3B3)).tinted()
+    val muted = pick(if (onLight) Color(0xFF475069) else Color(0xFFB4B6BD), Color(0xFFA9C3CF), Color(0xFF59616B), Color(0xFFB3B3B3)).tinted()
 
     /** Menus and dialogs have windows of their own, where nothing can be blurred. Text on the page would shine through. */
-    val menu = pick(when (shade) { Shade.LIGHT -> Color(0xFFF7F9FD); Shade.DARK -> Color(0xFF27334C); Shade.BLACK -> Color(0xFF10141D) }, Color(0xFF0C1D2B), Color.White, Color(0xFF1C1C1C)).tinted()
-    val panel = pick(Color.White.copy(alpha = if (onLight) 0.5f else if (shade == Shade.DARK) 0.11f else 0.08f), Color(0xDB091622), Color.White, Color(0xFF161616)).tinted()
-    val button = pick(if (onLight) Color.White.copy(alpha = 0.65f) else Color.White.copy(alpha = if (shade == Shade.DARK) 0.15f else 0.12f), Color(0xFF10273A), Color(0xFFF3F4F1), Color(0xFF262626)).tinted()
+    val menu = pick(when (shade) { Shade.LIGHT -> Color(0xFFF7F9FD); Shade.DARK -> grey(0xFF1E1E21); Shade.BLACK -> grey(0xFF141416) }, Color(0xFF0C1D2B), Color.White, Color(0xFF1C1C1C)).tinted()
+    val panel = pick(Color.White.copy(alpha = if (onLight) 0.5f else 0.07f), Color(0xDB091622), Color.White, Color(0xFF161616)).tinted()
+    val button = pick(if (onLight) Color.White.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.12f), Color(0xFF10273A), Color(0xFFF3F4F1), Color(0xFF262626)).tinted()
     val edge = pick(if (onLight) Color(0x26101828) else Color.White.copy(alpha = 0.2f), Color(0x4D82C8DC), Color(0xFFD9DBD6), Color(0xFF2C2C2C)).tinted()
     /** The upper edge of a pane, which catches the light in Glass. */
     val shine = pick(Color.White.copy(alpha = if (onLight) 0.95f else 0.42f), this.accent.copy(alpha = 0.42f), Color.Transparent, Color.Transparent)
     internal val rim = pick(edge, this.accent.copy(alpha = 0.36f), Color.Transparent, Color.Transparent)
 
     /** What the floating panels add to the blurred page, or have instead of it. Enough of it to read what is on them. */
-    val floating = base.copy(alpha = if (blurs) 0.55f else 0.97f)
+    val floating = (if (glass && !onLight) grey(0xFF000000) else base).copy(alpha = if (blurs) 0.55f else 0.97f)
 
     /** The one choice that is on, and the most important button. */
     val strong = pick(if (picked) this.accent else ink, this.accent, this.accent, if (picked) this.accent else Color.White)
     val onStrong = pick(if (picked) onAccent else base, onAccent, onAccent, if (picked) onAccent else Color.Black)
+
+    /** The light on whichever button of a glass bar is on, and null where a plain color is behind it. */
+    val hereLight: Brush? = if (!glass || onLight) null else (if (picked) lerp(this.accent, Color.White, 0.45f) else Color.White).let {
+        Brush.radialGradient(listOf(it.copy(alpha = 0.42f), it.copy(alpha = 0.16f)))
+    }
+
+    /** Light that falls across a pane of glass from one corner to the other. */
+    internal fun sheen(size: Rect): Brush? = if (!glass || onLight) null else Brush.linearGradient(
+        0f to Color.White.copy(alpha = 0.1f), 0.45f to Color.Transparent, 1f to Color.White.copy(alpha = 0.06f), start = size.topLeft, end = size.bottomRight,
+    )
 
     /** Behind the page that is open, in a list of pages, and the color of its name. */
     val here = pick(button, Color.Transparent, this.accent.copy(alpha = 0.13f), Color.Transparent)
@@ -155,17 +172,17 @@ class Skin(val kind: Kind, val shade: Shade, accent: Color?, val blurs: Boolean 
     val menuEdge = BorderStroke(1.dp, edge)
 
     /** The settings that open over a video, which are dark in every look. */
-    val overVideo = pick(Color(0xF21B2438), Color(0xF20C1D2B), Color(0xF223282F), Color(0xF2161616)).tinted()
+    val overVideo = pick(grey(0xF21A1A1D), Color(0xF20C1D2B), Color(0xF223282F), Color(0xF2161616)).tinted()
 
     /** Whether the bars float over the page. Otherwise they lie at its edges, on [bar]. */
     val floats = glass
     val bar = pick(base, Color(0xFF07141F), Color.White, Color.Black).tinted()
 
     /** Whether each video lies on a pane of its own. */
-    val cards = kind != Kind.CINEMA
+    val cards = kind == Kind.AURORA || kind == Kind.PAPER
 
     /** How much of its picture shines through the pane of a video. */
-    val shinesThrough = pick(if (onLight) 0.18f else 0.4f, 0f, 0f, 0f)
+    val shinesThrough = 0f
 
     val buttonShape: Shape = if (kind == Kind.CINEMA) RoundedCornerShape(6.dp) else CircleShape
 
@@ -180,10 +197,11 @@ class Skin(val kind: Kind, val shade: Shade, accent: Color?, val blurs: Boolean 
     /** How far the lights have drifted, from 0 to 1 and on. */
     internal var drift by mutableFloatStateOf(0f)
 
-    private val lights = if (!glass) emptyList() else run {
+    // On dark glass there are none until a color is picked: everything is plain black then.
+    private val lights = if (!glass || !picked && !onLight) emptyList() else run {
         // One warm light among the blue ones, until a color is picked.
         val warm = if (!picked) Color(0xFFB0502F) else lerp(this.accent, base, 0.35f)
-        val strength = when (shade) { Shade.LIGHT -> 0.34f; Shade.DARK -> 0.56f; Shade.BLACK -> 0.26f }
+        val strength = when (shade) { Shade.LIGHT -> 0.34f; Shade.DARK -> 0.5f; Shade.BLACK -> 0.26f }
         listOf(
             Light(warm, 0.02f, 0f, 0.62f, strength), Light(Color(0xFF3556B8).tinted(), 1f, 0.3f, 0.68f, strength), Light(Color(0xFF1F6F8F).tinted(), 0.35f, 1.05f, 0.66f, strength),
         )
@@ -301,15 +319,30 @@ fun Modifier.skinPanel(corner: Dp = 20.dp, otherwise: Modifier = Modifier): Modi
     return drawPane(skin, skin.corner(corner))
 }
 
+/** A round pane of glass behind a sign, [beyond] which it reaches. It changes no places. The other looks have none. */
+@Composable
+fun Modifier.glassCircle(beyond: Dp = 8.dp): Modifier = LocalSkin.current?.takeIf { it.floats }?.let { drawPane(it, 50.dp, beyond, bare = false) } ?: this
+
+/** The background of the button that is on, in a bar, and [usual] where a look has no light for it. */
+@Composable
+fun Modifier.hereBackground(usual: Color, shape: Shape = RectangleShape): Modifier = LocalSkin.current?.hereLight?.let { background(it, shape) } ?: background(usual, shape)
+
+/** Makes the dark [shape] behind buttons over a video look like glass. It stays dark enough for a white picture. */
+@Composable
+fun Modifier.glassOverVideo(shape: Shape = CircleShape): Modifier = if (LocalSkin.current?.floats != true) this else
+    background(Brush.linearGradient(0f to Color.White.copy(alpha = 0.2f), 0.5f to Color.White.copy(alpha = 0.05f), 1f to Color.White.copy(alpha = 0.12f)), shape)
+        .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.15f))), shape)
+
 /** The edge of a menu, dialog or button in the other looks. */
 @Composable
 fun Modifier.skinEdge(shape: Shape): Modifier = LocalSkin.current?.takeIf { it.kind != Skin.Kind.CINEMA }?.let { border(it.menuEdge, shape) } ?: this
 
-/** One of a few choices next to each other, above a list or in the settings. */
+/** One of a few choices next to each other, above a list or in the settings. [inStrip], they share one pane. */
 @Composable
-fun Modifier.chip(chosen: Boolean, usual: Color, usualChosen: Color): Modifier {
+fun Modifier.chip(chosen: Boolean, usual: Color, usualChosen: Color, inStrip: Boolean = false): Modifier {
     val skin = LocalSkin.current
     val shape = skin?.buttonShape ?: RoundedCornerShape(8.dp)
+    if (inStrip && !chosen) return clip(shape)
     return clip(shape).background(if (chosen) skin?.strong ?: usualChosen else usual).skinEdge(shape)
 }
 
@@ -319,9 +352,10 @@ fun chipText(chosen: Boolean, usual: Color, usualChosen: Color) = if (chosen) Lo
 
 /**
  * Draws the pane [beyond] the edges of this, so that nothing on it changes its place. [picture] shines through it when there is
- * one, which has to be tiny, and [lit] goes from 0 to 1 while the mouse is on it.
+ * one, which has to be tiny, and [lit] goes from 0 to 1 while the mouse is on it. Something [bare] has no pane until then, like the
+ * videos in Cinema and Glass.
  */
-fun Modifier.drawPane(skin: Skin, corner: Dp, beyond: Dp = 0.dp, picture: () -> ImageBitmap? = { null }, lit: () -> Float = { 0f }) = drawWithCache {
+fun Modifier.drawPane(skin: Skin, corner: Dp, beyond: Dp = 0.dp, picture: () -> ImageBitmap? = { null }, bare: Boolean = !skin.cards && beyond > 0.dp, lit: () -> Float = { 0f }) = drawWithCache {
     val out = beyond.toPx()
     val line = 1.dp.toPx()
     val whole = Rect(-out, -out, size.width + out, size.height + out)
@@ -329,8 +363,7 @@ fun Modifier.drawPane(skin: Skin, corner: Dp, beyond: Dp = 0.dp, picture: () -> 
     val path = Path().apply { addRoundRect(RoundRect(whole, radius)) }
     val shine = Brush.verticalGradient(0f to skin.shine, 0.35f to skin.rim, 1f to skin.rim, startY = whole.top, endY = whole.bottom)
     val inner = Size(whole.width - line, whole.height - line)
-    // A video in Cinema has no pane. It only lights up.
-    val bare = !skin.cards && beyond > 0.dp
+    val sheen = skin.sheen(whole)
     onDrawBehind {
         val light = lit()
         if (bare) {
@@ -343,6 +376,7 @@ fun Modifier.drawPane(skin: Skin, corner: Dp, beyond: Dp = 0.dp, picture: () -> 
             translate(whole.left, whole.top) { drawImage(image, dstSize = IntSize(whole.width.toInt() + 1, whole.height.toInt() + 1), alpha = PICTURE + 0.16f * light, filterQuality = FilterQuality.Medium) }
         }
         drawPath(path, skin.panel)
+        if (sheen != null) drawPath(path, sheen)
         if (light > 0) drawPath(path, if (skin.kind == Skin.Kind.GLASS) skin.panel else skin.accent.copy(alpha = 0.09f), alpha = light)
         if (skin.rim != Color.Transparent) drawRoundRect(shine, whole.topLeft + Offset(line / 2, line / 2), inner, radius, style = Stroke(line))
     }
@@ -393,6 +427,7 @@ fun Modifier.floatingPane(skin: Skin, behind: PageBehind?, shape: Shape): Modifi
     return onGloballyPositioned { place = it.positionInRoot() }.drawWithCache {
         val path = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
         val radius = 22.dp.toPx()
+        val sheen = skin.sheen(Rect(Offset.Zero, size))
         onDrawBehind {
             if (behind != null) {
                 blurred.renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
@@ -403,6 +438,7 @@ fun Modifier.floatingPane(skin: Skin, behind: PageBehind?, shape: Shape): Modifi
                 drawPath(path, skin.floating)
             } else drawPath(path, if (skin.floats) skin.floating else skin.menu)
             if (skin.floats) drawPath(path, skin.panel)
+            sheen?.let { drawPath(path, it) }
             drawPath(path, if (skin.floats) Brush.verticalGradient(0f to skin.shine, 0.35f to skin.edge, 1f to skin.edge) else SolidColor(skin.edge), style = Stroke(1.dp.toPx()))
         }
     }
@@ -416,8 +452,8 @@ fun Modifier.fadesAtEnds(start: () -> Boolean, end: () -> Boolean, width: Dp) = 
     if (end()) drawRect(Brush.horizontalGradient(1 - part to Color.Black, 1 - part * 0.6f to Color.Transparent, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
 }
 
-/** Lets the lower part disappear from [from] on, for the same reason. */
-fun Modifier.fadesBelow(from: Float) = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+/** Lets the lower part disappear from [from] on, for the same reason, and with [top] also the beginning. */
+fun Modifier.fadesBelow(from: Float, top: Float = 0f) = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
     drawContent()
-    drawRect(Brush.verticalGradient(from to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+    drawRect(if (top == 0f) Brush.verticalGradient(from to Color.Black, 1f to Color.Transparent) else Brush.verticalGradient(0f to Color.Transparent, top to Color.Black, from to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
 }
