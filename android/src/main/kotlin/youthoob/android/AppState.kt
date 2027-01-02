@@ -442,9 +442,28 @@ class AppState(private val app: YouthoobApp) {
             log("Player failed: ${error.errorCodeName}")
             (short ?: watch)?.let(::recover)
         }
+        player.onStruggling = ::playEasier
     }
 
-    private val maxQuality get() = settings.current.quality.takeIf { it > 0 } ?: app.resources.displayMetrics.run { minOf(widthPixels, heightPixels) }.coerceIn(480, 1080)
+    private val maxQuality get() = settings.current.quality.takeIf { it > 0 }
+        ?: minOf(app.resources.displayMetrics.run { minOf(widthPixels, heightPixels) }.coerceIn(480, 1080), player.keeper.best)
+
+    /** Goes on in a lower quality, unless the user has picked one. */
+    private fun playEasier(reason: String) {
+        val target = short ?: watch ?: return
+        val stream = target.stream ?: return
+        log("Playing ${stream.quality}p${stream.fps} badly: $reason")
+        if (settings.current.quality > 0 || stream !is PlayableStream.Direct || downloads.saved(target.id) != null) return
+        val lower = player.keeper.lower(stream.quality, stream.details.video.map { it.quality }) ?: return
+        scope.launch {
+            withContext(Dispatchers.IO) { runCatching { sources.resolver.select(stream.details, lower) } }.onSuccess {
+                if ((short ?: watch) !== target || target.stream !== stream) return@onSuccess
+                target.stream = it
+                player.play(it, target.video, player.engine.currentPosition)
+                say("${it.quality}p for now, so that it plays smoothly")
+            }.onFailure { log("No easier quality: $it") }
+        }
+    }
 
     fun openVideo(video: VideoSummary, queue: List<VideoSummary> = emptyList()) {
         if (video.isShort && queue.isEmpty()) return openShort(video)

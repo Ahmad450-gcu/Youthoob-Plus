@@ -9,7 +9,7 @@ import youthoob.core.VideoTrack
 
 /** Leaves out the kinds of video that the phone could only show with its processor, which is slow and drains the battery. */
 object PhoneTracks {
-    private val fast = HashMap<Pair<String, Int>, Boolean>()
+    private val fast = HashMap<Triple<String, Int, Int>, Boolean>()
 
     fun playable(details: VideoDetails): VideoDetails {
         val good = details.video.filter { isFast(it) }
@@ -19,12 +19,12 @@ object PhoneTracks {
 
     @OptIn(UnstableApi::class)
     @Synchronized
-    private fun isFast(track: VideoTrack) = fast.getOrPut(track.codec.substringBefore('.') to track.quality) {
+    private fun isFast(track: VideoTrack) = fast.getOrPut(Triple(track.codec.substringBefore('.'), track.quality, track.fps)) {
         val mime = MimeTypes.getVideoMediaMimeType(track.codec) ?: return@getOrPut false
         val width = track.quality * 16 / 9
         runCatching {
             MediaCodecUtil.getDecoderInfos(mime, false, false).any {
-                it.hardwareAccelerated && it.isVideoSizeAndRateSupportedV21(width, track.quality, 30.0)
+                it.hardwareAccelerated && it.isVideoSizeAndRateSupportedV21(width, track.quality, track.fps.coerceAtLeast(30).toDouble())
             }
         }.getOrDefault(false)
     }

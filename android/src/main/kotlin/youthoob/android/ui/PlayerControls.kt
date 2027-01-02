@@ -7,6 +7,7 @@ import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.runtime.CompositionLocalProvider
 import youthoob.core.Transcript
+import android.view.SurfaceView
 import android.view.TextureView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -69,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -86,9 +88,21 @@ import youthoob.android.player.PhonePlayer
 import youthoob.core.formatDuration
 import youthoob.shared.EqualizerPanel
 
-/** Where the video is drawn. */
+/**
+ * Where the video is drawn. The phone shows it by itself, behind a hole in the app. Drawing it as a part of the app
+ * would mean redrawing the whole screen for every picture, which slow phones cannot do 60 times a second.
+ */
 @Composable
 fun VideoPicture(player: PhonePlayer, modifier: Modifier = Modifier) {
+    Box(modifier.background(Color.Black), Alignment.Center) {
+        // Without the clip, the hole would be as large as the screen.
+        AndroidView({ SurfaceView(it).also(player::showOn) }, Modifier.aspectRatio(player.shape).clipToBounds(), onRelease = player::hideFrom)
+    }
+}
+
+/** For a small preview inside a moving list, where it has to fade and scroll exactly with its card. */
+@Composable
+fun PreviewPicture(player: PhonePlayer, modifier: Modifier = Modifier) {
     Box(modifier.background(Color.Black), Alignment.Center) {
         AndroidView({ TextureView(it).also(player::showOn) }, Modifier.aspectRatio(player.shape), onRelease = player::hideFrom)
     }

@@ -224,7 +224,7 @@ private fun PreviewPicture(preview: Preview, state: AppState) {
     val player = state.previewer
     val details = preview.stream?.details
     Box(Modifier.fillMaxWidth().aspectRatio(16f / 9)) {
-        VideoPicture(player, Modifier.fillMaxSize().clipToBounds())
+        PreviewPicture(player, Modifier.fillMaxSize().clipToBounds())
         if (!player.hasPicture) return@Box Thumbnail(preview.video, Modifier.fillMaxSize(), large = true)
         LengthLabel(preview.video, large = true)
         preview.transcript?.takeIf { state.previewCaptions }?.let { SubtitleLine(it, player.position / 1000.0, 32) }

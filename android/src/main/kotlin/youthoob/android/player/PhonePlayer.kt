@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
+import android.view.SurfaceView
 import android.view.TextureView
 import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
@@ -25,6 +26,7 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.hls.HlsMediaSource
@@ -36,6 +38,7 @@ import androidx.media3.session.SessionToken
 import okhttp3.OkHttpClient
 import youthoob.core.PlayableStream
 import youthoob.core.VideoSummary
+import youthoob.shared.QualityKeeper
 
 /**
  * Plays one video. Its values can be read by the screens, which then follow them.
@@ -89,6 +92,9 @@ class PhonePlayer(private val context: Context, http: OkHttpClient, private val 
     var onStarted: () -> Unit = {}
     var onEnded: () -> Unit = {}
     var onFailed: (PlaybackException) -> Unit = {}
+    /** The video goes badly enough that a lower quality would help. */
+    var onStruggling: (String) -> Unit = {}
+    val keeper = QualityKeeper()
 
     private var louder: LoudnessEnhancer? = null
     private var controller: Any? = null
@@ -120,10 +126,27 @@ class PhonePlayer(private val context: Context, http: OkHttpClient, private val 
 
             override fun onPlayerError(error: PlaybackException) = onFailed(error)
 
+            private var wasReady = false
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                val stopped = wasReady && playbackState == Player.STATE_BUFFERING && engine.playWhenReady
+                wasReady = playbackState == Player.STATE_READY
+                if (stopped && keeper.stalled()) onStruggling("the video had to wait")
+            }
+
+            override fun onPositionDiscontinuity(from: Player.PositionInfo, to: Player.PositionInfo, reason: Int) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) keeper.settle()
+            }
+
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 louder?.release()
                 louder = null
                 applyBoost()
+            }
+        })
+        if (!preview) engine.addAnalyticsListener(object : AnalyticsListener {
+            override fun onDroppedVideoFrames(eventTime: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
+                if (keeper.lost(droppedFrames, elapsedMs)) onStruggling("$droppedFrames pictures lost in $elapsedMs ms")
             }
         })
     }
@@ -137,6 +160,7 @@ class PhonePlayer(private val context: Context, http: OkHttpClient, private val 
 
     fun play(stream: PlayableStream, video: VideoSummary, from: Long = C.TIME_UNSET) {
         ended = false
+        keeper.startedVideo()
         engine.setMediaSource(sourceOf(stream, video), from)
         engine.prepare()
         engine.play()
@@ -222,6 +246,8 @@ class PhonePlayer(private val context: Context, http: OkHttpClient, private val 
         engine.setAudioAttributes(VIDEO_SOUND, on)
     }
 
+    fun showOn(view: SurfaceView) = engine.setVideoSurfaceView(view)
+    fun hideFrom(view: SurfaceView) = engine.clearVideoSurfaceView(view)
     fun showOn(view: TextureView) = engine.setVideoTextureView(view)
     fun hideFrom(view: TextureView) = engine.clearVideoTextureView(view)
 

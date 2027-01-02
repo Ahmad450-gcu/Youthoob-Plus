@@ -103,6 +103,10 @@ import youthoob.android.ui.SubscriptionsScreen
 import youthoob.android.ui.WatchLayer
 import youthoob.android.ui.YouScreen
 import youthoob.android.ui.isDark
+import youthoob.shared.Turning
+import androidx.compose.runtime.DisposableEffect
+import android.view.OrientationEventListener
+import android.provider.Settings
 
 class MainActivity : ComponentActivity() {
     private val state get() = (application as YouthoobApp).state
@@ -160,6 +164,19 @@ class MainActivity : ComponentActivity() {
                 full && !upright -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                 else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             }
+        }
+        // The screen itself stays upright outside full screen, so this is what makes turning the phone work.
+        val watching = state.watch != null && state.expanded
+        DisposableEffect(watching, upright) {
+            val turning = Turning()
+            val sensor = object : OrientationEventListener(this@MainActivity) {
+                override fun onOrientationChanged(degrees: Int) {
+                    if (Settings.System.getInt(contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 0) return turning.forget()
+                    if (!state.inPictureInPicture) turning.hear(degrees)?.let { state.fullscreen = it }
+                }
+            }
+            if (watching && !upright && sensor.canDetectOrientation()) sensor.enable()
+            onDispose { sensor.disable() }
         }
         LaunchedEffect(full, sideways) {
             val bars = WindowCompat.getInsetsController(window, window.decorView)
