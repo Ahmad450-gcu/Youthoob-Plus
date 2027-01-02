@@ -51,6 +51,17 @@ class FallbackVideoSourceTest {
     }
 
     @Test
+    fun `gets the original sound from the backup when there is only a dubbed one`() {
+        fun track(language: String, original: Boolean) = AudioTrack("http://a/$language", 128, "opus", language, original)
+        val backup = VideoLoader { details(it).copy(audio = listOf(track("hi", true))) }
+        val dubbed = FallbackVideoSource(primary { details(it).copy(audio = listOf(track("ta", false))) }, listOf(backup)).load("id")
+        assertEquals("http://a/hi", dubbed.sound()?.url)
+        assertEquals(listOf("Hindi", "Tamil"), dubbed.languages.map { it.title })
+        val whole = FallbackVideoSource(primary { details(it).copy(audio = listOf(track("ta", false), track("hi", true))) }, listOf(VideoLoader { error("must not be asked") })).load("id")
+        assertEquals("http://a/hi", whole.sound()?.url)
+    }
+
+    @Test
     fun `when all refuse, nothing is asked until the rest is over`() {
         var asked = 0
         val source = FallbackVideoSource(primary { asked++; throw RefusedException() }, listOf(VideoLoader { asked++; throw RefusedException() }))

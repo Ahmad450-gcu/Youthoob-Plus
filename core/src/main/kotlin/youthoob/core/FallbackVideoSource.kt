@@ -35,13 +35,23 @@ class FallbackVideoSource(
 
     override fun load(videoId: String): VideoDetails =
         try {
-            loadFromPrimary(videoId)
+            loadFromPrimary(videoId).let(::withOriginalSound)
         } catch (e: VideoGoneException) {
             throw e
         } catch (primaryError: Exception) {
             log("Main source failed, trying the backup: $primaryError")
             loadFromBackup(videoId, primaryError)
         }
+
+    /** Sometimes YouTube gives only a dubbed track. Then the original comes from a backup, and both can be chosen. */
+    private fun withOriginalSound(details: VideoDetails): VideoDetails {
+        if (details.isLive || details.audio.isEmpty() || details.audio.any { it.isOriginal } || backupRest.active) return details
+        log("Only dubbed sound (${details.audio.first().title}), looking for the original")
+        val original = backups.firstNotNullOfOrNull { backup ->
+            runCatching { backup.load(details.id).audio.filter { it.isOriginal } }.onFailure { log("No original sound: $it") }.getOrNull()?.ifEmpty { null }
+        } ?: return details
+        return details.copy(audio = original + details.audio)
+    }
 
     private fun loadFromBackup(videoId: String, primaryError: Exception): VideoDetails {
         if (backupRest.active) throw primaryError

@@ -30,6 +30,7 @@ import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo
 import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
 import org.schabi.newpipe.extractor.search.SearchInfo
+import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.AudioTrackType
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.Description
@@ -255,6 +256,8 @@ class NewPipeVideoSource(visitor: File? = null) : VideoSource {
         downloader.keepVisitor()
         val video = info.videoStreams.filter(::isDirect).map { it.toTrack(hasAudio = true) } +
             info.videoOnlyStreams.filter(::isDirect).map { it.toTrack(hasAudio = false) }
+        fun isOriginal(sound: AudioStream) = sound.audioTrackType == AudioTrackType.ORIGINAL || AudioTrack.isOriginal(sound.audioTrackId.orEmpty())
+        val marksOriginal = info.audioStreams.any(::isOriginal)
         return VideoDetails(
             id = info.id,
             title = info.name,
@@ -268,7 +271,8 @@ class NewPipeVideoSource(visitor: File? = null) : VideoSource {
                     bitrateKbps = it.averageBitrate,
                     codec = it.codec.orEmpty(),
                     language = it.audioLocale?.toLanguageTag(),
-                    isOriginal = it.audioTrackType == null || it.audioTrackType == AudioTrackType.ORIGINAL,
+                    isOriginal = if (marksOriginal) isOriginal(it) else it.audioTrackType == null,
+                    name = it.audioTrackName,
                 )
             }.sortedByDescending { it.bitrateKbps },
             hlsUrl = info.hlsUrl?.takeIf { it.isNotBlank() },

@@ -1,5 +1,7 @@
 package youthoob.core
 
+import java.util.Locale
+
 /** Where the app gets YouTube data. Implementations must be replaceable without changing the app. */
 interface VideoSource : VideoLoader {
     fun search(query: String, kind: SearchKind = SearchKind.ALL): SearchPage
@@ -134,9 +136,24 @@ data class VideoDetails(
     val channelId: String? = null,
     val usedBackup: Boolean = false,
     val storyboard: Storyboard? = null,
+    /** The [AudioTrack.title] of the sound that the user picked. Null for the original. */
+    val spoken: String? = null,
+    /** The sounds inside the HLS stream, while that is what plays. Only for choosing one: they are no files to download. */
+    val hlsAudio: List<AudioTrack> = emptyList(),
     /** Loads what is shown around the video. Separate because playback should not wait for it. */
     val loadPage: () -> VideoPage = { VideoPage() },
-)
+) {
+    /** The languages to choose from, the original first. Empty when there is only one. */
+    val languages: List<AudioTrack> get() = hlsAudio.ifEmpty { audio }.filter { it.title != null }.distinctBy { it.title }.sortedByDescending { it.isOriginal }.takeIf { it.size > 1 }.orEmpty()
+
+    /** The [AudioTrack.title] of what is heard now. */
+    val language: String? get() = pick(hlsAudio.ifEmpty { audio })?.title
+
+    /** The best sound in the language that the user picked, and otherwise in the original one. */
+    fun sound(fits: (AudioTrack) -> Boolean = { true }): AudioTrack? = pick(audio.filter(fits))
+
+    private fun pick(all: List<AudioTrack>) = all.firstOrNull { spoken != null && it.title == spoken } ?: all.firstOrNull { it.isOriginal } ?: all.firstOrNull()
+}
 
 data class VideoPage(
     val description: String = "",
@@ -169,4 +186,13 @@ data class AudioTrack(
     val language: String?,
     /** False for dubbed or descriptive tracks. */
     val isOriginal: Boolean,
-)
+    /** YouTube's own name for it, such as "Hindi original". */
+    val name: String? = null,
+) {
+    val title get() = name ?: language?.let { Locale.forLanguageTag(it).getDisplayLanguage(Locale.ENGLISH) }?.ifBlank { language }
+
+    companion object {
+        /** YouTube ends the name of a track with a number that says what it is: "hi.4" is the original, and "en.3" and "en.10" are dubbed. */
+        fun isOriginal(id: String) = id.endsWith(".4")
+    }
+}

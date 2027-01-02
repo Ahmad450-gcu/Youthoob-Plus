@@ -190,7 +190,8 @@ class PhonePlayer(private val context: Context, http: OkHttpClient, private val 
                 if (sound == null) picture else MergingMediaSource(picture, sound)
             }
             is PlayableStream.Hls -> {
-                engine.trackSelectionParameters = engine.trackSelectionParameters.buildUpon().setMaxVideoSize(Int.MAX_VALUE, stream.quality.coerceAtLeast(144)).build()
+                engine.trackSelectionParameters = engine.trackSelectionParameters.buildUpon().setMaxVideoSize(Int.MAX_VALUE, stream.quality.coerceAtLeast(144))
+                    .setPreferredAudioLanguage(stream.language).build()
                 HlsMediaSource.Factory(pieces).setAllowChunklessPreparation(true).createMediaSource(item(stream.details.hlsUrl!!))
             }
         }

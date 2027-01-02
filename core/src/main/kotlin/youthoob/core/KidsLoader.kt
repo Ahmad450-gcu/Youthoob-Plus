@@ -58,6 +58,8 @@ class KidsLoader(private val address: String = "https://www.youtube.com/youtubei
         if (about.text("videoId") != videoId) throw IOException("YouTube sent a different video.")
         val streams = json.obj("streamingData")
         val formats = streams.list("adaptiveFormats").filter { it.text("url") != null }
+        // The default is the language that YouTube expects the viewer to want, which can be a dubbed one.
+        val marksOriginal = formats.any { AudioTrack.isOriginal(it.obj("audioTrack")?.text("id").orEmpty()) }
         fun kind(format: JsonObject) = format.text("mimeType").orEmpty()
         fun codec(format: JsonObject) = kind(format).substringAfter("codecs=\"", "").substringBefore('"')
         return VideoDetails(
@@ -74,7 +76,8 @@ class KidsLoader(private val address: String = "https://www.youtube.com/youtubei
                 AudioTrack(
                     it.text("url")!!, (it.text("bitrate")?.toIntOrNull() ?: 0) / 1000, codec(it),
                     language = track?.text("id")?.substringBefore('.'),
-                    isOriginal = track == null || (track["audioIsDefault"] as? JsonPrimitive)?.booleanOrNull == true,
+                    isOriginal = track == null || if (marksOriginal) AudioTrack.isOriginal(track.text("id").orEmpty()) else (track["audioIsDefault"] as? JsonPrimitive)?.booleanOrNull == true,
+                    name = track?.text("displayName"),
                 )
             }.sortedByDescending { it.bitrateKbps },
             hlsUrl = streams?.text("hlsManifestUrl"),

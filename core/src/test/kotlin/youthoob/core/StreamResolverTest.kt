@@ -11,9 +11,11 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 class StreamResolverTest {
     private var hlsStatus = 200
+    private var master = MASTER
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { exchange ->
             val path = exchange.requestURI.path
@@ -21,7 +23,7 @@ class StreamResolverTest {
                 path.startsWith("/good") -> 206 to "ok"
                 path.startsWith("/refused") -> 403 to ""
                 path.startsWith("/far") -> 302.also { exchange.responseHeaders.add("Location", path.replace("/far", "/good")) } to ""
-                path == "/live/master.m3u8" -> hlsStatus to MASTER
+                path == "/live/master.m3u8" -> hlsStatus to master
                 else -> 404 to ""
             }
             exchange.sendResponseHeaders(status, body.length.toLong().takeIf { it > 0 } ?: -1)
@@ -103,6 +105,32 @@ class StreamResolverTest {
     @Test
     fun `always uses HLS for livestreams`() {
         assertIs<PlayableStream.Hls>(resolver(video("good").copy(isLive = true)).resolve("id"))
+    }
+
+    @Test
+    fun `plays the original language until the user picks another`() {
+        val resolver = resolver(video("good"))
+        val stream = assertIs<PlayableStream.Direct>(resolver.resolve("id"))
+        assertEquals("$base/original", stream.audioUrl)
+        assertEquals(listOf("English", "French"), stream.details.languages.map { it.title })
+        val dubbed = assertIs<PlayableStream.Direct>(resolver.select(stream.details.copy(spoken = "French"), 1080))
+        assertEquals("$base/dubbed", dubbed.audioUrl)
+        assertEquals("$base/dubbed", assertIs<PlayableStream.Direct>(resolver.select(dubbed.details, 720)).audioUrl)
+    }
+
+    @Test
+    fun `a playlist plays the original too, even when a dubbed language is the default`() {
+        val live = video("good").copy(isLive = true)
+        master = MASTER.replace("NAME=\"fr\",DEFAULT=NO", "NAME=\"Hindi original\",LANGUAGE=\"hi\",DEFAULT=NO")
+        val stream = assertIs<PlayableStream.Hls>(resolver(live).resolve("id"))
+        assertTrue("audio-fr" in stream.playlist && "audio-en" !in stream.playlist, stream.playlist)
+        assertEquals("hi", stream.language)
+        assertEquals(listOf("Hindi original", "en"), stream.details.languages.map { it.title })
+        assertEquals("Hindi original", stream.details.language)
+        val english = assertIs<PlayableStream.Hls>(resolver(live).select(stream.details.copy(spoken = "en"), 1080))
+        assertTrue("audio-en" in english.playlist && "audio-fr" !in english.playlist, english.playlist)
+        assertEquals("en", english.details.language)
+        assertTrue("audio-en" in assertIs<PlayableStream.Hls>(resolver(live.copy(spoken = "en")).resolve("id")).playlist)
     }
 
     private fun resolver(vararg loads: VideoDetails): StreamResolver {

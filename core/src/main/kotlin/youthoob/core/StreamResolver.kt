@@ -30,6 +30,8 @@ sealed interface PlayableStream {
         override val quality: Int,
         val playlist: String,
         override val fps: Int = 0,
+        /** What is spoken in it, when YouTube says so. */
+        val language: String? = null,
     ) : PlayableStream
 }
 
@@ -56,14 +58,15 @@ class StreamResolver(private val loader: VideoLoader) {
 
     /** Picks streams from a loaded video, for example after the user changes quality. */
     fun select(details: VideoDetails, maxQuality: Int): PlayableStream {
-        if (details.isLive) return hls(details, maxQuality)
+        // The names of the languages in HLS are its own, so a picked one stays there.
+        if (details.isLive || details.hlsAudio.isNotEmpty() && (details.video.isEmpty() || details.spoken != null)) return hls(details, maxQuality)
         return direct(details, maxQuality) ?: refused(details, maxQuality)
     }
 
     /** Refusals go with the visitor, not the video, so a new visitor usually helps. HLS mostly works even then. */
     private fun refused(details: VideoDetails, maxQuality: Int): PlayableStream {
         loader.startAfresh()
-        runCatching { direct(loader.load(details.id), maxQuality) }.getOrNull()?.let { return it }
+        runCatching { direct(loader.load(details.id).copy(spoken = details.spoken), maxQuality) }.getOrNull()?.let { return it }
         return hls(details, maxQuality)
     }
 
@@ -104,8 +107,8 @@ class StreamResolver(private val loader: VideoLoader) {
     private fun unchecked(details: VideoDetails, maxQuality: Int): PlayableStream.Direct? {
         if (details.isLive) return null
         val video = (details.video.firstOrNull { it.quality <= maxQuality } ?: details.video.lastOrNull()) ?: return null
-        val audio = if (video.hasAudio) null else details.audio.firstOrNull { it.isOriginal } ?: return null
-        return PlayableStream.Direct(details, video.quality, video.url, audio?.url, video.fps)
+        val audio = if (video.hasAudio) null else details.sound() ?: return null
+        return PlayableStream.Direct(details.copy(hlsAudio = emptyList()), video.quality, video.url, audio?.url, video.fps)
     }
 
     /** Refused links still serve the start of the file, so this asks for bytes from the middle. */
@@ -129,10 +132,16 @@ class StreamResolver(private val loader: VideoLoader) {
             lines.filter { it.startsWith("#EXT-X-MEDIA") && attribute(it, "GROUP-ID") == group }
                 .map { line -> line.replace(Regex("URI=\"([^\"]*)\"")) { "URI=\"${master.resolve(it.groupValues[1])}\"" } }
         }.orEmpty()
-        // Keep only the original language, so players do not open every dubbed track.
-        val audio = audioLines.firstOrNull { "DEFAULT=YES" in it } ?: audioLines.firstOrNull()
+        // Keep only one language, so players do not open every dubbed track. The default is not always the original.
+        val audio = audioLines.firstOrNull { details.spoken != null && attribute(it, "NAME") == details.spoken }
+            ?: audioLines.firstOrNull { attribute(it, "NAME").orEmpty().endsWith("original", ignoreCase = true) }
+            ?: audioLines.firstOrNull { "DEFAULT=YES" in it } ?: audioLines.firstOrNull()
         val playlist = listOfNotNull("#EXTM3U", audio, best.second, master.resolve(best.third).toString())
-        return PlayableStream.Hls(details, best.first, playlist.joinToString("\n", postfix = "\n"), Regex("FRAME-RATE=([\\d.]+)").find(best.second)?.groupValues?.get(1)?.toDoubleOrNull()?.roundToInt() ?: 0)
+        val sounds = audioLines.map { line ->
+            val name = attribute(line, "NAME")
+            AudioTrack(attribute(line, "URI").orEmpty(), 0, "", attribute(line, "LANGUAGE"), line == (audioLines.firstOrNull { attribute(it, "NAME").orEmpty().endsWith("original", ignoreCase = true) } ?: audioLines.firstOrNull { "DEFAULT=YES" in it }), name)
+        }
+        return PlayableStream.Hls(details.copy(hlsAudio = sounds), best.first, playlist.joinToString("\n", postfix = "\n"), Regex("FRAME-RATE=([\\d.]+)").find(best.second)?.groupValues?.get(1)?.toDoubleOrNull()?.roundToInt() ?: 0, audio?.let { attribute(it, "LANGUAGE") })
     }
 
     /** Names a size the way YouTube does. Wide films are shorter: 2560x1078 is 1440p, not 1080p. */

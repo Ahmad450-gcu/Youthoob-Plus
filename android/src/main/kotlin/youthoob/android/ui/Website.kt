@@ -1,5 +1,6 @@
 package youthoob.android.ui
 
+import youthoob.core.web.ORIGINAL_SOUND
 import android.annotation.SuppressLint
 import android.net.Uri
 import android.webkit.CookieManager
@@ -111,7 +112,11 @@ fun OfficialPicture(watch: Watch, state: AppState, modifier: Modifier = Modifier
                     return true
                 }
 
-                override fun onPageFinished(view: WebView, url: String) = view.evaluateJavascript(ONLY_PLAYER, null)
+                override fun onPageFinished(view: WebView, url: String) {
+                    view.evaluateJavascript(ONLY_PLAYER, null)
+                    // The player comes a moment after the page, and maybe an ad before it.
+                    view.evaluateJavascript("if(!window.youthoobTimer)window.youthoobTimer=setInterval(function(){$ORIGINAL_SOUND},700)", null)
+                }
             }
             loadUrl("https://m.youtube.com/watch?v=${watch.id}")
         }

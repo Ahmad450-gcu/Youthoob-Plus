@@ -1,5 +1,6 @@
 package youthoob.windows
 
+import youthoob.core.web.ORIGINAL_SOUND
 import com.sun.jna.Pointer
 import com.sun.jna.platform.win32.User32
 import com.sun.jna.platform.win32.WinDef.HWND
@@ -114,6 +115,7 @@ class OfficialPlayer(
                     setVolume(session.volume)
                     setMuted(session.muted)
                 }
+                page.execute(ORIGINAL_SOUND)
                 session.heard = true
                 onState(stateOf(session.videoId, values + ("v" to values["volume"].orEmpty())))
             } else if (values["v"].orEmpty().isNotEmpty() && values["v"] != session.videoId) {

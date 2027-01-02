@@ -65,7 +65,7 @@ class VideoDownloader(private val loader: VideoLoader) {
     private fun links(videoId: String, quality: Int): Links {
         val details = loader.load(videoId)
         if (details.isLive) throw IOException("Livestreams cannot be downloaded.")
-        val sound = details.audio.filter { isMp4(it.url) }.let { all -> all.firstOrNull { it.isOriginal } ?: all.firstOrNull() }
+        val sound = details.sound { isMp4(it.url) }
             ?: throw IOException("This video cannot be downloaded.")
         if (quality == 0) return Links(0, listOf(sound.url))
         val pictures = details.video.filter { !it.hasAudio && isMp4(it.url) }.sortedWith(compareByDescending<VideoTrack> { it.quality }.thenBy { !it.codec.startsWith("avc") })

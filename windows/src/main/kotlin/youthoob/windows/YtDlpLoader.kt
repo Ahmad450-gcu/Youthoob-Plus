@@ -48,6 +48,7 @@ class YtDlpLoader(private val command: () -> List<String>) : VideoLoader {
     private fun parse(videoId: String, info: JsonObject): VideoDetails {
         val formats = info["formats"]?.jsonArray.orEmpty().map { it.jsonObject }
         val direct = formats.filter { it.text("protocol") == "https" && it.text("url") != null }
+        val marksOriginal = direct.any { it.number("language_preference") == 10.0 }
         return VideoDetails(
             id = videoId,
             title = info.text("title").orEmpty(),
@@ -68,8 +69,8 @@ class YtDlpLoader(private val command: () -> List<String>) : VideoLoader {
                     bitrateKbps = it.number("abr")?.toInt() ?: 0,
                     codec = it.codec("acodec")!!,
                     language = it.text("language"),
-                    // yt-dlp marks the original track 10, and leaves single-language videos at -1.
-                    isOriginal = (it.number("language_preference") ?: -1.0).let { p -> p == 10.0 || p == -1.0 },
+                    // yt-dlp marks the original track 10. Dubbed tracks are -1, and so is the only track of most videos.
+                    isOriginal = if (marksOriginal) it.number("language_preference") == 10.0 else (it.number("language_preference") ?: -1.0) == -1.0,
                 )
             }.sortedByDescending { it.bitrateKbps },
             channelId = info.text("channel_id"),
