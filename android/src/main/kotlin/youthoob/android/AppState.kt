@@ -242,13 +242,15 @@ class AppState(private val app: YouthoobApp) {
         list.error = null
         scope.launch {
             try {
-                val found = withContext(Dispatchers.IO) { load() }
+                val suggested = list in suggestions()
+                if (again && suggested) list.entries.mapTo(list.seen) { it.key }
+                val found = withContext(Dispatchers.IO) { load().let { if (again && suggested) it.newFirst(list.seen) else it } }
+                if (again && suggested) log("Loaded again: ${found.videos.count { it.id !in list.seen }} new of ${found.videos.size}")
                 if (again) list.entries.clear()
                 // Without this, the list would stay at its end, which was all it had until now.
                 if (list.entries.isEmpty()) list.scroll.requestScrollToItem(list.place.first, list.place.second)
                 val known = list.entries.mapTo(HashSet()) { it.key }
                 val fresh: List<Entry> = found.entries.ifEmpty { found.channels + found.playlists + found.videos }
-                val suggested = list in suggestions()
                 list.entries += fresh.filter { known.add(it.key) && !(suggested && it is VideoSummary && hiddenChannels.has(book.complete(it))) }
                 list.next = found.next
                 list.notice = found.notice

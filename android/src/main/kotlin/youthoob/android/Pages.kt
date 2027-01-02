@@ -30,6 +30,8 @@ class Listing(/** Where the list begins, as a row and the pixels above it. */ va
     val entries = mutableStateListOf<Entry>()
     val scroll = LazyListState(place.first, place.second)
     var next: (() -> SearchPage)? = null
+    /** What was here before it was loaded again. */
+    val seen = HashSet<String>()
     var started = false
     var loading by mutableStateOf(false)
     var refreshing by mutableStateOf(false)

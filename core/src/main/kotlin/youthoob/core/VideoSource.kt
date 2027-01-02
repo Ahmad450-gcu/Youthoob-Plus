@@ -74,7 +74,32 @@ class SearchPage(
     val filters: List<FilterGroup> = emptyList(),
     /** What YouTube says about the playlist that these videos are from. */
     val playlist: PlaylistSummary? = null,
-)
+) {
+    /**
+     * For loading suggestions again. YouTube mostly repeats itself then, so this looks a little further, and puts what
+     * is not in [seen] first. The rest follows. It asks YouTube, so never call it on the main thread.
+     */
+    fun newFirst(seen: Set<String>): SearchPage {
+        if (seen.isEmpty()) return this
+        val found = LinkedHashMap<String, VideoSummary>()
+        videos.forEach { found.putIfAbsent(it.id, it) }
+        val others = entries.filter { it !is VideoSummary }
+        entries.filterIsInstance<VideoSummary>().forEach { found.putIfAbsent(it.id, it) }
+        var following = next
+        for (attempt in 1..3) {
+            if (found.keys.count { it !in seen } >= ENOUGH_NEW) break
+            val page = runCatching { following?.invoke() }.getOrNull() ?: break
+            (page.videos + page.entries.filterIsInstance<VideoSummary>()).forEach { found.putIfAbsent(it.id, it) }
+            following = page.next
+        }
+        val (old, new) = found.values.partition { it.id in seen }
+        return SearchPage(new + old, following, notice, channels, playlists, if (entries.isEmpty()) emptyList() else new + others + old, filters, playlist)
+    }
+
+    private companion object {
+        const val ENOUGH_NEW = 12
+    }
+}
 
 data class FilterGroup(val title: String, val filters: List<Filter>)
 

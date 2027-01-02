@@ -122,7 +122,8 @@ sealed interface Screen {
     }
     /** [filter] is one of YouTube's own, and replaces the [kind]. */
     class Results(val query: String, val kind: SearchKind = SearchKind.ALL, val filter: String? = null) : VideoList()
-    class FeedPage(val feed: Feed) : VideoList()
+    /** [seen] is what was on it before, when it is loaded again. */
+    class FeedPage(val feed: Feed, val seen: Set<String> = emptySet()) : VideoList()
     /** One of the subjects YouTube picked for the user, reached from Home. */
     class TopicPage(val topic: HomeTopic) : VideoList()
     class PlaylistPage(val opened: PlaylistSummary) : VideoList()
@@ -379,7 +380,7 @@ class AppState(
         when {
             feed == Feed.HOME -> {
                 val home = (history.first() as Screen.FeedPage).takeIf { current?.feed != Feed.HOME }
-                beginWith(home ?: Screen.FeedPage(Feed.HOME))
+                beginWith(home ?: Screen.FeedPage(Feed.HOME, seen = current?.let { old -> old.videos.mapTo(old.seen.toHashSet()) { it.id } }.orEmpty()))
             }
             current?.feed == feed -> history[history.lastIndex] = Screen.FeedPage(feed)
             else -> history.add(Screen.FeedPage(feed))
@@ -1142,7 +1143,7 @@ class AppState(
         is Screen.Playlists -> SearchPage(emptyList(), next = null, playlists = feeds.playlists())
         is Screen.Shorts -> source.shorts()
         is Screen.Results -> list.filter?.let { source.searchFiltered(list.query, it) } ?: source.search(list.query, list.kind)
-        is Screen.FeedPage -> feeds.load(list.feed)
+        is Screen.FeedPage -> feeds.load(list.feed).newFirst(list.seen)
         is Screen.TopicPage -> list.topic.load()
         is Screen.PlaylistPage -> if (list.opened.isOwn) feeds.ownPlaylist(list.opened.id) else source.playlist(list.opened.id)
         is Screen.TabList -> list.load()
