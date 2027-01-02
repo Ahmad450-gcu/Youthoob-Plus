@@ -48,6 +48,8 @@ sealed interface Page {
         var loading by mutableStateOf(false)
         var error by mutableStateOf<String?>(null)
         var index by mutableIntStateOf(0)
+        /** The Short to slide to, or -1. */
+        var turnTo by mutableIntStateOf(-1)
         var asked = false
     }
     class Subscriptions(val list: Listing) : Page
@@ -66,6 +68,8 @@ sealed interface Page {
     data object Settings : Page
     data object Downloads : Page
     data object SignIn : Page
+    /** Google's page, for those who are signed in already and only miss YouTube's website. */
+    class Website(val address: String? = null) : Page
 }
 
 enum class Tab(val title: String) { HOME("Home"), SHORTS("Shorts"), SUBSCRIPTIONS("Subscriptions"), YOU("You") }
@@ -97,6 +101,10 @@ class Watch(val video: VideoSummary, queue: List<VideoSummary> = emptyList()) {
     var goesOn = false
     var page by mutableStateOf<VideoPage?>(null)
     var error by mutableStateOf<String?>(null)
+    /** YouTube wants a sign-in from this connection. */
+    var refused by mutableStateOf(false)
+    /** True while YouTube's own player shows it. */
+    var official by mutableStateOf(false)
     var rating by mutableStateOf(Rating.NONE)
     var subscribed by mutableStateOf<Boolean?>(null)
     var dislikes by mutableStateOf<Long?>(null)
@@ -118,6 +126,14 @@ class Watch(val video: VideoSummary, queue: List<VideoSummary> = emptyList()) {
     val title get() = stream?.details?.title?.ifEmpty { null } ?: video.title
     val channel get() = stream?.details?.channel?.ifEmpty { null } ?: video.channel
     val channelId get() = stream?.details?.channelId ?: video.channelId
+}
+
+/** A comment while it is written. */
+class Draft(val watch: Watch, val replyTo: Comment?, val onPosted: (Comment) -> Unit) {
+    var text by mutableStateOf("")
+    var sending by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
+    var needsChannel by mutableStateOf(false)
 }
 
 /** The playlists to save a video in, while the user picks. */

@@ -46,6 +46,8 @@ data class Settings(
     val autoplay: Boolean = true,
     val previews: PreviewChoice = PreviewChoice.ALWAYS,
     val hideShorts: Boolean = false,
+    /** Whether Home may still offer the sign-in on YouTube's website. */
+    val offersWebsite: Boolean = true,
     val skipSponsors: Boolean = true,
     val skipIntros: Boolean = true,
     /** Requests to like and to subscribe. */
@@ -82,6 +84,7 @@ class SettingsStore(context: Context) {
                 autoplay = saved.getBoolean("autoplay", it.autoplay),
                 previews = PreviewChoice.entries.firstOrNull { choice -> choice.name == saved.getString("previews", null) } ?: it.previews,
                 hideShorts = saved.getBoolean("hideShorts", it.hideShorts),
+                offersWebsite = saved.getBoolean("offersWebsite", it.offersWebsite),
                 skipSponsors = saved.getBoolean("skipSponsors", it.skipSponsors),
                 skipIntros = saved.getBoolean("skipIntros", it.skipIntros),
                 skipReminders = saved.getBoolean("skipReminders", it.skipReminders),
@@ -113,6 +116,7 @@ class SettingsStore(context: Context) {
             putBoolean("autoplay", new.autoplay)
             putString("previews", new.previews.name)
             putBoolean("hideShorts", new.hideShorts)
+            putBoolean("offersWebsite", new.offersWebsite)
             putBoolean("skipSponsors", new.skipSponsors)
             putBoolean("skipIntros", new.skipIntros)
             putBoolean("skipReminders", new.skipReminders)

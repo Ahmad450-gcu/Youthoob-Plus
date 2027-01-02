@@ -27,6 +27,13 @@ class YouTubeWebTest {
         createContext("/") { exchange ->
             val body = exchange.requestBody.readBytes().decodeToString()
             val path = exchange.requestURI.path.removePrefix("/youtubei/v1/")
+            if (path == "/watch_videos") {
+                synchronized(asked) { asked += "$path ${exchange.requestURI.query}" }
+                exchange.responseHeaders.add("Location", "https://www.youtube.com/watch?v=a&list=TLGGabc")
+                exchange.sendResponseHeaders(303, -1)
+                exchange.close()
+                return@createContext
+            }
             val reply = synchronized(asked) { asked += "$path $body"; if (path == "/oembed") """{"title":"A short","author_name":"Someone"}""" else replies.getValue(path).removeFirst() }
             exchange.sendResponseHeaders(200, 0)
             exchange.responseBody.use { it.write(reply.toByteArray()) }
@@ -55,13 +62,20 @@ class YouTubeWebTest {
         assertNull(more.next)
     }
 
+    private fun row(id: String, owner: String, image: String) = """{"lockupViewModel":{"contentId":"$id","contentType":"LOCKUP_CONTENT_TYPE_VIDEO","metadata":{"lockupMetadataViewModel":{
+        "title":{"content":"Title"},"image":$image,"metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[$owner]},{"metadataParts":[{"text":{"content":"1.5K views"}},{"text":{"content":"2 days ago"}}]}]}}}}}}"""
+
     @Test
-    fun `finds the channel's picture, tick and views`() {
-        replies["next"] = ArrayDeque(listOf("""{"c":[{"videoPrimaryInfoRenderer":{"viewCount":{"videoViewCountRenderer":{"viewCount":{"simpleText":"1,234 views"}}}}},
-            {"videoOwnerRenderer":{"thumbnail":{"thumbnails":[{"url":"//p/48","width":48},{"url":"//p/88","width":88},{"url":"//p/176","width":176}]},
-              "badges":[{"metadataBadgeRenderer":{"style":"BADGE_STYLE_TYPE_VERIFIED"}}],"navigationEndpoint":{"browseEndpoint":{"browseId":"UCx"}}}}]}""", "{}"))
-        assertEquals(CardDetails("UCx", "https://p/88", verified = true, viewCount = 1234), web.cardDetails("v"))
-        assertNull(web.cardDetails("v"))
+    fun `asks about many videos at once and gets their real channels`() {
+        val link = """{"text":{"content":"Real name","commandRuns":[{"browseEndpoint":{"browseId":"UCx"}}]}}"""
+        val one = """{"decoratedAvatarViewModel":{"avatar":{"image":{"sources":[{"url":"https://p/x","width":68}]}}}}"""
+        val two = """{"avatarStackViewModel":{"avatars":[{"image":{"sources":[{"url":"https://p/y","width":68}]},"browseEndpoint":{"browseId":"UCy"}}]}}"""
+        replies["browse"] = ArrayDeque(listOf("""{"contents":[${row("a", link, one)},${row("b", """{"text":{"content":"One and Two"}}""", two)}]}"""))
+        val found = web.cardDetails(listOf("a", "b", "gone"))
+        assertEquals(CardDetails("Real name", "UCx", "https://p/x", viewCount = 1500), found["a"])
+        assertEquals(CardDetails("One and Two", "UCy", "https://p/y", viewCount = 1500), found["b"])
+        assertNull(found["gone"])
+        assertTrue("video_ids=a,b,gone" in asked.first() && "VLTLGGabc" in asked.last())
     }
 
     @Test

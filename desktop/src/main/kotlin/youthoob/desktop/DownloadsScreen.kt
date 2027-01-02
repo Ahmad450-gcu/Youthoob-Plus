@@ -1,5 +1,6 @@
 package youthoob.desktop
 
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.heightIn
@@ -76,8 +77,12 @@ fun DownloadsScreen(state: AppState) {
         PlaylistChoice(playlist, state)
         if (playlist != null) PlaylistActions(playlist, shown, state)
         if (shown.isEmpty()) return Centered { Text(if (playlist == null) "Videos you download appear here and play without internet." else "This playlist is empty. Choose All, and then the bookmark next to a video.") }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp)) {
-            items(shown, key = { it.video.id }) { DownloadRow(it, state, playlist) }
+        val scroll = rememberLazyListState()
+        Box(Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize(), scroll, contentPadding = PaddingValues(18.dp)) {
+                items(shown, key = { it.video.id }) { DownloadRow(it, state, playlist) }
+            }
+            EdgeScrollbar(scroll)
         }
     }
 }

@@ -48,6 +48,8 @@ data class Settings(
     val colors: Map<LayoutChoice, Int> = emptyMap(),
     val quality: Int = 1080,
     val hideShorts: Boolean = false,
+    /** Whether Home may still offer the sign-in on YouTube's website. */
+    val offersWebsite: Boolean = true,
     val volume: Int = 80,
     /** Only matters while signed in. */
     val reportWatching: Boolean = true,
@@ -97,6 +99,7 @@ class SettingsStore(private val file: File) {
             setProperty("colors", textOf(current.colors))
             setProperty("quality", current.quality.toString())
             setProperty("hideShorts", current.hideShorts.toString())
+            setProperty("offersWebsite", current.offersWebsite.toString())
             setProperty("volume", current.volume.toString())
             setProperty("reportWatching", current.reportWatching.toString())
             setProperty("autoplay", current.autoplay.toString())
@@ -136,6 +139,7 @@ class SettingsStore(private val file: File) {
             colors = colorsIn(values.getProperty("colors")),
             quality = values.getProperty("quality")?.toIntOrNull() ?: default.quality,
             hideShorts = values.getProperty("hideShorts")?.toBooleanStrictOrNull() ?: default.hideShorts,
+            offersWebsite = values.getProperty("offersWebsite")?.toBooleanStrictOrNull() ?: default.offersWebsite,
             volume = values.getProperty("volume")?.toIntOrNull()?.coerceIn(0, 100) ?: default.volume,
             // Anything unreadable counts as off, because this one sends data.
             reportWatching = values.getProperty("reportWatching")?.let { it == "true" } ?: default.reportWatching,

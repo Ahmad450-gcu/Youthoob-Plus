@@ -8,6 +8,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.Role
 import youthoob.android.SaveChoice
 import youthoob.android.AppState
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -65,6 +70,8 @@ fun Spinner(modifier: Modifier = Modifier, size: Dp = 32.dp) = CircularProgressI
 fun SaveSheet(choice: SaveChoice, state: AppState) = Sheet({ state.saving = null }) {
     Text("Save to...", Modifier.padding(start = 16.dp, bottom = 8.dp), style = MaterialTheme.typography.titleMedium)
     val playlists = choice.playlists
+    var creating by remember { mutableStateOf(false) }
+    if (creating) NameDialog("New private playlist", "", "Create", { creating = false }) { state.createPlaylist(choice, it) }
     val error = choice.error
     when {
         error != null -> Text(error, Modifier.padding(16.dp))
@@ -77,6 +84,12 @@ fun SaveSheet(choice: SaveChoice, state: AppState) = Sheet({ state.saving = null
             Checkbox(playlist.contains, null)
             Text(playlist.title, Modifier.weight(1f).padding(horizontal = 16.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (playlist.isPrivate) Icon(Icons.Outlined.Lock, "Private", Modifier.size(20.dp))
+        }
+    }
+    SheetRow(Icons.Default.Add, "New playlist") {
+        if (state.websiteSignedIn) creating = true else {
+            state.saving = null
+            state.go(youthoob.android.Page.Website())
         }
     }
 }

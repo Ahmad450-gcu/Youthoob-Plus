@@ -51,12 +51,22 @@ internal object WebRows {
     }
 
     private val READERS: Map<String, (JsonObject) -> Entry?> = mapOf(
-        "lockupViewModel" to ::lockup, "shortsLockupViewModel" to ::short, "videoRenderer" to ::video, "gridVideoRenderer" to ::video,
+        "lockupViewModel" to ::lockup, "shortsLockupViewModel" to ::short, "videoRenderer" to ::video, "gridVideoRenderer" to ::video, "playlistVideoRenderer" to ::video,
         "playlistRenderer" to ::playlist, "gridPlaylistRenderer" to ::playlist, "channelRenderer" to ::channel, "gridChannelRenderer" to ::channel,
         "shelfRenderer" to ::shelf, "richShelfRenderer" to ::shelf, "reelShelfRenderer" to ::shelf, "gridShelfViewModel" to ::shelf,
         "backstagePostRenderer" to ::post, "postRenderer" to ::post, "channelVideoPlayerRenderer" to ::trailer,
     )
     private val SKIPPED = setOf("adSlotRenderer", "header", "menu", "chipCloudRenderer", "secondaryContents", "responseContext", "topbar", "frameworkUpdates")
+
+    /** Marks the keys that only the website's own sign-in can use. */
+    const val OWN_KEY = "website:"
+
+    /** The key behind the entry of a menu that starts with one of [names]. Only signed-in pages have them. */
+    private fun keyOf(menu: JsonElement?, vararg names: String): String? =
+        (menu.all("listItemViewModel") + menu.all("menuServiceItemRenderer")).filterIsInstance<JsonObject>().firstOrNull { entry ->
+            val text = (content(entry["title"]).ifEmpty { entry["text"]?.plainText().orEmpty() }).replace('\u2019', '\'')
+            names.any { text.startsWith(it) }
+        }?.firstText("feedbackToken")?.let { OWN_KEY + it }
 
     /** The text of the website's newer parts. */
     fun content(element: JsonElement?): String = (element as? JsonObject)?.text("content").orEmpty()
@@ -105,6 +115,9 @@ internal object WebRows {
         val facts = parts.mapNotNull { content(it["text"]).ifEmpty { null } }
         // The channel is a link, and what everyone gets to see is not.
         val owner = parts.firstOrNull { it.firstText("browseId")?.startsWith("UC") == true }
+        // Videos by two channels together name both, without a link. Only lists that show the channel's picture tell it at all.
+        val picture = item["metadata"].all("decoratedAvatarViewModel").firstOrNull() ?: item["metadata"].all("avatarStackViewModel").firstOrNull()
+        val ownerName = content(owner?.get("text")).ifEmpty { if (picture == null) "" else facts.firstOrNull().orEmpty() }
         val badges = item["contentImage"].all("thumbnailBadgeViewModel").filterIsInstance<JsonObject>().toList()
         val texts = badges.mapNotNull { it.text("text") }
         val isMusic = badges.any { it.firstText("imageName") == "MUSIC" }
@@ -121,12 +134,14 @@ internal object WebRows {
         }
         val count = facts.firstOrNull { it.endsWith("views") || it.endsWith("view") || it.endsWith("watching") }
         return VideoSummary(
-            id = id, title = title, channel = content(owner?.get("text")),
+            id = id, title = title, channel = ownerName,
             durationSeconds = texts.firstNotNullOfOrNull { secondsIn(it).takeIf { seconds -> seconds > 0 } } ?: 0,
             isLive = "LIVE" in texts, isShort = false, thumbnailUrl = sourceIn(item["contentImage"]),
             viewCount = count?.let(::amountIn), published = facts.firstOrNull { it.endsWith("ago") },
-            channelAvatarUrl = sourceIn(item["metadata"].all("decoratedAvatarViewModel").firstOrNull()), channelId = owner.firstText("browseId"),
+            channelAvatarUrl = sourceIn(picture), channelId = owner.firstText("browseId") ?: picture?.let { item["metadata"].all("browseId").filterIsInstance<JsonPrimitive>().firstOrNull { id -> id.content.startsWith("UC") }?.content },
             verified = markIn(owner) != ChannelMark.NONE, isArtist = markIn(owner) == ChannelMark.ARTIST, isMusic = isMusic,
+            watchedPercent = (item["contentImage"].all("thumbnailOverlayProgressBarViewModel").firstOrNull() as? JsonObject)?.number("startPercent") ?: 0,
+            dismissKey = keyOf(about?.get("menuButton"), "Not interested"), hideChannelKey = keyOf(about?.get("menuButton"), "Don't recommend"),
         )
     }
 
@@ -151,6 +166,8 @@ internal object WebRows {
             isArtist = markIn(item["ownerBadges"]) == ChannelMark.ARTIST,
             isMusic = item["thumbnailOverlays"].all("iconType").any { (it as? JsonPrimitive)?.content == "MUSIC" },
             labels = item["badges"].all("metadataBadgeRenderer").mapNotNull { (it as? JsonObject)?.text("label") }.toList(),
+            watchedPercent = (item["thumbnailOverlays"].all("thumbnailOverlayResumePlaybackRenderer").firstOrNull() as? JsonObject)?.number("percentDurationWatched") ?: 0,
+            dismissKey = keyOf(item["menu"], "Not interested"), hideChannelKey = keyOf(item["menu"], "Don't recommend"),
         )
     }
 

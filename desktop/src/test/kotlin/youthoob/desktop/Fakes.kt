@@ -88,7 +88,9 @@ class FakeSource : VideoSource {
         return "WEBVTT ${subtitles.language}\n\n00:00:05.000 --> 00:00:06.000\nGood morning\n\n00:00:30.000 --> 00:00:31.000\nGood night"
     }
 
-    override fun cardDetails(videoId: String) = CardDetails("UCfake", "file:/no-picture", verified = true, viewCount = 5_000_000)
+    /** Real names of channels, where the lists here give another one. */
+    val realNames = mutableMapOf<String, String>()
+    override fun cardDetails(videoIds: List<String>) = videoIds.associateWith { CardDetails(realNames[it] ?: "Channel", realNames[it]?.let { name -> "UC-$name" } ?: "UCfake", "file:/no-picture", verified = true, viewCount = 5_000_000) }
     override fun shorts() = SearchPage(listOf(summary("s1", isShort = true), summary("s2", isShort = true)), next = { SearchPage(listOf(summary("s3", isShort = true)), next = null) })
 
     override fun liveChat(videoId: String) = object : LiveChat {

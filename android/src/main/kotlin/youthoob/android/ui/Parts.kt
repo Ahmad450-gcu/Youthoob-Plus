@@ -167,9 +167,9 @@ private fun cardShade(): Color {
 
 /** A video as wide as the screen, as on Home. */
 @Composable
-fun VideoCard(video: VideoSummary, state: AppState, onOpen: () -> Unit = { state.openVideo(video) }) {
-    val known = state.book[video.channel]
-    LaunchedEffect(video.id) { if (video.channelAvatarUrl == null) state.book.want(video) }
+fun VideoCard(listed: VideoSummary, state: AppState, onOpen: () -> Unit = { state.openVideo(listed) }) {
+    val video = state.book.complete(listed)
+    LaunchedEffect(listed.id) { state.book.want(listed) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val skin = LocalSkin.current
     val shade = if (skin == null) cardShade() else Color.Transparent
@@ -190,7 +190,7 @@ fun VideoCard(video: VideoSummary, state: AppState, onOpen: () -> Unit = { state
                     for (label in video.labels) Text(label, Modifier.border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(2.dp)).padding(horizontal = 4.dp), color = muted, style = MaterialTheme.typography.labelSmall)
                 }
                 Row(Modifier.padding(start = 16.dp, end = 6.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ChannelPicture(video.channelAvatarUrl ?: known?.avatarUrl, video.channel, 36.dp, Modifier.clip(CircleShape).clickable { state.openChannel(video.channelId, video.channel) })
+                    ChannelPicture(video.channelAvatarUrl, video.channel, 36.dp, Modifier.clip(CircleShape).clickable { state.openChannel(video.channelId, video.channel) })
                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
                         if (video.channel.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(video.channel, Modifier.weight(1f, fill = false), color = muted, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -284,7 +284,9 @@ private fun Modifier.onPane(): Modifier {
 
 /** A video with a small picture at the left, as in the history and in playlists. */
 @Composable
-fun VideoRow(video: VideoSummary, state: AppState, onOpen: () -> Unit = { state.openVideo(video) }) {
+fun VideoRow(listed: VideoSummary, state: AppState, onOpen: () -> Unit = { state.openVideo(listed) }) {
+    val video = state.book.complete(listed)
+    LaunchedEffect(listed.id) { state.book.want(listed) }
     val skin = LocalSkin.current?.cards == true
     Box(Modifier.onPane().clickable(onClick = onOpen)) {
         Row(if (skin) Modifier.padding(8.dp) else Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)) {

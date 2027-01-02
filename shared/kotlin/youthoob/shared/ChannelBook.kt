@@ -1,6 +1,7 @@
 package youthoob.shared
 
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.snapshots.Snapshot
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,35 +20,47 @@ import youthoob.core.Rest
 import youthoob.core.VideoSummary
 
 /**
- * The pictures of channels, which the home feed leaves out. Everything the app comes across is kept on disk, so each
- * channel is asked for once at most. It asks slowly, one channel after the other, and stops when YouTube refuses:
- * asking for every card on its own once got the whole connection refused.
+ * What the home feed leaves out or gets wrong: the pictures of channels, and the channel's name, where it gives the artist
+ * instead. It asks for many videos together, because asking for every card on its own once got the whole connection refused.
  */
 class ChannelBook(
     private val file: File,
     private val scope: CoroutineScope,
-    private val ask: (videoId: String) -> CardDetails?,
+    private val ask: (videoIds: List<String>) -> Map<String, CardDetails>,
     private val refused: () -> Boolean,
     private val log: (String) -> Unit = {},
-    private val pause: Long = 700,
+    private val pause: Long = 250,
     private val rest: Rest = Rest(),
 ) {
     private val known = mutableStateMapOf<String, CardDetails>()
-    /** Channels to ask for, each with one of its videos. */
-    private val waiting = LinkedHashMap<String, String>()
+    private val videos = mutableStateMapOf<String, CardDetails>()
+    private val waiting = LinkedHashSet<String>()
     private val unanswered = HashSet<String>()
     private var working = false
     private var unsaved = false
 
     init {
         file.readJson()?.forEach { (name, entry) ->
-            if (entry is JsonObject) known[name] = CardDetails(entry.value("id")?.contentOrNull, entry.value("picture")?.contentOrNull, entry.value("verified")?.booleanOrNull == true)
+            if (entry is JsonObject) known[name] = CardDetails(name, entry.value("id")?.contentOrNull, entry.value("picture")?.contentOrNull, entry.value("verified")?.booleanOrNull == true)
         }
     }
 
     operator fun get(name: String): CardDetails? = known[name]
 
-    fun isWaiting(name: String) = name !in known && name !in unanswered && !resting
+    /** What is known about the channel of [video]. */
+    fun about(video: VideoSummary): CardDetails? = videos[video.id] ?: known[video.channel]
+
+    /** [video] with the channel's real name and everything else that is known by now. */
+    fun complete(video: VideoSummary): VideoSummary {
+        if (video.channelAvatarUrl != null) return video
+        val more = about(video) ?: return video
+        return video.copy(
+            channel = more.channel.ifEmpty { video.channel }, channelId = more.channelId ?: video.channelId,
+            channelAvatarUrl = more.avatarUrl, verified = video.verified || more.verified,
+        )
+    }
+
+    fun isWaiting(video: VideoSummary) = about(video) == null && video.id !in unanswered && !resting
 
     private val resting get() = rest.active || refused()
 
@@ -55,26 +68,32 @@ class ChannelBook(
     fun learn(name: String, id: String?, picture: String?, verified: Boolean = false) {
         if (name.isBlank() || picture == null) return
         val old = known[name]
-        val new = CardDetails(id ?: old?.channelId, picture, verified || old?.verified == true)
+        val new = CardDetails(name, id ?: old?.channelId, picture, verified || old?.verified == true)
         if (new == old) return
         known[name] = new
-        waiting.remove(name)
         unsaved = true
         work()
     }
 
     fun want(video: VideoSummary) {
-        val name = video.channel
-        if (name.isBlank() || name in known || name in unanswered) return
+        if (video.channelAvatarUrl != null || video.id in videos || video.id in unanswered) return
         // The newest wish comes first, and cards that are long gone are forgotten.
-        waiting.remove(name)
-        waiting[name] = video.id
-        while (waiting.size > 30) waiting.remove(waiting.keys.first())
+        waiting.remove(video.id)
+        waiting += video.id
+        while (waiting.size > 2 * TOGETHER) waiting.remove(waiting.first())
         work()
+    }
+
+    /** Asks about [list] now, and returns once the answer is there. */
+    suspend fun find(list: List<VideoSummary>) {
+        val open = list.map { it.id }.filter { it !in videos && it !in unanswered }
+        for (some in open.chunked(TOGETHER)) if (!resting) askFor(some)
+        if (unsaved) work()
     }
 
     fun clear() {
         known.clear()
+        videos.clear()
         waiting.clear()
         unanswered.clear()
         unsaved = false
@@ -88,9 +107,9 @@ class ChannelBook(
             try {
                 while (waiting.isNotEmpty() || unsaved) {
                     delay(pause)
-                    if (waiting.isNotEmpty() && !resting) askNext()
+                    if (waiting.isNotEmpty() && !resting) askFor(waiting.toList().takeLast(TOGETHER))
                     if (unsaved && (waiting.isEmpty() || resting)) save()
-                    if (resting && waiting.isNotEmpty()) delay(pause * 40)
+                    if (resting && waiting.isNotEmpty()) delay(pause * 100)
                 }
             } finally {
                 working = false
@@ -98,17 +117,24 @@ class ChannelBook(
         }
     }
 
-    private suspend fun askNext() {
-        val (name, videoId) = waiting.entries.last()
-        val reply = withContext(Dispatchers.IO) { runCatching { ask(videoId) } }
-        val found = reply.getOrNull()
+    private suspend fun askFor(ids: List<String>) {
+        val reply = withContext(Dispatchers.IO) { runCatching { ask(ids) } }
         reply.exceptionOrNull()?.let {
-            log("No picture of a channel: $it")
+            log("No details of channels: $it")
             if (it is RefusedException) return rest.refused()
         }
         rest.over()
-        waiting.remove(name)
-        if (found?.avatarUrl != null) learn(name, found.channelId, found.avatarUrl, found.verified) else unanswered += name
+        waiting -= ids.toSet()
+        val found = reply.getOrDefault(emptyMap()).filterValues { it.avatarUrl != null && it.channel.isNotBlank() }
+        unanswered += ids - found.keys
+        // All at once, so that the page is only drawn again once.
+        Snapshot.withMutableSnapshot {
+            if (videos.size > 3_000) videos.clear()
+            for ((id, about) in found) {
+                videos[id] = about
+                learn(about.channel, about.channelId, about.avatarUrl, about.verified)
+            }
+        }
     }
 
     private suspend fun save() {
@@ -128,5 +154,10 @@ class ChannelBook(
                 file.writeText(json.toString())
             }.onFailure { log("Channels were not saved: $it") }
         }
+    }
+
+    private companion object {
+        /** As many as YouTube takes in one question. */
+        const val TOGETHER = 48
     }
 }

@@ -164,7 +164,7 @@ class NewPipeVideoSource(visitor: File? = null) : VideoSource {
 
     override fun channelIdOf(handle: String) = web.channelIdOf(handle)
     override fun shorts() = web.shorts()
-    override fun cardDetails(videoId: String) = web.cardDetails(videoId)
+    override fun cardDetails(videoIds: List<String>) = web.cardDetails(videoIds)
 
     override fun channelVideos(channelId: String, order: VideoOrder, tab: ChannelTab) = web.channelVideos(channelId, order, tab)
 

@@ -127,7 +127,9 @@ fun VideoCard(listed: VideoSummary, state: AppState, onRemove: (() -> Unit)? = n
                 Box(Modifier.channelLink(video.channelId, state)) { ChannelPicture(video.channelAvatarUrl, video.channel, 36.dp, loading = video.channelAvatarUrl == null && state.awaitsPicture(video)) }
                 Spacer(Modifier.width(8.dp))
             }
-            Column(Modifier.weight(1f)) {
+            // Always the room of a title with two lines, so that the cards beside each other are equally high.
+            val room = with(LocalDensity.current) { (MaterialTheme.typography.titleMedium.lineHeight * 2).toDp() + MaterialTheme.typography.bodyMedium.lineHeight.toDp() } + 4.dp
+            Column(Modifier.weight(1f).heightIn(min = if (simple) 0.dp else room)) {
                 if (simple) VideoText(video, state, color) else CardText(video, state, color)
             }
             Box(Modifier.offset(x = 10.dp, y = (-6).dp).width(30.dp).height(34.dp)) { VideoMenu(video, state, onRemove) }

@@ -51,6 +51,7 @@ import kotlinx.serialization.json.add
 import youthoob.core.Account
 import youthoob.core.AccountActions
 import youthoob.core.Channel
+import youthoob.core.ChannelNeededException
 import youthoob.core.ChannelSummary
 import youthoob.core.ChannelTab
 import youthoob.core.ChatMessage
@@ -215,6 +216,8 @@ class CommentList(val videoId: String, internal val first: () -> CommentPage) {
     val ownReplies = mutableStateMapOf<String, List<Comment>>()
     var posting by mutableStateOf(false)
     var postError by mutableStateOf<String?>(null)
+    /** The account has no channel yet, which YouTube wants for comments. */
+    var needsChannel by mutableStateOf(false)
     internal var next: (() -> CommentPage)? = null
     internal var started = false
     var hasMore by mutableStateOf(true)
@@ -407,6 +410,7 @@ class AppState(
                 }
                 if (approved) break
             }
+            website?.closeWindow()
             startOver()
         } catch (e: CancellationException) {
             throw e
@@ -417,7 +421,7 @@ class AppState(
     }
 
     private var website: Website? = null
-    /** Whether YouTube's own player is signed in, which helps when YouTube refuses unknown visitors. Null where there is none. */
+    /** Whether the user is signed in on YouTube's website inside the app. Null where the app has no website. */
     var websiteSignedIn by mutableStateOf<Boolean?>(null)
         private set
 
@@ -426,11 +430,24 @@ class AppState(
         websiteSignedIn = website.signedIn
     }
 
+    /** One window for both of Google's questions: first who the user is, then whether the app may show their lists. */
+    fun signInInside() {
+        val code = signInCode
+        website?.signIn(code?.let { it.pageUrl + "?user_code=" + it.userCode }, code?.userCode) { scope.launch { websiteSignedIn = website?.signedIn; refreshCommenting() } }
+    }
+
+    /** YouTube's own page for it, which the user fills in. */
+    fun createChannel() {
+        website?.signIn("https://www.youtube.com/create_channel") { }
+    }
+
     /** Opens Google's page in a window. A video that waits for it in YouTube's own player then starts again. */
     fun signInToWebsite() {
         website?.signIn { done ->
             scope.launch {
                 websiteSignedIn = website?.signedIn
+                refreshCommenting()
+                if (done) showWebsiteHome()
                 val watch = playing ?: return@launch
                 if (!done || !watch.official && watch.error == null) return@launch
                 watch.official = false
@@ -442,12 +459,22 @@ class AppState(
         }
     }
 
+    /** Home is a different one now. Everything else stays as it is. */
+    private fun showWebsiteHome() {
+        topics.clear()
+        topicsWanted = false
+        val home = history.first()
+        if (home is Screen.FeedPage && home.feed == Feed.HOME) history[0] = Screen.FeedPage(Feed.HOME)
+        if (screen is Screen.FeedPage) loadTopics()
+    }
+
     /** The sign-in to offer on a video that failed, or null where it would not help. */
     fun signInFor(watch: Screen.Watch): (() -> Unit)? = ::signInToWebsite.takeIf { watch.officialFailed && websiteSignedIn == false }
 
     fun signOutOfWebsite() {
         website?.signOut()
         websiteSignedIn = website?.signedIn
+        refreshCommenting()
     }
 
     fun signOut() {
@@ -751,7 +778,7 @@ class AppState(
                     val next = results.next
                     val page = withContext(Dispatchers.IO) { if (next != null) next() else firstPage(results) }
                     val suggested = results is Screen.TopicPage || results is Screen.FeedPage && results.feed !in OwnFeeds
-                    val new = page.videos.filter { known.add(it.id) && !(suggested && hiddenChannels.has(it)) }
+                    val new = page.videos.filter { known.add(it.id) && !(suggested && hiddenChannels.has(complete(it))) }
                     val newChannels = page.channels.filter { known.add(it.id) }
                     val newPlaylists = page.playlists.filter { known.add(it.id) }
                     results.videos += new
@@ -766,6 +793,10 @@ class AppState(
                     results.started = true
                     page.notice?.let { results.notice = it }
                     if (results is Screen.Shorts && results.watch == null) showShort(results, 0)
+                    if (results is Screen.Shorts) scope.launch {
+                        book.find(new)
+                        skipHidden(results)
+                    }
                     if (new.isNotEmpty() || newEntries.isNotEmpty() || newChannels.isNotEmpty() || newPlaylists.isNotEmpty() || page.next == null) break
                 }
             } catch (e: CancellationException) {
@@ -802,15 +833,10 @@ class AppState(
     }
 
     /** [video] with everything that is known about its channel by now. */
-    fun complete(video: VideoSummary): VideoSummary {
-        val more = book[video.channel] ?: return video
-        return video.copy(
-            channelId = video.channelId ?: more.channelId, channelAvatarUrl = video.channelAvatarUrl ?: more.avatarUrl, verified = video.verified || more.verified,
-        )
-    }
+    fun complete(video: VideoSummary) = book.complete(video)
 
     /** True while the picture of the channel may still come. */
-    fun awaitsPicture(video: VideoSummary) = video.channelAvatarUrl == null && book.isWaiting(video.channel)
+    fun awaitsPicture(video: VideoSummary) = video.channelAvatarUrl == null && book.isWaiting(video)
 
     /** The subjects YouTube suggests to this user, as buttons above Home. */
     val topics = mutableStateListOf<HomeTopic>()
@@ -856,7 +882,9 @@ class AppState(
         shelfLoading = true
         scope.launch {
             val found = withContext(Dispatchers.IO) { runCatching { source.shorts().videos } }.onFailure { log("Shorts failed: $it") }.getOrDefault(emptyList())
-            shelf += found.filter { it.title.isNotEmpty() }
+            val named = found.filter { it.title.isNotEmpty() }
+            book.find(named)
+            shelf += named.filterNot { hiddenChannels.has(complete(it)) }
             shelfLoading = false
         }
     }
@@ -952,10 +980,24 @@ class AppState(
     /** Takes everything of the video's channel out of the suggestions, and tells YouTube where it lets us. */
     fun hideChannel(video: VideoSummary) {
         hiddenChannels.hide(video)
-        history.filterIsInstance<Screen.VideoList>().filter { it is Screen.TopicPage || it is Screen.FeedPage && it.feed !in OwnFeeds }.forEach { list -> list.videos.removeAll(hiddenChannels::has) }
+        history.filterIsInstance<Screen.VideoList>().filter { it is Screen.TopicPage || it is Screen.FeedPage && it.feed !in OwnFeeds }.forEach { list -> list.videos.removeAll { hiddenChannels.has(complete(it)) } }
+        (screen as? Screen.Shorts)?.let { page ->
+            val current = page.videos.getOrNull(page.index)
+            skipHidden(page)
+            if (current?.id == video.id) moveShort(1)
+        }
+        shelf.removeAll { hiddenChannels.has(complete(it)) }
         toast = "${video.channel} will not be suggested anymore. You can undo this in Settings."
         val key = video.hideChannelKey ?: return
         scope.launch(Dispatchers.IO) { runCatching { actions.notInterested(key) }.onFailure { log("Hiding a channel on YouTube failed: $it") } }
+    }
+
+    /** Takes the Shorts of hidden channels out of those that are still to come. */
+    private fun skipHidden(page: Screen.Shorts) {
+        val now = page.index
+        val gone = page.videos.filterIndexed { place, video -> place > now && hiddenChannels.has(complete(video)) }.toSet()
+        if (gone.isNotEmpty()) page.videos.removeAll(gone)
+        if (page.videos.size - now < 4) loadMore(page)
     }
 
     /** Reports are made on YouTube's own page, where the user can choose the reason. */
@@ -1167,7 +1209,7 @@ class AppState(
         watch.queue.getOrNull(watch.queue.indexOfFirst { it.id == watch.videoId } + 1)?.let { return it }
         if (watch.queue.isNotEmpty() && !watch.goesOn) return null
         val seen = history.filterIsInstance<Screen.Watch>().mapTo(HashSet()) { it.videoId } + watch.videoId
-        return watch.page.related.firstOrNull { !hiddenChannels.has(it) && it.id !in seen && !it.isLive && !it.isShort }
+        return watch.page.related.firstOrNull { !hiddenChannels.has(complete(it)) && it.id !in seen && !it.isLive && !it.isShort }
     }
 
     fun playNext(watch: Screen.Watch) {
@@ -1222,6 +1264,7 @@ class AppState(
         val parent = replyTo?.id?.substringBefore('.')
         list.posting = true
         list.postError = null
+        list.needsChannel = false
         scope.launch {
             try {
                 val id = withContext(Dispatchers.IO) { commenting.post(list.videoId, content, parent) }
@@ -1238,6 +1281,8 @@ class AppState(
             } catch (e: Exception) {
                 log("Comment failed: $e")
                 list.postError = friendlyError(e)
+                list.needsChannel = e is ChannelNeededException
+                websiteSignedIn = website?.signedIn
                 refreshCommenting()
             } finally {
                 list.posting = false
@@ -1264,6 +1309,8 @@ class AppState(
     }
 
     fun openCommentSetup() {
+        // The key from Google is only for where the app has no website.
+        if (website != null) return signInToWebsite()
         commentSetupError = null
         if (screen != Screen.CommentSetup) history.add(Screen.CommentSetup)
     }

@@ -112,7 +112,7 @@ fun DownloadsScreen(state: AppState) = Column(Modifier.fillMaxSize()) {
 }
 
 @Composable
-private fun NameDialog(title: String, before: String, action: String, onClose: () -> Unit, onName: (String) -> Unit) {
+fun NameDialog(title: String, before: String, action: String, onClose: () -> Unit, onName: (String) -> Unit) {
     var name by remember { mutableStateOf(before) }
     AlertDialog(
         onClose,

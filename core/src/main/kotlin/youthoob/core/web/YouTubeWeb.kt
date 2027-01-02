@@ -43,21 +43,16 @@ class YouTubeWeb internal constructor(private val base: String) {
     constructor() : this("https://www.youtube.com")
 
     private val http = Web.client(followRedirects = true)
+    private val plain = Web.client()
 
-    /** Asks for a handful of fields only, so the answer is about 1 KB instead of 500. */
-    fun cardDetails(videoId: String): CardDetails? {
-        val reply = ask("next", CARD_FIELDS) { put("videoId", videoId) }
-        val owner = reply.findAll("videoOwnerRenderer").firstOrNull() as? JsonObject ?: return null
-        // Videos by several channels together show the pictures of all of them. The first is the one that uploaded it.
-        val pictures = (owner.findAll("thumbnails") + owner.findAll("sources")).filterIsInstance<JsonArray>().firstOrNull().orEmpty().filterIsInstance<JsonObject>()
-        val picture = pictures.sortedBy { it.number("width") ?: 0 }.let { all -> all.firstOrNull { (it.number("width") ?: 0) >= CARD_PICTURE } ?: all.lastOrNull() }
-        val counts = reply.findAll("videoViewCountRenderer").firstOrNull() as? JsonObject
-        return CardDetails(
-            channelId = owner.findAll("browseId").firstText(),
-            avatarUrl = picture?.text("url")?.let { if (it.startsWith("//")) "https:$it" else it },
-            verified = owner.findAll("style").filterIsInstance<JsonPrimitive>().any { it.content.startsWith("BADGE_STYLE_TYPE_VERIFIED") },
-            viewCount = listOfNotNull(counts?.get("viewCount"), counts?.get("shortViewCount")).firstNotNullOfOrNull { countIn(it.plainText()) },
-        )
+    /** Puts the videos in a list that YouTube makes up for the occasion, because lists say everything about their videos at once. */
+    fun cardDetails(videoIds: List<String>): Map<String, CardDetails> {
+        if (videoIds.isEmpty()) return emptyMap()
+        val reply = plain.send(WebRequest("$base/watch_videos?video_ids=" + videoIds.take(LIST_LENGTH).joinToString(","), listOf("User-Agent" to BROWSER), timeoutSeconds = 15, keepBody = false))
+        if (reply.status == 429) throw RefusedException()
+        val list = reply.header("Location")?.let { Regex("[?&]list=([\\w-]+)").find(it) }?.groupValues?.get(1) ?: throw IOException("YouTube made no list (error ${reply.status}).")
+        return WebRows.entries(ask("browse") { put("browseId", "VL$list") }).filterIsInstance<VideoSummary>()
+            .associate { it.id to CardDetails(it.channel, it.channelId, it.channelAvatarUrl, it.verified, it.viewCount) }
     }
 
     /** The ID behind a channel's [handle], such as "@name". */
@@ -303,19 +298,18 @@ class YouTubeWeb internal constructor(private val base: String) {
 
     private fun Sequence<JsonElement>.firstText(numbers: Boolean = false) = filterIsInstance<JsonPrimitive>().firstOrNull { it.isString || numbers }?.content
 
-    private fun ask(what: String, fields: String? = null, content: JsonObjectBuilder.() -> Unit): JsonObject {
+    private fun ask(what: String, content: JsonObjectBuilder.() -> Unit): JsonObject {
         val body = buildJsonObject {
             putJsonObject("context") {
                 putJsonObject("client") {
                     put("clientName", "WEB")
-                    put("clientVersion", "2.20261201.00.00")
+                    put("clientVersion", VERSION)
                     put("hl", "en")
                 }
             }
             content()
         }
-        val only = fields?.let { "&fields=" + URLEncoder.encode(it, "UTF-8") }.orEmpty()
-        return read("$base/youtubei/v1/$what?prettyPrint=false$only", body)
+        return read("$base/youtubei/v1/$what?prettyPrint=false", body)
     }
 
     private fun read(url: String, body: JsonObject? = null): JsonObject {
@@ -327,16 +321,15 @@ class YouTubeWeb internal constructor(private val base: String) {
         return Json.parseToJsonElement(reply.text).jsonObject
     }
 
-    private companion object {
+    internal companion object {
+        const val VERSION = "2.20261201.00.00"
         const val NAMED_SHORTS = 8
 
         /** About 300 videos. */
         const val SORTED_PAGES = 10
 
-        /** Wide enough for a channel's picture on a card, also on sharp screens. */
-        const val CARD_PICTURE = 88
-        const val CARD_FIELDS = "contents.twoColumnWatchNextResults.results.results.contents(videoPrimaryInfoRenderer.viewCount," +
-            "videoSecondaryInfoRenderer.owner.videoOwnerRenderer(thumbnail,avatarStack,badges,navigationEndpoint.browseEndpoint.browseId))"
+        /** What one address can hold. */
+        const val LIST_LENGTH = 48
         const val BROWSER = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
     }
 }

@@ -51,9 +51,7 @@ fun CommentSetupScreen(state: AppState) {
     var attempt by remember { mutableIntStateOf(0) }
     // Stops waiting for Google as soon as the user leaves this screen.
     LaunchedEffect(attempt) { if (attempt > 0) state.connectComments() }
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp).widthIn(max = 720.dp), Arrangement.spacedBy(18.dp),
-    ) {
+    ScrollingPage(Modifier.padding(32.dp).widthIn(max = 720.dp), Arrangement.spacedBy(18.dp)) {
         Text("Set up commenting", style = MaterialTheme.typography.headlineMedium)
         if (state.commentsReady) {
             Text("Ready. You comment as ${state.commentName ?: "your YouTube channel"}.")
@@ -61,7 +59,7 @@ fun CommentSetupScreen(state: AppState) {
                 Button({ state.back() }) { Text("Done") }
                 OutlinedButton(state::disconnectComments) { Text("Disconnect") }
             }
-            return@Column
+            return@ScrollingPage
         }
         Text("YouTube does not let the TV sign-in write comments. Google's official service does, with a free key of your own. You only do this once.", color = muted)
         Steps.forEachIndexed { index, step ->

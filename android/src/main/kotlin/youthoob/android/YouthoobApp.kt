@@ -22,6 +22,9 @@ import youthoob.core.tv.TvAccountActions
 import youthoob.core.tv.TvClient
 import youthoob.core.tv.TvFeeds
 import youthoob.core.tv.TvWatchReporter
+import youthoob.core.web.AccountFeeds
+import youthoob.core.web.WebsiteAccount
+import youthoob.core.web.WebsiteActions
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -39,7 +42,8 @@ class YouthoobApp : Application(), SingletonImageLoader.Factory {
 }
 
 /** The shared code, put together for this phone. */
-class Sources(filesDir: File) {
+class Sources(context: android.content.Context) {
+    private val filesDir: File = context.filesDir
     val log: (String) -> Unit = { Log.i("Youthoob", it) }
     val videos = FallbackVideoSource(NewPipeVideoSource(File(filesDir, "visitor.json")), listOf(KidsLoader()), log = log)
 
@@ -52,8 +56,10 @@ class Sources(filesDir: File) {
     private val tv = TvClient(File(filesDir, "player-version.txt"))
     private val google = GoogleAccount(tv, KeystoreFile(File(filesDir, "account.bin")))
     val account: youthoob.core.Account = google
-    val feeds = TvFeeds(tv, google, log)
-    val actions = TvAccountActions(tv, google)
+    val website = PhoneWebsite(context, log)
+    val onWebsite = WebsiteAccount(website)
+    val feeds = AccountFeeds(TvFeeds(tv, google, log), onWebsite, log)
+    val actions = WebsiteActions(TvAccountActions(tv, google), onWebsite)
     val reporter = TvWatchReporter(tv, google)
     val sponsors = SponsorBlock()
     val dislikes = ReturnYouTubeDislike()

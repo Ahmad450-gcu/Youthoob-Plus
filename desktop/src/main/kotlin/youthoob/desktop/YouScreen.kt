@@ -74,7 +74,7 @@ fun YouScreen(page: Screen.You, state: AppState) {
     // The page is tinted in the color of the user's picture.
     var hue by remember { mutableStateOf<Float?>(null) }
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).glow(hue.takeIf { dark }).padding(start = 64.dp, end = 79.dp, top = 48.dp, bottom = 24.dp)) {
+    ScrollingPage(Modifier.glow(hue.takeIf { dark }).padding(start = 64.dp, end = 79.dp, top = 48.dp, bottom = 24.dp)) {
         Owner(state, hue) { hue = it }
         HistoryRow(page.history, state)
         Library(page, state)

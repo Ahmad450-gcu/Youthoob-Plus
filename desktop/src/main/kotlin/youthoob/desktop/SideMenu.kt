@@ -135,8 +135,9 @@ fun SideMenu(state: AppState, wide: Boolean, onDrawer: Boolean = false, onMore: 
         Skin.Kind.GLASS -> Modifier.padding(start = 12.dp, bottom = 12.dp).width(240.dp).skinPanel(24.dp)
         Skin.Kind.PAPER -> Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp).width(240.dp).skinPanel(24.dp)
     }
-    Column(
-        pane.fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 24.dp, top = 12.dp, bottom = 12.dp),
+    val scroll = rememberScrollState()
+    Box(pane.fillMaxHeight()) { Column(
+        Modifier.fillMaxHeight().verticalScroll(scroll).padding(start = 12.dp, end = 24.dp, top = 12.dp, bottom = 12.dp),
     ) {
         @Composable
         fun entries(vararg feeds: Feed) = feeds.forEach { feed ->
@@ -168,6 +169,8 @@ fun SideMenu(state: AppState, wide: Boolean, onDrawer: Boolean = false, onMore: 
         WideEntry("Settings", Icons.Outlined.Settings, state.screen == Screen.SettingsPage, state::openSettings)
         HorizontalDivider(Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
         MadeBy(Modifier.padding(horizontal = 12.dp), centered = false)
+    }
+        EdgeScrollbar(scroll)
     }
 }
 

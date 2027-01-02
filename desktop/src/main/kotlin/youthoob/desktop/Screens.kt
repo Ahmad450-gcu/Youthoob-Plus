@@ -1,5 +1,10 @@
 package youthoob.desktop
 
+import youthoob.shared.WebsiteOffer
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.ExpandLess
 import youthoob.shared.ColorChoice
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.TextButton
@@ -122,6 +127,8 @@ fun VideoListScreen(list: Screen.VideoList, state: AppState) {
             simple && feed != null -> TopicChips(Feed.entries, feed, state)
             feed in Topics || list is Screen.TopicPage -> HomeChips(feed, (list as? Screen.TopicPage)?.topic, state)
         }
+        if (feed == Feed.HOME && state.signedIn && state.websiteSignedIn == false && state.settings.current.offersWebsite)
+            WebsiteOffer(state::signInToWebsite, { state.settings.update { it.copy(offersWebsite = false) } }, Modifier.padding(horizontal = 24.dp, vertical = 8.dp).widthIn(max = 720.dp))
         if (list is Screen.Results) SearchBarBelow(list, state)
         val notice = list.notice
         if (notice != null && list.videos.isNotEmpty()) {
@@ -359,10 +366,7 @@ fun Centered(content: @Composable () -> Unit) {
 fun SettingsScreen(state: AppState, updates: AppUpdates? = null) {
     val store = state.settings
     val settings = store.current
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp).widthIn(max = 720.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
+    ScrollingPage(Modifier.padding(32.dp).widthIn(max = 720.dp), Arrangement.spacedBy(12.dp)) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium)
 
         SettingsPart("Google account") {
@@ -381,16 +385,16 @@ fun SettingsScreen(state: AppState, updates: AppUpdates? = null) {
         }
 
         state.websiteSignedIn?.let { signedIn ->
-            SettingsPart("YouTube's own player") {
+            SettingsPart("YouTube's website") {
                 Text(
-                    if (signedIn) "Signed in. When YouTube asks unknown visitors to sign in, the app goes on in YouTube's own player, which may show ads."
-                    else "YouTube sometimes asks for a sign-in before it plays a video, often with a VPN. Sign in here once, and the app can then go on in YouTube's own player. You type your password on Google's page, and the app never sees it.",
+                    if (signedIn) "Signed in. Home is the same as on YouTube, and you can write comments and create playlists. When YouTube refuses a video, the app goes on in YouTube's own player, which may show ads."
+                    else "Sign in here once to get the same Home as on YouTube, write comments, create playlists, and play videos that YouTube refuses to unknown visitors. You type your password on Google's page, and the app never sees it.",
                 )
-                if (signedIn) OutlinedButton(state::signOutOfWebsite) { Text("Sign out of the player") } else Button(state::signInToWebsite) { Text("Sign in for the player") }
+                if (signedIn) OutlinedButton(state::signOutOfWebsite) { Text("Sign out of the website") } else Button(state::signInToWebsite) { Text("Sign in") }
             }
         }
 
-        SettingsPart("Comments") {
+        if (state.websiteSignedIn == null) SettingsPart("Comments") {
             Text(if (state.commentsReady) "You comment as ${state.commentName ?: "your YouTube channel"}." else "Reading works without a setup. Writing needs a free key from Google, once.")
             OutlinedButton(state::openCommentSetup) { Text(if (state.commentsReady) "Change" else "Set up commenting") }
         }
@@ -496,8 +500,12 @@ fun SettingsScreen(state: AppState, updates: AppUpdates? = null) {
                 store.update { it.copy(hideShorts = on) }
             }
             val hidden = state.hiddenChannels.all
-            if (hidden.isNotEmpty()) Text("Channels you hid from Home and suggestions", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyLarge)
-            for ((id, name) in hidden) Row(Modifier.widthIn(max = 420.dp), verticalAlignment = Alignment.CenterVertically) {
+            var showHidden by remember { mutableStateOf(false) }
+            if (hidden.isNotEmpty()) Row(Modifier.padding(top = 12.dp).widthIn(max = 420.dp).fillMaxWidth().height(44.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.DropdownList) { showHidden = !showHidden }.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp)).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Hidden channels (${hidden.size})", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                Icon(if (showHidden) Icons.Default.ExpandLess else Icons.Default.ExpandMore, if (showHidden) "Close the list" else "Open the list")
+            }
+            if (showHidden) for ((id, name) in hidden) Row(Modifier.widthIn(max = 420.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
                 TextButton({ state.hiddenChannels.show(id) }) { Text("Show again") }
             }

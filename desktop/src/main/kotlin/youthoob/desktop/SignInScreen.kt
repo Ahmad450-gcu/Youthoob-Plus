@@ -20,10 +20,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,6 +43,7 @@ import java.net.URI
 @Composable
 fun SignInScreen(state: AppState) {
     var attempt by remember { mutableIntStateOf(0) }
+    var byCode by remember { mutableStateOf(false) }
     // Stops asking Google as soon as the user leaves this screen.
     LaunchedEffect(attempt) { state.signIn() }
 
@@ -53,6 +56,15 @@ fun SignInScreen(state: AppState) {
         when {
             error != null -> ErrorMessage(error) { attempt++ }
             code == null -> CircularProgressIndicator()
+            state.websiteSignedIn != null && !byCode -> {
+                Text("Sign in on Google's page, then press Allow there. This is all you ever need.")
+                Spacer(Modifier.height(16.dp))
+                Button(state::signInInside) { Text("Sign in") }
+                Spacer(Modifier.height(14.dp))
+                Text("If Google asks for a code, it is ${code.userCode}", color = muted)
+                Spacer(Modifier.height(6.dp))
+                TextButton({ byCode = true }) { Text("Sign in on another device instead") }
+            }
             else -> {
                 Text("Open Google's page and enter this code:")
                 SelectionContainer {

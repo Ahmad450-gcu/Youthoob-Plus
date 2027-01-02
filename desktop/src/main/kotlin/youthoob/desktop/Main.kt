@@ -88,6 +88,10 @@ import youthoob.core.tv.TvAccountActions
 import youthoob.core.tv.TvClient
 import youthoob.core.tv.TvFeeds
 import youthoob.core.tv.TvWatchReporter
+import youthoob.core.web.AccountFeeds
+import youthoob.core.web.WebsiteAccount
+import youthoob.core.web.WebsiteActions
+import youthoob.core.web.WebsiteCommenting
 import youthoob.windows.LocalReturn
 import youthoob.shared.AppUpdates
 import youthoob.windows.ProtectedFile
@@ -130,17 +134,19 @@ fun main(args: Array<String>) {
     )
     val mpvPath = File(tools, "mpv/mpv.exe").absolutePath
     val clips = ClipMaker(mpvPath, dataDir)
+    val webAccount = WebAccount(dataDir, log::add)
+    val onWebsite = WebsiteAccount(webAccount)
     val state = AppState(
-        source, StreamResolver(source), settings, TvFeeds(tv, account, log::add), account, TvWatchReporter(tv, account),
-        TvAccountActions(tv, account), SponsorBlock(), ReturnYouTubeDislike(), downloads, Uploads(File(dataDir, "uploads.json")),
-        CommentAccount(ProtectedFile(File(dataDir, "comments.bin")), LocalReturn()),
+        source, StreamResolver(source), settings, AccountFeeds(TvFeeds(tv, account, log::add), onWebsite, log::add), account, TvWatchReporter(tv, account),
+        WebsiteActions(TvAccountActions(tv, account), onWebsite), SponsorBlock(), ReturnYouTubeDislike(), downloads, Uploads(File(dataDir, "uploads.json")),
+        WebsiteCommenting(CommentAccount(ProtectedFile(File(dataDir, "comments.bin")), LocalReturn()), onWebsite),
         { stream, section, file -> clips.save(stream, section.from, section.to, file) }, File(dataDir, "channels.json"), log::add,
     )
     state.hasOfficialPlayer = true
-    val webAccount = WebAccount(dataDir, log::add)
     state.useWebsite(object : Website {
         override val signedIn get() = webAccount.signedIn
-        override fun signIn(onEnd: (Boolean) -> Unit) = webAccount.signIn(onEnd)
+        override fun signIn(next: String?, code: String?, onEnd: (Boolean) -> Unit) = webAccount.signIn(next, code, onEnd)
+        override fun closeWindow() = webAccount.closeWindow()
         override fun signOut() = webAccount.signOut()
     })
     // Supports opening the app with a YouTube link or a search.

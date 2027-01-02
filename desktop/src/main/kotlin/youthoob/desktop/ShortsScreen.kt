@@ -236,6 +236,9 @@ private fun Actions(page: Screen.Shorts, watch: Screen.Watch, state: AppState, m
             else -> "${(saved.progress * 100).toInt()}%"
         }) { if (saved == null || saved.error != null) state.downloadShort(watch) else state.openDownloads() }
         action(Icons.AutoMirrored.Outlined.Reply, "Share", "Share") { state.copyLink(watch.videoId) }
+        val details = watch.stream?.details
+        val video = watch.summary?.let(state::complete)?.let { it.copy(channel = details?.channel ?: it.channel, channelId = details?.channelId ?: it.channelId) }
+        if (video != null) VideoMenu(video, state)
     }
 }
 
@@ -250,6 +253,7 @@ private fun CommentPanel(page: Screen.Shorts, watch: Screen.Watch, state: AppSta
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp)) {
             if (list != null) Comments(list, state, watch) {}
         }
+        EdgeScrollbar(scroll)
         IconButton({ page.showsComments = false }, Modifier.align(Alignment.TopEnd).padding(4.dp)) { Icon(Icons.Default.Close, "Close comments") }
     }
 }

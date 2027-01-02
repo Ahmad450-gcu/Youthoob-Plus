@@ -254,12 +254,15 @@ private fun CommentBox(list: CommentList, replyTo: Comment?, state: AppState, on
         if (!active) return@Column
         list.postError?.let { error ->
             Text(error, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.error)
-            TextButton({ state.commentInBrowser(list.videoId, text) }) { Text("Copy the text and open youtube.com") }
+            Row {
+                if (list.needsChannel) TextButton(state::createChannel) { Text("Create a channel") }
+                TextButton({ state.commentInBrowser(list.videoId, text) }) { Text("Copy the text and open youtube.com") }
+            }
         }
         if (!state.commentsReady) {
-            Text("Writing comments needs a one-time setup.", Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (state.websiteSignedIn != null) "Sign in on YouTube's own page to write comments. You only do this once." else "Writing comments needs a one-time setup.", Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row {
-                TextButton(state::openCommentSetup) { Text("Set up commenting") }
+                TextButton(state::openCommentSetup) { Text(if (state.websiteSignedIn != null) "Sign in" else "Set up commenting") }
                 TextButton({ state.commentInBrowser(list.videoId, text) }) { Text("Comment on youtube.com instead") }
             }
         }

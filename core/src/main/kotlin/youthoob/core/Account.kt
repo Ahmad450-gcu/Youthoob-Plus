@@ -124,3 +124,6 @@ interface SecretStore {
 }
 
 class SignInException(message: String) : Exception(message)
+
+/** YouTube only takes comments from accounts with a channel. */
+class ChannelNeededException : Exception("YouTube only takes comments from accounts that have a channel. Create yours first, which is free.")

@@ -25,8 +25,8 @@ interface VideoSource : VideoLoader {
     /** An endless line of Shorts to swipe through. */
     fun shorts(): SearchPage = SearchPage(emptyList(), next = null)
 
-    /** What a feed leaves out about a video and its channel. Null when YouTube does not say. */
-    fun cardDetails(videoId: String): CardDetails? = null
+    /** What a feed leaves out about up to 48 videos and their channels, by video. Those that YouTube does not tell are missing. */
+    fun cardDetails(videoIds: List<String>): Map<String, CardDetails> = emptyMap()
 
     /** Null when the video has no open chat. */
     fun liveChat(videoId: String): LiveChat? = null
@@ -113,6 +113,8 @@ data class VideoSummary(
 
 /** What the card of a video shows besides the feed's own facts. */
 data class CardDetails(
+    /** The channel's real name. Feeds sometimes give the artist instead. */
+    val channel: String = "",
     val channelId: String? = null,
     val avatarUrl: String? = null,
     val verified: Boolean = false,

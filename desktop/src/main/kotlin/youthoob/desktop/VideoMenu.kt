@@ -211,7 +211,12 @@ fun NewPlaylistButton(state: AppState, videoId: String?) {
     PillButton("New playlist", { open = true }) { Icon(Icons.Default.Add, null) }
     if (!open) return
     if (!state.commentsReady) return Card("New playlist", { open = false }) {
-        Text("Google lets apps create playlists only after a one-time setup, the same one as for writing comments. Saving to playlists you already have works without it.", Modifier.width(360.dp))
+        val website = state.websiteSignedIn != null
+        Text(
+            if (website) "Sign in on YouTube's own page to create playlists. You only do this once." else
+                "Google lets apps create playlists only after a one-time setup, the same one as for writing comments. Saving to playlists you already have works without it.",
+            Modifier.width(360.dp),
+        )
         Row(Modifier.align(Alignment.End).padding(top = 12.dp)) {
             TextButton({
                 open = false
@@ -221,7 +226,7 @@ fun NewPlaylistButton(state: AppState, videoId: String?) {
                 open = false
                 state.saving = null
                 state.openCommentSetup()
-            }) { Text("Set up") }
+            }) { Text(if (website) "Sign in" else "Set up") }
         }
     }
     var title by remember { mutableStateOf("") }

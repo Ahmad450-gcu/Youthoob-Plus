@@ -176,6 +176,7 @@ fun PlayerControls(watch: Watch, state: AppState) {
                 val error = watch.error
                 if (error != null) Column(Modifier.align(Alignment.Center).padding(horizontal = 40.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
                     Text(error, color = Color.White, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+                    if (watch.refused && !state.websiteSignedIn) PillButton("Sign in and play", { state.fullscreen = false; state.go(youthoob.android.Page.Website()) }, strong = true)
                     PillButton("Try again", state::tryAgain)
                 } else Row(Modifier.align(Alignment.Center), Arrangement.spacedBy(36.dp), Alignment.CenterVertically) {
                     Round(Icons.Default.SkipPrevious, "Previous", 44) { state.previous() }

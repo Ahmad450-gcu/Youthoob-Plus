@@ -7,3 +7,8 @@
 -dontwarn java.beans.**
 -dontwarn javax.script.**
 -dontwarn com.google.re2j.**
+
+# Called by the page of YouTube that is open inside the app.
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}

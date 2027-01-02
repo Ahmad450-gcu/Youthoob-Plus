@@ -1,5 +1,7 @@
 package youthoob.desktop
 
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import youthoob.shared.LocalTitles
@@ -187,6 +189,47 @@ class YouTubeFeaturesTest {
         assertEquals(listOf("UC1" to "Loud"), state.hiddenChannels.all)
         runOnUiThread { state.hiddenChannels.show("UC1") }
         assertFalse(state.hiddenChannels.has(video))
+    }
+
+    @Test
+    fun `Shorts of a hidden channel are skipped, also those without a name`() = runComposeUiTest {
+        source.realNames += mapOf("s1" to "Quiet", "s2" to "Loud", "s3" to "Quiet")
+        runOnUiThread { state.hiddenChannels.hide(summary("z").copy(channel = "Loud", channelId = "UC-Loud")); state.openShorts() }
+        val page = state.screen as Screen.Shorts
+        waitUntil(timeoutMillis = 5_000) { page.videos.map { it.id } == listOf("s1", "s3") }
+    }
+
+    @Test
+    fun `hiding the channel of a Short goes on with the next one of another channel`() = runComposeUiTest {
+        source.realNames += mapOf("x" to "Loud", "w" to "Loud", "y" to "Quiet")
+        fun short(id: String) = summary(id, isShort = true).copy(channel = source.realNames.getValue(id), channelId = "UC-" + source.realNames[id])
+        runOnUiThread { state.openShorts(short("x"), listOf("x", "w", "y").map(::short)) }
+        val page = state.screen as Screen.Shorts
+        runOnUiThread { state.hideChannel(short("x")) }
+        waitUntil(timeoutMillis = 5_000) { page.videos.getOrNull(page.index)?.id == "y" }
+        assertFalse(page.videos.any { it.id == "w" })
+    }
+
+    @Test
+    fun `cards with a short and a long title are equally high`() = runComposeUiTest {
+        setContent {
+            AppTheme(state.settings.current) {
+                androidx.compose.foundation.layout.Row {
+                    for ((id, title) in listOf("a" to "Short", "b" to "A very long title that needs more than one line in a card of this width, and then some"))
+                        Box(Modifier.width(300.dp).testTag(id)) { VideoCard(summary(id).copy(title = title), state) }
+                }
+            }
+        }
+        assertEquals(onNodeWithTag("a").fetchSemanticsNode().size, onNodeWithTag("b").fetchSemanticsNode().size)
+    }
+
+    @Test
+    fun `hidden channels wait in a closed list in Settings`() = runComposeUiTest {
+        runOnUiThread { state.hiddenChannels.hide(summary("z").copy(channel = "Loud", channelId = "UC1")) }
+        setContent { AppTheme(state.settings.current) { SettingsScreen(state) } }
+        onAllNodesWithText("Loud").assertCountEquals(0)
+        onNodeWithText("Hidden channels (1)").performScrollTo().performClick()
+        onNodeWithText("Loud").performScrollTo().assertIsDisplayed()
     }
 
     @Test

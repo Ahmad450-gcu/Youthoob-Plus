@@ -63,6 +63,9 @@ import youthoob.core.PlaylistSummary
 import youthoob.core.Rating
 import youthoob.core.SearchPage
 import youthoob.core.Shelf
+import youthoob.core.ChannelNeededException
+import youthoob.core.RefusedException
+import youthoob.core.isRefusal
 import youthoob.core.SignInCode
 import youthoob.core.SignInException
 import youthoob.core.Transcript
@@ -76,7 +79,7 @@ import java.io.IOException
 /** Everything the screens show, and everything the user can do. */
 class AppState(private val app: YouthoobApp) {
     private val scope = MainScope()
-    private val sources = Sources(app.filesDir)
+    private val sources = Sources(app)
     private val log = sources.log
     val settings = SettingsStore(app)
     val player = PhonePlayer(app, app.http)
@@ -244,7 +247,7 @@ class AppState(private val app: YouthoobApp) {
                 val known = list.entries.mapTo(HashSet()) { it.key }
                 val fresh: List<Entry> = found.entries.ifEmpty { found.channels + found.playlists + found.videos }
                 val suggested = list in suggestions()
-                list.entries += fresh.filter { known.add(it.key) && !(suggested && it is VideoSummary && hiddenChannels.has(it)) }
+                list.entries += fresh.filter { known.add(it.key) && !(suggested && it is VideoSummary && hiddenChannels.has(book.complete(it))) }
                 list.next = found.next
                 list.notice = found.notice
                 if (found.filters.isNotEmpty()) list.filters = found.filters
@@ -528,8 +531,8 @@ class AppState(private val app: YouthoobApp) {
     /** Takes everything of the video's channel out of the suggestions, and tells YouTube where it lets us. */
     fun hideChannel(video: VideoSummary) {
         hiddenChannels.hide(video)
-        suggestions().forEach { list -> list.entries.removeAll { it is VideoSummary && hiddenChannels.has(it) } }
-        shelf.removeAll(hiddenChannels::has)
+        suggestions().forEach { list -> list.entries.removeAll { it is VideoSummary && hiddenChannels.has(book.complete(it)) } }
+        shelf.removeAll { hiddenChannels.has(book.complete(it)) }
         say("${video.channel} will not be suggested anymore. You can undo this in Settings.")
         val key = video.hideChannelKey ?: return
         scope.launch(Dispatchers.IO) { runCatching { sources.actions.notInterested(key) }.onFailure { log("Hiding a channel on YouTube failed: $it") } }
@@ -551,6 +554,8 @@ class AppState(private val app: YouthoobApp) {
         playJob?.cancel()
         askedAt = System.nanoTime()
         target.error = null
+        target.refused = false
+        target.official = false
         playJob = scope.launch {
             try {
                 downloads.saved(target.id)?.let { saved ->
@@ -578,7 +583,8 @@ class AppState(private val app: YouthoobApp) {
                 throw e
             } catch (e: Exception) {
                 log("Video failed: $e")
-                target.error = friendlyError(e)
+                target.refused = e is RefusedException || isRefusal(e.message)
+                if (target.refused && sources.website.signedIn && !target.video.isShort) useOfficial(target) else target.error = friendlyError(e)
             }
         }
     }
@@ -589,6 +595,12 @@ class AppState(private val app: YouthoobApp) {
         const val CLIP_QUALITY = 1080
         /** YouTube's links work for some hours. */
         const val LINKS_LAST = 3_600_000_000_000
+    }
+
+    /** YouTube's own page plays what it refuses to unknown visitors. */
+    private fun useOfficial(target: Watch) {
+        player.clear()
+        target.official = true
     }
 
     private var recovered: Watch? = null
@@ -685,7 +697,7 @@ class AppState(private val app: YouthoobApp) {
         val now = watch ?: return null
         val place = now.queue.indexOfFirst { it.id == now.id }
         now.queue.getOrNull(place + 1)?.let { return it }
-        return if (now.queue.isNotEmpty() && !now.goesOn) null else now.page?.related?.firstOrNull { !it.isShort && !it.isLive && !hiddenChannels.has(it) && passed.none { old -> old.id == it.id } }
+        return if (now.queue.isNotEmpty() && !now.goesOn) null else now.page?.related?.firstOrNull { !it.isShort && !it.isLive && !hiddenChannels.has(book.complete(it)) && passed.none { old -> old.id == it.id } }
     }
 
     /** Plays on in the small window. A video that failed has nothing to show there. */
@@ -971,6 +983,10 @@ class AppState(private val app: YouthoobApp) {
                 page.videos += found.videos.filter { known.add(it.id) }
                 page.next = found.next
                 page.asked = true
+                scope.launch {
+                    book.find(found.videos)
+                    skipHidden(page)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -980,6 +996,22 @@ class AppState(private val app: YouthoobApp) {
                 page.loading = false
             }
         }
+    }
+
+    /** Takes the Shorts of hidden channels out of those that are still to come. */
+    private fun skipHidden(page: Page.Shorts) {
+        val now = page.index
+        val gone = page.videos.filterIndexed { place, video -> place > now && hiddenChannels.has(book.complete(video)) }.toSet()
+        if (gone.isNotEmpty()) page.videos.removeAll(gone)
+        startShorts(page)
+    }
+
+    /** Hides the channel of the Short on screen. The next one, of another channel, then takes its place. */
+    fun hideShortChannel(watch: Watch) {
+        val page = page as? Page.Shorts ?: return
+        hideChannel(watch.video.copy(channel = watch.channel, channelId = watch.channelId))
+        skipHidden(page)
+        if (page.videos.getOrNull(page.index)?.id == watch.id && page.videos.size > page.index + 1) page.turnTo = page.index + 1
     }
 
     var short by mutableStateOf<Watch?>(null)
@@ -1104,7 +1136,85 @@ class AppState(private val app: YouthoobApp) {
         trails.values.flatten().filterIsInstance<Page.Home>().forEach { home -> home.list.entries.removeAll { it.key == video.id } }
     }
 
+    fun createPlaylist(choice: SaveChoice, title: String) {
+        saving = null
+        edit("Playlist created") {
+            sources.onWebsite.createPlaylist(title.trim(), isPrivate = true, choice.videoId)
+            scope.launch { ownListsAsked = false }
+        }
+    }
+
+    // ---- Writing comments ----
+
+    var draft by mutableStateOf<Draft?>(null)
+
+    fun write(watch: Watch, replyTo: Comment? = null, onPosted: (Comment) -> Unit = {}) {
+        if (!websiteSignedIn) return go(Page.Website())
+        draft = Draft(watch, replyTo, onPosted)
+    }
+
+    fun send(draft: Draft) {
+        if (draft.sending) return
+        draft.sending = true
+        draft.error = null
+        draft.needsChannel = false
+        scope.launch {
+            val text = draft.text.trim()
+            // The ID of a reply begins with the ID of the comment it belongs to.
+            val parent = draft.replyTo?.id?.substringBefore('.')
+            withContext(Dispatchers.IO) { runCatching { sources.onWebsite.post(draft.watch.id, text, parent) } }.onSuccess { id ->
+                val posted = Comment(id ?: "new ${System.nanoTime()}", owner?.handle ?: owner?.name ?: "You", text, avatarUrl = owner?.pictureUrl, published = "just now")
+                if (parent == null) {
+                    draft.watch.comments.add(0, posted)
+                    draft.watch.commentCount = draft.watch.commentCount?.plus(1)
+                }
+                draft.onPosted(posted)
+                if (this@AppState.draft === draft) this@AppState.draft = null
+                say(if (parent == null) "Comment posted" else "Reply posted")
+            }.onFailure {
+                log("Comment failed: $it")
+                draft.error = friendlyError(it)
+                draft.needsChannel = it is ChannelNeededException
+                websiteSignedIn = sources.website.signedIn
+            }
+            draft.sending = false
+        }
+    }
+
+    /** YouTube's own page for it, which the user fills in. */
+    fun createChannel() {
+        draft = null
+        go(Page.Website("https://m.youtube.com/create_channel"))
+    }
+
     // ---- Signing in ----
+
+    /** Whether the user is signed in on YouTube's website inside the app. */
+    var websiteSignedIn by mutableStateOf(sources.website.signedIn)
+        private set
+
+    fun websiteBegan(who: String) {
+        sources.website.began(who)
+        websiteSignedIn = true
+    }
+
+    /** Home is a different one now. What the user was doing goes on. */
+    fun websiteDone() {
+        back()
+        topic = null
+        topics.clear()
+        topicLists.clear()
+        for (each in listOf(Tab.HOME, Tab.SUBSCRIPTIONS)) trails[each]?.let { if (it.isNotEmpty()) it[0] = rootOf(each) }
+        val waiting = watch ?: return
+        if (waiting.refused) {
+            waiting.error = null
+            useOfficial(waiting)
+            expanded = true
+        }
+    }
+
+    /** Google's page for the code, already filled in. */
+    fun codePage(code: SignInCode) = code.pageUrl + "?user_code=" + code.userCode
 
     var signInCode by mutableStateOf<SignInCode?>(null)
         private set
@@ -1141,6 +1251,8 @@ class AppState(private val app: YouthoobApp) {
     }
 
     fun signOut() {
+        sources.website.signOut()
+        websiteSignedIn = false
         scope.launch {
             withContext(Dispatchers.IO) { sources.account.signOut() }
             startOver()

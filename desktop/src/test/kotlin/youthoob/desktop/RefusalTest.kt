@@ -47,7 +47,7 @@ class RefusalTest {
         var end: ((Boolean) -> Unit)? = null
         val website = object : Website {
             override var signedIn = false
-            override fun signIn(onEnd: (Boolean) -> Unit) { end = onEnd }
+            override fun signIn(next: String?, code: String?, onEnd: (Boolean) -> Unit) { end = onEnd }
             override fun signOut() { signedIn = false }
         }
         state.useWebsite(website)
@@ -69,6 +69,25 @@ class RefusalTest {
         runOnUiThread { state.signInFor(watch)!!(); website.signedIn = true; end!!(true) }
         waitUntil { watch.official && watch.error == null }
         assertEquals(null, state.signInFor(watch))
+    }
+
+    @Test
+    fun `Home offers the website's sign-in once to those who signed in before`() = runComposeUiTest {
+        val state = appState(source, FakeAccount().apply { signedIn = true })
+        var asked = 0
+        state.useWebsite(object : Website {
+            override var signedIn = false
+            override fun signIn(next: String?, code: String?, onEnd: (Boolean) -> Unit) { asked++ }
+            override fun signOut() {}
+        })
+        val home = state.screen as Screen.FeedPage
+        setContent { AppTheme(state.settings.current) { VideoListScreen(home, state) } }
+        onNodeWithText("Sign in once more").assertExists()
+        onNodeWithText("Sign in").performClick()
+        runOnIdle { assertEquals(1, asked) }
+        onNodeWithText("Not now").performClick()
+        onNodeWithText("Sign in once more").assertDoesNotExist()
+        assertFalse(state.settings.current.offersWebsite)
     }
 
     @Test

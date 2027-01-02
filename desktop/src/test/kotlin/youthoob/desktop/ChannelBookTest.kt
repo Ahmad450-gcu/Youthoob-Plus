@@ -27,49 +27,61 @@ class ChannelBookTest {
 
     private fun test(block: suspend (ChannelBook) -> Unit) = runBlocking {
         val scope = CoroutineScope(coroutineContext + kotlinx.coroutines.Job())
-        val book = ChannelBook(file, scope, { asked += it; if (refusing) throw RefusedException() else CardDetails("UC$it", "https://p/$it", verified = true) }, { false }, pause = 2, rest = Rest { time })
+        val ask = { ids: List<String> ->
+            asked += ids.sorted().joinToString("")
+            if (refusing) throw RefusedException()
+            (ids - "gone").associateWith { CardDetails("Real $it", "UC$it", "https://p/$it", verified = true) }
+        }
+        val book = ChannelBook(file, scope, ask, { false }, pause = 2, rest = Rest { time })
         try { withTimeout(10_000) { block(book) } } finally { scope.cancel() }
     }
 
     private suspend fun until(what: () -> Boolean) { while (!what()) delay(5) }
 
     @Test
-    fun `asks once for each channel and remembers it after a restart`() {
+    fun `asks once for all videos and gives them their real channels`() {
         test { book ->
-            for (i in 1..5) book.want(video("a$i", "A"))
-            book.want(video("b", "B"))
-            until { book["A"] != null && book["B"] != null && file.exists() }
-            assertEquals(2, asked.size)
-        }
-        asked.clear()
-        test { book ->
-            assertTrue(book["A"]!!.verified)
-            book.want(video("a9", "A"))
+            for (id in listOf("a", "b", "gone")) book.want(video(id, "Artist"))
+            until { book.about(video("a", "Artist")) != null && file.exists() }
+            assertEquals(listOf("abgone"), asked)
+            val shown = book.complete(video("b", "Artist"))
+            assertEquals(listOf("Real b", "UCb", "https://p/b"), listOf(shown.channel, shown.channelId, shown.channelAvatarUrl))
+            assertFalse(book.isWaiting(video("gone", "Artist")))
+            assertEquals("Artist", book.complete(video("gone", "Artist")).channel)
+            for (id in listOf("a", "b", "gone")) book.want(video(id, "Artist"))
             delay(50)
-            assertTrue(asked.isEmpty())
+            assertEquals(1, asked.size)
         }
+        // The channels are still known after a restart.
+        test { book -> assertTrue(book["Real a"]!!.verified) }
+    }
+
+    @Test
+    fun `what a list says itself is left alone`() = test { book ->
+        val full = video("a", "Right").copy(channelAvatarUrl = "https://p/own")
+        book.find(listOf(video("a", "Right")))
+        assertEquals(full, book.complete(full))
     }
 
     @Test
     fun `stops asking when refused, and goes on after the rest`() = test { book ->
         refusing = true
         book.want(video("a", "A"))
+        until { asked.isNotEmpty() && !book.isWaiting(video("a", "A")) }
         book.want(video("b", "B"))
-        until { asked.isNotEmpty() && !book.isWaiting("A") }
         delay(300)
         assertEquals(1, asked.size)
-        assertNull(book["A"])
         refusing = false
         time = 6 * 60_000_000_000L
-        until { book["A"] != null && book["B"] != null }
+        until { book.about(video("a", "A")) != null && book.about(video("b", "B")) != null }
     }
 
     @Test
-    fun `uses pictures from other pages without asking`() = test { book ->
+    fun `uses pictures from other pages until the answer is there`() = test { book ->
         book.learn("A", "UCa", "https://p/a")
-        book.want(video("a", "A"))
-        assertEquals("https://p/a", book["A"]!!.avatarUrl)
-        assertFalse(book.isWaiting("A"))
+        assertEquals("https://p/a", book.complete(video("a", "A")).channelAvatarUrl)
+        assertFalse(book.isWaiting(video("a", "A")))
+        assertNull(book.about(video("b", "B")))
         until { file.exists() }
         assertTrue(asked.isEmpty())
     }

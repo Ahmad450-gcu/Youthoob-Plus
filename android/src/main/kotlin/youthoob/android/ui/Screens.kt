@@ -1,5 +1,8 @@
 package youthoob.android.ui
 
+import youthoob.shared.WebsiteOffer
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.ExpandLess
 import youthoob.shared.ColorChoice
 import androidx.compose.material.icons.outlined.VisibilityOff
 import youthoob.shared.titleOf
@@ -147,6 +150,8 @@ fun HomeScreen(page: Page.Home, state: AppState) {
             item { Chip("All", state.topic == null) { state.choose(null) } }
             items(state.topics, key = { it.title }) { Chip(it.title, state.topic == it) { state.choose(it) } }
         }
+        if (state.signedIn && !state.websiteSignedIn && state.settings.current.offersWebsite)
+            WebsiteOffer({ state.go(Page.Website()) }, { state.settings.update { it.copy(offersWebsite = false) } }, Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
         val topic = state.topic
         if (topic != null) EndlessList(state.listOf(topic), state)
         else if (LocalSkin.current?.kind == Skin.Kind.CINEMA) {
@@ -497,7 +502,12 @@ fun SettingsScreen(state: AppState) = Column(Modifier.fillMaxSize()) {
         }
         val hidden = state.hiddenChannels.all
         if (hidden.isNotEmpty()) Part("Channels you hid") {
-            for ((id, name) in hidden) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            var open by remember { mutableStateOf(false) }
+            Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (hidden.size == 1) "1 channel" else "${hidden.size} channels", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, if (open) "Close the list" else "Open the list")
+            }
+            if (open) for ((id, name) in hidden) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 TextButton({ state.hiddenChannels.show(id) }) { Text("Show again") }
             }
@@ -505,6 +515,10 @@ fun SettingsScreen(state: AppState) = Column(Modifier.fillMaxSize()) {
         Part("Account") {
             if (state.signedIn) {
                 Option("Tell YouTube what you watch", "Lets your Home feed learn, and fills your history", now.reportWatching) { on -> state.settings.update { it.copy(reportWatching = on) } }
+                if (!state.websiteSignedIn) Column(Modifier.fillMaxWidth().clickable { state.go(Page.Website()) }.padding(16.dp)) {
+                    Text("Sign in to YouTube's website", style = MaterialTheme.typography.bodyLarge)
+                    Text("For the same Home as on YouTube, writing comments, and new playlists", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                }
                 Text("Sign out", Modifier.fillMaxWidth().clickable { state.signOut() }.padding(16.dp), style = MaterialTheme.typography.bodyLarge)
             } else Text("Sign in with Google", Modifier.fillMaxWidth().clickable { state.go(Page.SignIn) }.padding(16.dp), style = MaterialTheme.typography.bodyLarge)
         }
@@ -552,12 +566,25 @@ fun SignInScreen(state: AppState) = Column(Modifier.fillMaxSize()) {
     LaunchedEffect(attempt) { state.signIn() }
     val context = LocalContext.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    var inside by remember { mutableStateOf(false) }
+    var byCode by remember { mutableStateOf(false) }
+    val waiting = state.signInCode
+    if (inside && waiting != null && state.signInError == null) {
+        if (state.websiteSignedIn) Text("Now allow Youthoob+ on Google's page. Code: ${waiting.userCode}", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyMedium)
+        GooglePage(state, state.codePage(waiting), onSignedIn = state::websiteBegan)
+        return@Column
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp).padding(bottom = roomBelow()), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
         val code = state.signInCode
         val error = state.signInError
         when {
             error != null -> Problem(error) { attempt++ }
             code == null -> CircularProgressIndicator(Modifier.padding(40.dp))
+            !byCode -> {
+                Text("Sign in on Google's page, then press Allow there. This is all you ever need.", style = MaterialTheme.typography.bodyLarge)
+                PillButton("Sign in", { inside = true }, strong = true, height = 44.dp)
+                TextButton({ byCode = true }) { Text("Sign in with a code instead") }
+            }
             else -> {
                 Text("Enter this code on Google's page:", style = MaterialTheme.typography.bodyLarge)
                 Text(code.userCode, Modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 24.dp, vertical = 14.dp), fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
@@ -578,6 +605,17 @@ fun SignInScreen(state: AppState) = Column(Modifier.fillMaxSize()) {
             "While you are signed in, YouTube is told what you watch here. You can switch that off in Settings.",
             "Google's page will say you are signing in to YouTube on a TV.",
         )) Text(note, Modifier.fillMaxWidth(), color = muted, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/** For those who signed in before the app had YouTube's website, and for creating a channel. */
+@Composable
+fun WebsiteScreen(page: youthoob.android.Page.Website, state: AppState) = Column(Modifier.fillMaxSize()) {
+    BackBar(if (page.address == null) "Sign in to YouTube" else "YouTube", state)
+    if (page.address != null) GooglePage(state, null, page.address) {}
+    else GooglePage(state, null) {
+        state.websiteBegan(it)
+        state.websiteDone()
     }
 }
 

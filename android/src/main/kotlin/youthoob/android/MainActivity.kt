@@ -98,7 +98,9 @@ import youthoob.android.ui.ResultsScreen
 import youthoob.android.ui.SearchScreen
 import youthoob.android.ui.SettingsScreen
 import youthoob.android.ui.ShortsScreen
+import youthoob.android.ui.DraftDialog
 import youthoob.android.ui.SignInScreen
+import youthoob.android.ui.WebsiteScreen
 import youthoob.android.ui.SubscriptionsScreen
 import youthoob.android.ui.WatchLayer
 import youthoob.android.ui.YouScreen
@@ -244,6 +246,7 @@ private fun App(state: AppState) {
             if (state.searching) SearchScreen(state)
             state.choosingDownload?.let { DownloadSheet(it, state) }
             state.saving?.let { SaveSheet(it, state) }
+            state.draft?.let { DraftDialog(it, state) }
         }
     }
 }
@@ -261,6 +264,7 @@ private fun PageContent(page: Page, state: AppState) = when (page) {
     Page.Settings -> SettingsScreen(state)
     Page.Downloads -> DownloadsScreen(state)
     Page.SignIn -> SignInScreen(state)
+    is Page.Website -> WebsiteScreen(page, state)
 }
 
 @Composable

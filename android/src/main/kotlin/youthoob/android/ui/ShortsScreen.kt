@@ -1,5 +1,8 @@
 package youthoob.android.ui
 
+import androidx.compose.material.icons.outlined.RemoveCircleOutline
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.filled.MoreVert
 import youthoob.shared.titleOf
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -67,6 +70,11 @@ fun ShortsScreen(page: Page.Shorts, state: AppState) {
         }
         val pager = rememberPagerState(page.index) { page.videos.size }
         LaunchedEffect(pager.settledPage) { state.showShort(page, pager.settledPage) }
+        LaunchedEffect(page.turnTo) {
+            val to = page.turnTo
+            if (to in page.videos.indices) pager.animateScrollToPage(to)
+            page.turnTo = -1
+        }
         SlowHold { VerticalPager(pager, Modifier.fillMaxSize(), key = { page.videos[it].id }) { index ->
             val video = page.videos[index]
             val watch = state.short?.takeIf { it.id == video.id }
@@ -119,6 +127,12 @@ private fun Overlay(watch: Watch, state: AppState) {
             val saved = state.downloads.of(watch.id)
             Action(if (saved?.done == true) Icons.Outlined.DownloadDone else Icons.Outlined.Download, "Download", if (saved == null || saved.error != null) "Download" else if (saved.done) "Saved" else "${(saved.progress * 100).toInt()}%") { state.choosingDownload = watch.video }
             Action(ShareIcon, "Share", "Share") { state.share(context, watch.id) }
+            var menu by remember { mutableStateOf(false) }
+            Action(Icons.Default.MoreVert, "More actions", "") { menu = true }
+            if (menu) Sheet({ menu = false }) {
+                SheetRow(Icons.Outlined.BookmarkBorder, "Save to playlist") { menu = false; state.chooseSaving(watch.id) }
+                if (watch.channel.isNotBlank()) SheetRow(Icons.Outlined.RemoveCircleOutline, "Don't recommend this channel") { menu = false; state.hideShortChannel(watch) }
+            }
         }
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.82f).padding(start = 16.dp, end = 4.dp, bottom = 18.dp), Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -130,7 +144,10 @@ private fun Overlay(watch: Watch, state: AppState) {
         }
         if (player.duration > 0) Timeline(player, Modifier.align(Alignment.BottomCenter).fillMaxWidth(), inside = true) {}
     }
-    if (comments) ModalBottomSheet({ comments = false }) { Box(Modifier.fillMaxHeight(0.7f)) { Comments(watch, state) } }
+    if (comments) ModalBottomSheet({ comments = false }) { Column(Modifier.fillMaxHeight(0.7f)) {
+        CommentBox(watch, state)
+        Comments(watch, state)
+    } }
 }
 
 @Composable

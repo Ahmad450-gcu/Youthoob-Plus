@@ -188,6 +188,14 @@ fun WatchLayer(state: AppState) {
                 }
             },
         ) {
+            if (watch.official) {
+                key(watch) { OfficialPicture(watch, state, Modifier.fillMaxSize()) }
+                // While the video is small, a touch opens it instead of reaching YouTube's page.
+                if (!shown && !whole) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { state.expanded = true } }) {
+                    IconButton(state::closePlayer, Modifier.align(Alignment.TopEnd).padding(4.dp).size(32.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f))) { Icon(Icons.Default.Close, "Close", Modifier.size(18.dp), tint = Color.White) }
+                }
+                return@Box
+            }
             VideoPicture(player, Modifier.fillMaxSize())
             if (!player.hasPicture && watch.error == null) Thumbnail(watch.video, Modifier.fillMaxSize(), large = true)
             if (state.inPictureInPicture) return@Box
@@ -257,14 +265,7 @@ private fun WatchPage(watch: Watch, state: AppState) {
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 if (panel == Panel.COMMENTS) {
-                    val context = LocalContext.current
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        ChannelPicture(state.owner?.pictureUrl, state.owner?.name ?: "", 40.dp)
-                        // Writing needs a key that the phone does not have yet, so YouTube's own page opens.
-                        Box(Modifier.padding(start = 12.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)).clickable { state.openInBrowser(context, "https://m.youtube.com/watch?v=${watch.id}") }.padding(horizontal = 12.dp), Alignment.CenterStart) {
-                            Text("Add a comment...", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
+                    CommentBox(watch, state)
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     if (watch.commentsState != Loading.OFF) Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp), Arrangement.spacedBy(8.dp)) {
                         Chip("Top", !watch.newestComments) { state.sortComments(watch, newestFirst = false) }
@@ -399,6 +400,15 @@ private fun linked(text: String, state: AppState): AnnotatedString {
     }
 }
 
+/** Looks like a field, and opens the place to write. */
+@Composable
+fun CommentBox(watch: Watch, state: AppState) = Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    ChannelPicture(state.owner?.pictureUrl, state.owner?.name ?: "", 40.dp)
+    Box(Modifier.padding(start = 12.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)).clickable { state.write(watch) }.padding(horizontal = 12.dp), Alignment.CenterStart) {
+        Text("Add a comment...", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
 @Composable
 fun Comments(watch: Watch, state: AppState) {
     val scroll = rememberLazyListState()
@@ -451,7 +461,7 @@ private fun OneComment(comment: Comment, watch: Watch, state: AppState, back: Dp
     }
     val picture = if (back == null) 32.dp else 24.dp
     val author = Modifier.clip(CircleShape).clickable { comment.authorId?.let { state.openChannel(it, comment.author) } }
-    // Changing something in a comment needs a key that the phone does not have, so YouTube's own page opens.
+    // Liking a comment happens on YouTube's own page.
     val onYouTube = { state.openInBrowser(context, "https://m.youtube.com/watch?v=${watch.id}&lc=${comment.id}") }
     Row(
         (if (back == null) Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp) else Modifier.threadBranch(line, back, 12.dp + picture / 2, last).padding(top = 12.dp))
@@ -477,16 +487,24 @@ private fun OneComment(comment: Comment, watch: Watch, state: AppState, back: Dp
             if (isLong) Text(if (long) "Show less" else "Read more", Modifier.clickable { long = !long }.padding(vertical = 3.dp), color = muted, style = MaterialTheme.typography.bodyMedium)
             Row(Modifier.offset(x = (-10).dp).height(36.dp), verticalAlignment = Alignment.CenterVertically) {
                 @Composable
-                fun action(icon: ImageVector, name: String, text: String = "") = Row(Modifier.fillMaxHeight().clip(CircleShape).clickable(onClickLabel = name, onClick = onYouTube).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                fun action(icon: ImageVector, name: String, text: String = "", onClick: () -> Unit = onYouTube) = Row(Modifier.fillMaxHeight().clip(CircleShape).clickable(onClickLabel = name, onClick = onClick).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(icon, name, Modifier.size(16.dp))
                     if (text.isNotEmpty()) Text(text, Modifier.padding(start = 6.dp), color = muted, style = small)
                 }
                 action(LikeIcon, "Like on YouTube", if (comment.likes > 0) formatCount(comment.likes) else "")
                 action(DislikeIcon, "Dislike on YouTube")
-                action(Icons.AutoMirrored.Outlined.Comment, "Reply on YouTube")
+                action(Icons.AutoMirrored.Outlined.Comment, "Reply") {
+                    state.write(watch, comment) { posted ->
+                        replies.add(0, posted)
+                        open = true
+                    }
+                }
                 if (comment.hearted) Icon(Icons.Default.Favorite, "Liked by the creator", Modifier.padding(start = 8.dp).size(14.dp), tint = Color(0xFFFF0033))
             }
-            if (comment.replies == null) return@Column
+            if (comment.replies == null) {
+                for (own in replies) OneComment(own, watch, state)
+                return@Column
+            }
             val count = if (comment.replyCount == 1) "1 reply" else if (comment.replyCount > 1) "${formatCount(comment.replyCount.toLong())} replies" else "Replies"
             Row(Modifier.offset(x = (-2).dp).height(40.dp).clip(CircleShape).clickable {
                 open = !open
