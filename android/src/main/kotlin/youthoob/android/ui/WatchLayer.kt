@@ -1,5 +1,12 @@
 package youthoob.android.ui
 
+import kotlin.math.abs
+import youthoob.shared.MAY_SLIDE
+import coil3.size.Precision
+import coil3.request.ImageRequest
+import coil3.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.luminance
 import youthoob.shared.titleOf
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.offset
@@ -15,6 +22,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import youthoob.shared.threadStart
 import youthoob.shared.threadBranch
+import youthoob.shared.glassCircle
+import youthoob.shared.fadesBelow
 import youthoob.shared.skinPanel
 import youthoob.shared.pageBackground
 import youthoob.shared.LocalSkin
@@ -166,18 +175,26 @@ fun WatchLayer(state: AppState) {
                     state.fullscreen -> detectVerticalDragGestures { change, by -> if (by > 12) { change.consume(); state.fullscreen = false } }
                     state.expanded -> {
                         var way = 0f
+                        // A tap may slide a little. Moving the video for that would take its buttons away in the middle of a double tap.
+                        val least = MAY_SLIDE.toPx()
+                        var moved = false
                         fun end() {
-                            if (way > high * 0.12f) state.makeSmall()
-                            else {
+                            if (moved && way > high * 0.12f) state.makeSmall()
+                            else if (moved) {
                                 if (way < -high * 0.05f) state.fullscreen = true
                                 scope.launch { open.animateTo(1f, tween(180)) }
                             }
                             way = 0f
+                            moved = false
                         }
                         detectVerticalDragGestures(onDragEnd = ::end, onDragCancel = ::end) { change, by ->
                             change.consume()
                             way += by
-                            scope.launch { open.snapTo((1 - way / (high * 0.8f)).coerceIn(0f, 1f)) }
+                            if (!moved && abs(way) > least) {
+                                moved = true
+                                way = 0f
+                            }
+                            if (moved) scope.launch { open.snapTo((1 - way / (high * 0.8f)).coerceIn(0f, 1f)) }
                         }
                     }
                     else -> detectDragGestures { change, by ->
@@ -224,7 +241,7 @@ private fun SmallControls(state: AppState) {
         IconButton(state::closePlayer, Modifier.align(Alignment.TopEnd).padding(4.dp).size(32.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f))) { Icon(Icons.Default.Close, "Close", Modifier.size(18.dp), tint = Color.White) }
         IconButton(player::toggle, Modifier.align(Alignment.Center).size(40.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f))) { Icon(if (player.playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (player.playing) "Pause" else "Play", tint = Color.White) }
         val seen = if (player.duration > 0) player.position.toFloat() / player.duration else 0f
-        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(seen.coerceIn(0f, 1f)).height(3.dp).background(MaterialTheme.colorScheme.primary))
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(seen.coerceIn(0f, 1f)).height(3.dp).background(LocalSkin.current?.takeIf { it.floats }?.accentOverVideo ?: MaterialTheme.colorScheme.primary))
     }
 }
 
@@ -232,7 +249,14 @@ private fun SmallControls(state: AppState) {
 @Composable
 private fun WatchPage(watch: Watch, state: AppState) {
     val scroll = remember(watch) { androidx.compose.foundation.lazy.LazyListState() }
-    Box(Modifier.fillMaxSize()) { Column {
+    Box(Modifier.fillMaxSize()) {
+        // The glass shows the colors of the video. The picture is so small that stretching it blurs it.
+        if (LocalSkin.current?.floats == true && state.settings.current.glassGlow && MaterialTheme.colorScheme.background.luminance() < 0.5f) {
+            val context = LocalContext.current
+            val glow = remember(watch.id) { ImageRequest.Builder(context).data("https://i.ytimg.com/vi/${watch.id}/mqdefault.jpg").size(8, 5).precision(Precision.EXACT).build() }
+            AsyncImage(glow, null, Modifier.fillMaxWidth().fillMaxHeight(0.75f).fadesBelow(0.2f), alpha = 0.45f, contentScale = ContentScale.FillBounds)
+        }
+        Column {
         watch.section?.let { part ->
             val player = state.player
             ClipPanel(part, player.duration / 1000.0, { player.position / 1000.0 }, state.clipProgress, state.clipQuality(watch), state.clipFps(watch), state.chosenFps(watch), { state.chooseFps(watch, it) }, { watch.section = it }, { state.saveClip(watch) }, { watch.section = null }, Modifier.padding(12.dp))
@@ -285,7 +309,8 @@ private fun About(watch: Watch, state: AppState) {
     val context = LocalContext.current
     val page = watch.page
     var menu by remember { mutableStateOf(false) }
-    Column(if (LocalSkin.current == null) Modifier else Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 14.dp).skinPanel().clip(LocalSkin.current!!.shape())) {
+    val glass = LocalSkin.current?.floats == true
+    Column(if (LocalSkin.current == null || glass) Modifier else Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 14.dp).skinPanel().clip(LocalSkin.current!!.shape())) {
         Column(Modifier.fillMaxWidth().clickable { watch.panel = Panel.DESCRIPTION }.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
             // YouTube lets a long title fade at the right edge.
             var cut by remember { mutableStateOf(false) }
@@ -313,7 +338,7 @@ private fun About(watch: Watch, state: AppState) {
             Act(Icons.Default.MoreHoriz, "More") { menu = true }
             Spacer(Modifier.width(3.dp))
         }
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 13.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.surfaceVariant).clickable { watch.panel = Panel.COMMENTS }.padding(12.dp)) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 13.dp).fillMaxWidth().then(if (glass) Modifier.skinPanel(16.dp).clip(RoundedCornerShape(16.dp)) else Modifier.clip(RoundedCornerShape(12.dp)).background(colors.surfaceVariant)).clickable { watch.panel = Panel.COMMENTS }.padding(12.dp)) {
             Row {
                 Text("Comments", style = type.titleSmall)
                 watch.commentCount?.let { Text(formatCount(it), Modifier.padding(start = 4.dp), color = colors.onSurfaceVariant, style = type.bodyMedium) }
@@ -356,7 +381,7 @@ private fun Modifier.fadeAtEnd() = graphicsLayer { compositingStrategy = Composi
 
 /** One of the plain signs next to Subscribe. They stand 41 apart. */
 @Composable
-private fun Act(icon: ImageVector, name: String, onClick: () -> Unit) = Box(Modifier.size(41.dp, 48.dp).clip(CircleShape).clickable(onClick = onClick), Alignment.Center) { Icon(icon, name, Modifier.size(24.dp)) }
+private fun Act(icon: ImageVector, name: String, onClick: () -> Unit) = Box(Modifier.size(41.dp, 48.dp).clip(CircleShape).clickable(onClick = onClick), Alignment.Center) { Icon(icon, name, if (LocalSkin.current?.floats == true) Modifier.size(22.dp).glassCircle(7.5.dp) else Modifier.size(24.dp)) }
 
 @Composable
 private fun Description(watch: Watch, state: AppState) {

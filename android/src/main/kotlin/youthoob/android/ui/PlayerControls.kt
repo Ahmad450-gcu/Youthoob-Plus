@@ -1,6 +1,11 @@
 package youthoob.android.ui
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import androidx.compose.runtime.rememberCoroutineScope
+import youthoob.shared.videoTaps
 import youthoob.shared.LocalSkin
+import youthoob.shared.glassOverVideo
 import youthoob.shared.drawReplayed
 import youthoob.shared.SleepTimer
 import androidx.compose.ui.platform.ViewConfiguration
@@ -15,7 +20,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.horizontalDrag
@@ -131,31 +135,33 @@ fun PlayerControls(watch: Watch, state: AppState) {
             jump = 0
         }
     }
-    Box(Modifier.fillMaxSize().pointerInput(watch) {
-        detectTapGestures(
-            onTap = { shown = !shown },
-            onDoubleTap = { place ->
-                val step = if (place.x < size.width / 2) -10 else 10
-                jump = if (jump * step > 0) jump + step else step
-                touches++
-                player.seekTo(player.engine.currentPosition + step * 1000)
-            },
-            onLongPress = {
-                fast = true
-                player.changeSpeed(2f)
-            },
-            onPress = {
-                val before = player.speed
-                // Also when the video is left while the finger is still down.
-                try {
-                    tryAwaitRelease()
-                } finally {
-                    if (fast) player.changeSpeed(before)
-                    fast = false
-                }
-            },
-        )
-    }) {
+    // Waits a moment, so that the buttons do not flash up between two taps.
+    val scope = rememberCoroutineScope()
+    var turning by remember(watch) { mutableStateOf<Job?>(null) }
+    var before by remember(watch) { mutableStateOf(false) }
+    var usualSpeed by remember { mutableFloatStateOf(1f) }
+    Box(Modifier.fillMaxSize().videoTaps(watch, onTap = {
+        turning?.cancel()
+        before = shown
+        turning = scope.launch {
+            delay(220)
+            shown = !before
+        }
+    }, onSkip = { forward ->
+        turning?.cancel()
+        if (turning != null) shown = before
+        turning = null
+        if (!live && watch.stream != null) {
+            val step = if (forward) 10 else -10
+            jump = if (jump * step > 0) jump + step else step
+            touches++
+            player.seekTo(player.engine.currentPosition + step * 1000)
+        }
+    }, onHold = { on ->
+        if (on) usualSpeed = player.speed
+        player.changeSpeed(if (on) 2f else usualSpeed)
+        fast = on
+    })) {
         Subtitles(watch, state, if (shown) 56 else 14)
         if (jump != 0) Text(
             if (jump > 0) "+$jump seconds" else "−${-jump} seconds",
@@ -193,9 +199,9 @@ fun PlayerControls(watch: Watch, state: AppState) {
                 ) {
                     Text(
                         if (live) "LIVE" else "${formatDuration(player.position / 1000)} / ${formatDuration(player.duration / 1000)}",
-                        Modifier.clip(CircleShape).background(OnVideo).padding(horizontal = 10.dp, vertical = 5.dp), Color.White, style = MaterialTheme.typography.labelLarge,
+                        Modifier.clip(CircleShape).background(OnVideo).glassOverVideo().padding(horizontal = 10.dp, vertical = 5.dp), Color.White, style = MaterialTheme.typography.labelLarge,
                     )
-                    Box(Modifier.size(40.dp).clip(CircleShape).background(OnVideo).clickable { state.fullscreen = !state.fullscreen }, Alignment.Center) {
+                    Box(Modifier.size(40.dp).clip(CircleShape).background(OnVideo).glassOverVideo().clickable { state.fullscreen = !state.fullscreen }, Alignment.Center) {
                         // YouTube's arrows point the other way.
                         Icon(if (state.fullscreen) Icons.Default.CloseFullscreen else Icons.Default.OpenInFull, "Full screen", Modifier.size(20.dp).graphicsLayer { scaleX = -1f }, tint = Color.White)
                     }
@@ -233,7 +239,7 @@ private fun Control(icon: ImageVector, name: String, onClick: () -> Unit) = Icon
 
 @Composable
 private fun Round(icon: ImageVector, name: String, size: Int, onClick: () -> Unit) =
-    Box(Modifier.size(size.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)).clickable(onClick = onClick), Alignment.Center) { Icon(icon, name, Modifier.size((size * 0.62f).dp), tint = Color.White) }
+    Box(Modifier.size(size.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)).glassOverVideo().clickable(onClick = onClick), Alignment.Center) { Icon(icon, name, Modifier.size((size * 0.62f).dp), tint = Color.White) }
 
 /** With [inside], nothing hangs below the picture, and the dot only shows while it is touched. */
 @Composable
@@ -313,6 +319,12 @@ private fun PlayerSheet(watch: Watch, state: AppState, onClose: () -> Unit) {
                 Chip("Auto", chosen == 0) { state.changeQuality(0) }
                 val offered = watch.stream?.details?.video.orEmpty().map { it.quality }.filter { it > 0 }.distinct().ifEmpty { listOf(1080, 720, 480, 360, 144) }
                 for (quality in offered) Chip("${quality}p", chosen == quality) { state.changeQuality(quality) }
+            }
+            val languages = watch.stream?.details?.languages.orEmpty()
+            if (languages.isNotEmpty()) {
+                val spoken = watch.stream?.details?.language
+                Text("Audio track: $spoken", style = MaterialTheme.typography.titleMedium)
+                Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { for (track in languages) Chip(track.title.orEmpty(), track.title == spoken) { state.changeLanguage(track.title.orEmpty()) } }
             }
             Text("Sleep timer: ${state.sleep.state()}", style = MaterialTheme.typography.titleMedium)
             Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { for (choice in SleepTimer.Choices) Chip(SleepTimer.nameOf(choice), state.sleep.choice == choice) { state.sleep.set(choice) } }
