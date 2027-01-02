@@ -90,6 +90,8 @@ Priority: **P0** = required for v1. **P1** = planned after v1. **P2** = later, i
 | P-18 | Repeat a part of a video, and save it as an MP4 clip of up to 5 minutes (built on both) | P1 |
 | P-19 | Save a screenshot of the video (built on Windows) | P1 |
 | P-20 | When YouTube refuses the ad-free player, play the video in YouTube's own player inside the app, with its ads, and say so. The app does not get around YouTube's bot check (built on Windows) | P1 |
+| P-29 | When YouTube asks unknown visitors to sign in, let the user sign in on Google's own page inside the app, and go on in YouTube's own player with that sign-in (built on Windows; planned on Android, where a test showed that Google's page allows it) | P0 |
+| P-30 | On phones, lower the quality by itself when the phone or the internet cannot keep up, unless the user picked one (built on Android) | P0 |
 | P-21 | Keep the backup tool yt-dlp up to date, with an off switch (built on Windows) | P1 |
 | P-22 | Skip intros and "please subscribe" reminders that viewers marked, each with its own switch (built on both) | P1 |
 | P-23 | Sleep timer: pauses after a chosen time or when the video ends (built on both) | P1 |
